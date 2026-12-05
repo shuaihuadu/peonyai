@@ -13,7 +13,7 @@ public sealed class PostgresDesignTimeDbContextFactory : IDesignTimeDbContextFac
         DbContextOptionsBuilder<PeonyAIDbContext> optionsBuilder = new();
 
         optionsBuilder.UseNpgsql(
-            "Host=localhost;Port=5432;Database=peonyai_design;Username=postgres;Password=postgres",
+            "Host=localhost;Port=5432;Database=peonyai_design;Username=postgres",
             npgsql => npgsql.MigrationsAssembly("PeonyAI.Persistence.EFCore.Postgres"))
             .UseSnakeCaseNamingConvention()
             .ReplaceService<IModelCustomizer, PostgresModelCustomizer>();

@@ -94,6 +94,8 @@ jobs:
 
       - name: Build installers
         working-directory: src/app/desktop
+        env:
+          NODE_OPTIONS: ${{ matrix.platform == 'macos' && '--max-old-space-size=4096' || '' }}
         run: npm run ${{ matrix.script }} -- --config.buildVersion=0.0.${{ github.run_number }}.${{ github.run_attempt }}
 
       - name: Upload installers
