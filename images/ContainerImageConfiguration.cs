@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 internal static partial class ContainerImageConfiguration
 {
     private const string ConfigurationFileName = "container-images.json";
-    private const string EnvironmentVariablePrefix = "INKWELL_CONTAINER_IMAGES__";
+    private const string EnvironmentVariablePrefix = "PEONYAI_CONTAINER_IMAGES__";
     private static readonly Dictionary<string, string> values = Load();
 
     internal static string GetRequired(string key)

@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+  <PropertyGroup>
+    <RootNamespace>PeonyAI.Worker</RootNamespace>
+    <AssemblyName>PeonyAI.Worker</AssemblyName>
+    <!--
+      ADR-019：后台进程（RedisStream consumer + DurableTask runner + 后台慢任务）。
+      不开 HTTP 业务端口（仅 /healthz + Prometheus /metrics）。
+    -->
+    <UserSecretsId>inkwell-worker</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PeonyAI.Abstractions\PeonyAI.Abstractions.csproj" />
+    <ProjectReference Include="..\PeonyAI.Core\PeonyAI.Core.csproj" />
+    <ProjectReference Include="..\providers\Persistence\PeonyAI.Persistence.EFCore.SqlServer\PeonyAI.Persistence.EFCore.SqlServer.csproj" />
+    <ProjectReference Include="..\providers\Persistence\PeonyAI.Persistence.EFCore.Postgres\PeonyAI.Persistence.EFCore.Postgres.csproj" />
+    <ProjectReference Include="..\providers\FileStorage\PeonyAI.FileStorage.Local\PeonyAI.FileStorage.Local.csproj" />
+    <ProjectReference Include="..\providers\FileStorage\PeonyAI.FileStorage.MinIO\PeonyAI.FileStorage.MinIO.csproj" />
+    <ProjectReference Include="..\providers\FileStorage\PeonyAI.FileStorage.AzureBlob\PeonyAI.FileStorage.AzureBlob.csproj" />
+    <ProjectReference Include="..\providers\LLM\PeonyAI.LLM.LiteLLM\PeonyAI.LLM.LiteLLM.csproj" />
+    <ProjectReference Include="..\providers\Cache\PeonyAI.Cache.Redis\PeonyAI.Cache.Redis.csproj" />
+    <ProjectReference Include="..\providers\Cache\PeonyAI.Cache.InMemory\PeonyAI.Cache.InMemory.csproj" />
+    <ProjectReference Include="..\providers\Queue\PeonyAI.Queue.Redis\PeonyAI.Queue.Redis.csproj" />
+    <ProjectReference Include="..\providers\Queue\PeonyAI.Queue.Channels\PeonyAI.Queue.Channels.csproj" />
+    <ProjectReference Include="..\providers\VectorStore\PeonyAI.VectorStore.Qdrant\PeonyAI.VectorStore.Qdrant.csproj" />
+    <ProjectReference Include="..\providers\VectorStore\PeonyAI.VectorStore.InMemory\PeonyAI.VectorStore.InMemory.csproj" />
+    <ProjectReference Include="..\providers\ContentDecoder\PeonyAI.ContentDecoder\PeonyAI.ContentDecoder.csproj" />
+    <ProjectReference Include="..\providers\ContentDecoder\PeonyAI.ContentDecoder.AzureDocumentIntelligence\PeonyAI.ContentDecoder.AzureDocumentIntelligence.csproj" />
+    <ProjectReference Include="..\providers\Ocr\PeonyAI.Ocr.AzureDocumentIntelligence\PeonyAI.Ocr.AzureDocumentIntelligence.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Agents.AI.DurableTask" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" />
+  </ItemGroup>
+
+</Project>

@@ -45,6 +45,7 @@ import { desktopApi } from "../../shared/network/desktop-api";
 import { useAuthStore } from "../auth/auth-store";
 import { ChangePasswordModal } from "../auth/change-password-modal";
 import { UserGuide, type GuideSection } from "../help/user-guide";
+import { KnowledgeBaseManagement } from "../knowledge-base/knowledge-base-management";
 import { ModelManagement } from "../models/model-management";
 import { SkillManagement } from "../skills/skill-management";
 import { ToolManagement } from "../tools/tool-management";
@@ -63,6 +64,7 @@ type NavigationKey =
     | "agents"
     | "tools"
     | "skills"
+    | "knowledge-bases"
     | "models"
     | "admin"
     | "guide";
@@ -123,6 +125,11 @@ export function WorkspaceShell({ children, onNavigate }: WorkspaceShellProps) {
                     key: "skills",
                     label: t("shell.navigation.skills"),
                     icon: <ReadOutlined />,
+                },
+                {
+                    key: "knowledge-bases",
+                    label: t("shell.navigation.knowledgeBases"),
+                    icon: <BookOutlined />,
                 },
                 {
                     key: "models",
@@ -206,15 +213,15 @@ export function WorkspaceShell({ children, onNavigate }: WorkspaceShellProps) {
                 <div className="app-identity">
                     <img
                         src="./logo.svg"
-                        alt="Inkwell"
+                        alt="Peony AI"
                         width="28"
                         height="28"
                     />
-                    <strong>Inkwell</strong>
+                    <strong>Peony AI</strong>
                     <button
                         type="button"
                         className="about-trigger"
-                        aria-label={t("shell.aboutInkwell")}
+                        aria-label={t("shell.aboutPeonyAI")}
                         onClick={() => setAboutOpen(true)}
                     />
                 </div>
@@ -260,7 +267,7 @@ export function WorkspaceShell({ children, onNavigate }: WorkspaceShellProps) {
                                 {
                                     key: "about",
                                     icon: <InfoCircleOutlined />,
-                                    label: t("shell.aboutInkwell"),
+                                    label: t("shell.aboutPeonyAI"),
                                 },
                             ],
                             onClick: ({ key }) => {
@@ -416,6 +423,12 @@ export function WorkspaceShell({ children, onNavigate }: WorkspaceShellProps) {
                     </div>
                     <div
                         className="workspace-route"
+                        hidden={activeNavigation !== "knowledge-bases"}
+                    >
+                        <KnowledgeBaseManagement />
+                    </div>
+                    <div
+                        className="workspace-route"
                         hidden={activeNavigation !== "models"}
                     >
                         <ModelManagement />
@@ -440,6 +453,7 @@ export function WorkspaceShell({ children, onNavigate }: WorkspaceShellProps) {
                     {activeNavigation !== "agents" &&
                         activeNavigation !== "tools" &&
                         activeNavigation !== "skills" &&
+                        activeNavigation !== "knowledge-bases" &&
                         activeNavigation !== "models" &&
                         activeNavigation !== "admin" &&
                         activeNavigation !== "guide" && (
@@ -549,9 +563,9 @@ export function WorkspaceShell({ children, onNavigate }: WorkspaceShellProps) {
                         src="./logo.svg"
                         width="48"
                         height="48"
-                        alt="Inkwell"
+                        alt="Peony AI"
                     />
-                    <Typography.Title level={5}>Inkwell</Typography.Title>
+                    <Typography.Title level={5}>Peony AI</Typography.Title>
                 </div>
                 <Divider />
                 <div className="about-details">
@@ -586,11 +600,11 @@ export function WorkspaceShell({ children, onNavigate }: WorkspaceShellProps) {
                             GitHub
                         </Typography.Text>
                         <Typography.Link
-                            href="https://github.com/shuaihuadu/inkwell"
+                            href="https://github.com/shuaihuadu/peonyai"
                             target="_blank"
                             rel="noreferrer"
                         >
-                            <GithubOutlined /> shuaihuadu/inkwell
+                            <GithubOutlined /> shuaihuadu/peonyai
                         </Typography.Link>
                     </div>
                 </div>

@@ -1,7 +1,7 @@
 import { _electron as electron, expect, test } from "@playwright/test";
 import electronPath from "electron";
 import { createServer } from "node:http";
-import type { InkwellDesktopApi } from "../src/shared/network/contracts.js";
+import type { PeonyAIDesktopApi } from "../src/shared/network/contracts.js";
 import {
     applicationEntry,
     myAgentsResponse,
@@ -414,7 +414,7 @@ test("preserves, stops, and retries chat runs through Electron", async ({
         ],
         env: {
             ...process.env,
-            INKWELL_WEBAPI_URL: `http://127.0.0.1:${address.port}`,
+            PEONYAI_WEBAPI_URL: `http://127.0.0.1:${address.port}`,
         },
     });
 
@@ -422,8 +422,8 @@ test("preserves, stops, and retries chat runs through Electron", async ({
         const page = await application.firstWindow();
         await page.evaluate(() => {
             const api = (
-                globalThis as unknown as { inkwell: InkwellDesktopApi }
-            ).inkwell;
+                globalThis as unknown as { peonyai: PeonyAIDesktopApi }
+            ).peonyai;
             api.onChatRunChanged((snapshot) => {
                 const snapshots = JSON.parse(
                     sessionStorage.getItem("chat-run-snapshots") ?? "[]",
@@ -607,13 +607,13 @@ test("preserves, stops, and retries chat runs through Electron", async ({
             powerMonitor.emit("lock-screen");
         });
         await expect(
-            page.getByRole("heading", { name: "Inkwell 已锁定" }),
+            page.getByRole("heading", { name: "Peony AI 已锁定" }),
         ).toBeVisible();
         const lockedWriteError = await page.evaluate(async () => {
             try {
                 const api = (
-                    globalThis as unknown as { inkwell: InkwellDesktopApi }
-                ).inkwell;
+                    globalThis as unknown as { peonyai: PeonyAIDesktopApi }
+                ).peonyai;
                 await api.chat({
                     requestId: "locked-write",
                     agentId: "0198a96d-19e4-7000-8000-000000000301",
@@ -631,8 +631,8 @@ test("preserves, stops, and retries chat runs through Electron", async ({
         expect(lockedWriteError).toContain("Client is locked.");
         const lockedRunErrors = await page.evaluate(async () => {
             const api = (
-                globalThis as unknown as { inkwell: InkwellDesktopApi }
-            ).inkwell;
+                globalThis as unknown as { peonyai: PeonyAIDesktopApi }
+            ).peonyai;
             const snapshots = JSON.parse(
                 sessionStorage.getItem("chat-run-snapshots") ?? "[]",
             ) as Array<{ requestId: string }>;

@@ -22,7 +22,7 @@ downstream:
 
 ## 上下文
 
-Inkwell 的核心是 Agent 平台，需要一个"Agent 执行引擎"来承接：
+Peony AI 的核心是 Agent 平台，需要一个"Agent 执行引擎"来承接：
 
 - [REQ-005 模型选择](../../01-requirements/requirements.md)：v1 必须支持 Azure OpenAI，预留 OpenAI / Claude / Qwen / 智谱接入位
 - [REQ-007 Function Calling](../../01-requirements/requirements.md)：后端注册工具，运行期由后端代理调用，可以是MAF的AIFunction

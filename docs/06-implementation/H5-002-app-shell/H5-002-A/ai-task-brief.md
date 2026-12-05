@@ -46,7 +46,7 @@ downstream:
 - `AGENTS.md` §2.1、§3.2、§3.3：Electron/React 技术栈、安全边界和 v1 禁区。
 - `docs/03-architecture/adr/ADR-001-client-runtime-electron-react.md`。
 - `docs/06-implementation/H5-002-app-shell/scope.md` §4～8。
-- `prototypes/inkwell-visual-design/package.json`：只参考已验证依赖组合，不复制原型运行逻辑。
+- `prototypes/peonyai-visual-design/package.json`：只参考已验证依赖组合，不复制原型运行逻辑。
 
 ## 4. 测试引用
 

@@ -178,7 +178,7 @@ export function ToolManagement() {
                     width: 92,
                     fixed: "right",
                     align: "center",
-                    className: "inkwell-action-column",
+                    className: "peonyai-action-column",
                     render: (_, tool) => (
                         <DataListRowAction
                             label={t("tools.viewLabel", { name: tool.name })}

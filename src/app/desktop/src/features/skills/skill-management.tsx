@@ -393,7 +393,7 @@ export function SkillManagement() {
                     width: 244,
                     fixed: "right",
                     align: "center",
-                    className: "inkwell-action-column",
+                    className: "peonyai-action-column",
                     render: (_, skill) => (
                         <DataListRowActions>
                             <DataListRowAction

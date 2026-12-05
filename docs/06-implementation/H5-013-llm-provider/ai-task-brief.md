@@ -23,7 +23,7 @@ downstream: []
 
 ## 1. 任务目标
 
-删除 Inkwell 本地模型清单、多来源 Registry 和 Runtime 路由，建立公共 `ILLMProvider` 端口及独立 `LiteLLMProvider`。模型 API 和 Agent 设计实时读取 LiteLLM；Agent 执行只使用已保存的 `modelId` 创建统一 `IChatClient`。
+删除 Peony AI 本地模型清单、多来源 Registry 和 Runtime 路由，建立公共 `ILLMProvider` 端口及独立 `LiteLLMProvider`。模型 API 和 Agent 设计实时读取 LiteLLM；Agent 执行只使用已保存的 `modelId` 创建统一 `IChatClient`。
 
 ## 2. 不做范围
 
@@ -36,7 +36,7 @@ downstream: []
 
 - `AGENTS.md` §3：Ports & Adapters 和 Provider 依赖方向。
 - `docs/03-architecture/adr/ADR-026-model-gateway-litellm.md`：单一 LLM Provider 与 LiteLLM 事实源。
-- `docs/04-detailed-design/Inkwell.Core/HD-019-Inkwell.Core.Models.md`：公共契约、分类、运行时和测试设计。
+- `docs/04-detailed-design/PeonyAI.Core/HD-019-PeonyAI.Core.Models.md`：公共契约、分类、运行时和测试设计。
 
 ## 4. 测试引用
 
@@ -55,30 +55,30 @@ downstream: []
 - `AGENTS.md`
 - `README.md`
 - `docs/03-architecture/adr/ADR-026-model-gateway-litellm.md`
-- `docs/04-detailed-design/Inkwell.Core/HD-019-Inkwell.Core.Models.md`
+- `docs/04-detailed-design/PeonyAI.Core/HD-019-PeonyAI.Core.Models.md`
 - `docs/06-implementation/**`
-- `src/core/Inkwell.Abstractions/**`
-- `src/core/Inkwell.Core/**`
-- `src/core/providers/LLM/Inkwell.LLM.LiteLLM/**`
-- `src/core/Inkwell.WebApi/**`
-- `src/core/Inkwell.Worker/**`
-- `src/core/Inkwell.AppHost/**`
+- `src/core/PeonyAI.Abstractions/**`
+- `src/core/PeonyAI.Core/**`
+- `src/core/providers/LLM/PeonyAI.LLM.LiteLLM/**`
+- `src/core/PeonyAI.WebApi/**`
+- `src/core/PeonyAI.Worker/**`
+- `src/core/PeonyAI.AppHost/**`
 - `src/app/desktop/src/**`
-- `tests/Inkwell.Core.Tests/**`
-- `tests/Inkwell.WebApi.Tests/**`
+- `tests/PeonyAI.Core.Tests/**`
+- `tests/PeonyAI.WebApi.Tests/**`
 - solution、central package 和项目引用文件
 
 ## 7. 禁止修改
 
-- `src/core/providers/Persistence/Inkwell.Persistence.*/Migrations/**`
+- `src/core/providers/Persistence/PeonyAI.Persistence.*/Migrations/**`
 - 数据库实体、Repository 和 schema
 - LiteLLM Portal 数据库内容
 - 文档 `status` / `reviewers` 人工签字位
 
 ## 8. 实现要求
 
-1. 公共端口和 DTO 位于 `Inkwell.Abstractions`，不得出现 LiteLLM 私有类型。
-2. `LiteLLMProvider` 位于独立 Provider csproj，不依赖 `Inkwell.Core`。
+1. 公共端口和 DTO 位于 `PeonyAI.Abstractions`，不得出现 LiteLLM 私有类型。
+2. `LiteLLMProvider` 位于独立 Provider csproj，不依赖 `PeonyAI.Core`。
 3. 删除配置模型来源、metadata 覆盖、`SourceId`/`RuntimeId`/`RemoteModelId` 和原生 Runtime 路由。
 4. 实时合并 `/v1/models` 与 `/model_group/info`，保留原始 mode 并归一化类别。
 5. Agent Factory 只接受 Chat 类模型，使用 `IChatLLMProvider` 创建 `IChatClient`。
@@ -95,16 +95,16 @@ downstream: []
 ## 10. 验收命令
 
 ```shell
-dotnet test tests/Inkwell.Core.Tests/Inkwell.Core.Tests.csproj --no-restore
-dotnet test tests/Inkwell.WebApi.Tests/Inkwell.WebApi.Tests.csproj --no-restore
-dotnet build Inkwell.slnx --no-restore
+dotnet test tests/PeonyAI.Core.Tests/PeonyAI.Core.Tests.csproj --no-restore
+dotnet test tests/PeonyAI.WebApi.Tests/PeonyAI.WebApi.Tests.csproj --no-restore
+dotnet build PeonyAI.slnx --no-restore
 git diff --check
 ```
 
 ## 11. 完成标准
 
 - LiteLLM Portal 模型实时出现在模型 API 和 Agent 下拉中。
-- Inkwell 不保存第二份模型目录或上游私有配置。
+- Peony AI 不保存第二份模型目录或上游私有配置。
 - Agent 可使用 Chat 类模型完成真实调用，非 Chat 类模型不会进入 Chat Agent。
 - §10 全部命令通过，无本任务新增 warning。
 

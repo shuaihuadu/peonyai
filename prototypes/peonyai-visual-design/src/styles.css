@@ -1,0 +1,731 @@
+.peonyai-brand-name {
+    font-family: Arial, sans-serif !important;
+}
+
+.peonyai-agent-avatar {
+    width: 72px;
+    height: 72px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    position: relative;
+    padding: 0;
+    border: 0;
+    border-radius: 16px;
+}
+
+.peonyai-agent-avatar-editor {
+    color: #fff;
+    cursor: pointer;
+}
+
+.peonyai-agent-avatar-editor-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-size: 20px;
+    background: rgb(0 0 0 / 48%);
+    opacity: 0;
+    transition: opacity 160ms ease;
+}
+
+.peonyai-agent-avatar-editor:hover .peonyai-agent-avatar-editor-overlay,
+.peonyai-agent-avatar-editor:focus-visible
+    .peonyai-agent-avatar-editor-overlay {
+    opacity: 1;
+}
+
+.peonyai-agent-avatar-editor:focus-visible {
+    outline: 2px solid var(--ant-color-primary);
+    outline-offset: -3px;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+    margin: 0;
+    min-width: 320px;
+    min-height: 100%;
+}
+
+.prototype-page {
+    width: 100%;
+    margin: 0 auto;
+    padding: 28px 24px 60px;
+}
+
+/* AppShell "关于" 入口呼吸灯：用 currentColor 驱动柔光脉动，不写死颜色，随主题 token 自动换色 */
+@keyframes peonyai-breathe {
+    0%,
+    100% {
+        filter: drop-shadow(0 0 0 currentColor);
+        opacity: 0.72;
+        transform: translateY(0);
+    }
+    45% {
+        filter: drop-shadow(0 0 5px currentColor);
+        opacity: 1;
+        transform: translateY(-3px);
+    }
+    58% {
+        transform: translateY(0);
+    }
+    66% {
+        transform: translateY(-1px);
+    }
+    74% {
+        transform: translateY(0);
+    }
+}
+
+.peonyai-breathe-icon {
+    animation: peonyai-breathe 1.8s ease-in-out infinite;
+    will-change: filter, opacity, transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .peonyai-breathe-icon {
+        animation: none;
+    }
+}
+
+/* Agent 空间卡片右下角快捷操作：默认隐藏、hover 卡片时才浮现；标题区只承载名称与状态，
+ * 避免状态 Tag 与操作按钮争抢空间，同时保留已发布 Agent 快速进入配置或共享的入口
+ * （requirements.md §13 第 30 条 / ui-spec.md §3.4 2026-07-15 修订）。 */
+.peonyai-agent-card-edit-btn {
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+    padding: 0;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+        opacity 0.15s,
+        visibility 0.15s;
+}
+
+.peonyai-agent-card:hover .peonyai-agent-card-edit-btn,
+.peonyai-agent-card:focus-within .peonyai-agent-card-edit-btn {
+    opacity: 1;
+    visibility: visible;
+}
+
+/*
+ * Ant Design X 的 Sender 输入框获得焦点时，内部 textarea 会套用 antd Input 的默认
+ * focus 描边（outline: colorPrimary solid 1px，直角），跟 Sender 卡片本身的圆角描边
+ * 叠在一起，视觉上像文本框自己又多出一层方框。Sender 卡片整体的描边/阴影已经足够表达
+ * "这是一个输入区"，textarea 自己的这层直角描边纯属多余，去掉。
+ */
+.ant-sender-input:focus,
+.ant-sender-input:focus-visible {
+    outline: none !important;
+}
+
+.peonyai-scroll-to-latest.ant-btn {
+    position: absolute;
+    right: 24px;
+    bottom: 12px;
+    z-index: 2;
+    color: var(--ant-color-text-secondary);
+    background: var(--ant-color-bg-elevated);
+    border-color: var(--ant-color-border-secondary);
+    box-shadow: 0 4px 14px rgb(0 0 0 / 16%);
+}
+
+/*
+ * AntD Alert 默认间隙偏松：无 description 时 padding 是 8px 12px 还算紧凑，
+ * 但一旦传了 description（"with-description" 变体）padding 会跳到 16px 24px，
+ * 图标也从跟随字号变成固定 24px + 12px 右边距，整块看起来明显比周围内容"胖"一圈。
+ * 这里统一收紧，两种变体都覆盖。
+ */
+.peonyai-compact-alert.ant-alert {
+    padding: 6px 12px;
+}
+
+.peonyai-compact-alert .ant-alert-icon {
+    margin-inline-end: 6px;
+}
+
+.peonyai-compact-alert.ant-alert-with-description {
+    padding: 10px 14px;
+}
+
+.peonyai-compact-alert.ant-alert-with-description .ant-alert-icon {
+    font-size: 18px;
+    margin-inline-end: 8px;
+}
+
+.peonyai-compact-alert .ant-alert-title {
+    margin-bottom: 2px;
+}
+
+.peonyai-resource-page {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.peonyai-resource-header,
+.peonyai-resource-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.peonyai-resource-header {
+    justify-content: space-between;
+    margin-bottom: 20px;
+}
+
+.peonyai-resource-header .ant-typography {
+    margin-top: 0;
+    margin-bottom: 4px;
+}
+
+.peonyai-resource-toolbar {
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+
+.peonyai-resource-actions {
+    margin-left: auto;
+}
+
+.peonyai-resource-table {
+    min-height: 120px;
+    max-width: 100%;
+    flex: 1;
+    overflow: hidden;
+}
+
+.peonyai-resource-table .ant-table-wrapper,
+.peonyai-resource-table .ant-spin-nested-loading,
+.peonyai-resource-table .ant-spin-container,
+.peonyai-resource-table .ant-table,
+.peonyai-resource-table .ant-table-container {
+    height: 100%;
+}
+
+.peonyai-resource-table .ant-table-body {
+    min-height: var(--peonyai-table-body-height, 120px);
+    overflow-y: auto !important;
+}
+
+.peonyai-row-action.ant-btn {
+    white-space: nowrap;
+}
+
+.peonyai-row-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.peonyai-resource-table .peonyai-action-column {
+    padding-inline: 12px !important;
+}
+
+.peonyai-resource-pagination {
+    min-height: 48px;
+    flex: 0 0 48px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding-top: 16px;
+}
+
+.peonyai-document-processing {
+    display: flex;
+    min-width: 218px;
+    align-items: center;
+}
+
+.peonyai-document-stage {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: 4px;
+    color: var(--peonyai-process-text);
+    font-size: 12px;
+    line-height: 18px;
+    white-space: nowrap;
+}
+
+.peonyai-document-stage-icon {
+    display: inline-flex;
+    width: 18px;
+    height: 18px;
+    flex: 0 0 18px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    font-size: 10px;
+}
+
+.peonyai-document-stage.succeeded .peonyai-document-stage-icon {
+    color: var(--peonyai-process-success);
+    background: var(--peonyai-process-success-bg);
+}
+
+.peonyai-document-stage.processing .peonyai-document-stage-icon {
+    color: var(--peonyai-process-active);
+    background: var(--peonyai-process-active-bg);
+}
+
+.peonyai-document-stage.failed .peonyai-document-stage-icon {
+    color: var(--peonyai-process-error);
+    background: var(--peonyai-process-error-bg);
+}
+
+.peonyai-document-stage.waiting .peonyai-document-stage-icon {
+    color: var(--peonyai-process-wait);
+    background: var(--peonyai-process-wait-bg);
+}
+
+.peonyai-document-stage-line {
+    width: 12px;
+    height: 1px;
+    flex: 0 0 12px;
+    margin-inline: 5px;
+    background: var(--peonyai-process-line);
+}
+
+.peonyai-document-stage-line.completed {
+    background: var(--peonyai-process-success);
+}
+
+.peonyai-document-name {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    align-items: baseline;
+}
+
+.peonyai-document-name-base {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.peonyai-document-name-extension {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+.peonyai-instructions-editor {
+    overflow: hidden;
+    border: 1px solid var(--ant-color-border);
+    border-radius: 6px;
+}
+
+.peonyai-instructions-editor:focus-within {
+    border-color: var(--ant-color-primary);
+    box-shadow: 0 0 0 2px
+        color-mix(in srgb, var(--ant-color-primary) 12%, transparent);
+}
+
+.peonyai-instructions-editor-count {
+    display: block;
+    margin-top: 6px;
+    text-align: right;
+    font-size: 12px;
+}
+
+.peonyai-binding-list {
+    overflow: hidden;
+    border: 1px solid var(--peonyai-binding-border);
+    border-radius: 6px;
+}
+
+.peonyai-binding-item {
+    padding-inline: 14px;
+    border-bottom: 1px solid var(--peonyai-binding-border);
+    background: var(--peonyai-binding-bg);
+    transition: background-color 160ms ease;
+}
+
+.peonyai-binding-item:last-child {
+    border-bottom: 0;
+}
+
+.peonyai-binding-item:hover {
+    background: var(--peonyai-binding-hover);
+}
+
+.peonyai-binding-item.selected {
+    background: var(--peonyai-binding-selected);
+}
+
+.peonyai-binding-item-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.peonyai-binding-item-main > .ant-checkbox-wrapper {
+    margin-top: 8px;
+}
+
+.peonyai-binding-item-icon {
+    width: 32px;
+    height: 32px;
+    flex: 0 0 32px;
+    display: grid;
+    place-items: center;
+    border-radius: 6px;
+    color: var(--peonyai-binding-icon);
+    background: var(--peonyai-binding-icon-bg);
+}
+
+.peonyai-binding-item-copy {
+    min-width: 0;
+    flex: 1;
+}
+
+.peonyai-binding-config {
+    margin-top: 12px;
+    padding: 12px;
+    border-top: 1px solid var(--peonyai-binding-border);
+    background: var(--peonyai-binding-bg);
+}
+
+.peonyai-binding-config .ant-form-item {
+    min-width: 180px;
+    flex: 1;
+    margin-bottom: 0;
+}
+
+.peonyai-agent-chat-details-button {
+    margin-left: auto;
+}
+
+.peonyai-knowledge-detail-page {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.peonyai-knowledge-detail-page .peonyai-agent-details-identity {
+    padding: 0 0 20px;
+    gap: 12px;
+}
+
+.peonyai-knowledge-detail-back.ant-btn {
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
+    margin-top: 10px;
+    padding: 0;
+}
+
+.peonyai-knowledge-detail-page .peonyai-agent-details-content {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+    padding: 0;
+}
+
+.peonyai-knowledge-detail-page .ant-tabs-nav {
+    margin-bottom: 0;
+}
+
+.peonyai-knowledge-detail-meta {
+    margin-top: 6px;
+    font-size: 12px;
+}
+
+.peonyai-knowledge-detail-upload.ant-btn {
+    flex: 0 0 auto;
+}
+
+.peonyai-knowledge-detail-page .peonyai-agent-details-section {
+    padding: 16px 0;
+}
+
+.peonyai-document-list-section {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+}
+
+.peonyai-document-table {
+    min-height: 120px;
+}
+
+.peonyai-knowledge-tab-panel > .ant-typography:first-child {
+    margin-top: 0;
+}
+
+.peonyai-document-pagination {
+    min-height: 48px;
+    height: 48px;
+    padding-top: 16px;
+}
+
+.peonyai-retrieval-results {
+    margin-top: 24px;
+}
+
+.peonyai-retrieval-results > .ant-flex {
+    margin-bottom: 8px;
+}
+
+.peonyai-retrieval-results .ant-typography {
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
+.peonyai-retrieval-results .ant-list {
+    border-top: 1px solid var(--ant-color-border-secondary);
+}
+
+.peonyai-retrieval-result {
+    width: 100%;
+}
+
+.peonyai-retrieval-result > .ant-typography {
+    margin-top: 8px;
+    color: var(--ant-color-text-secondary);
+    line-height: 1.7;
+}
+
+.peonyai-agent-details-identity {
+    display: flex;
+    padding: 20px 24px;
+    align-items: flex-start;
+    gap: 14px;
+}
+
+.peonyai-agent-details-identity-copy {
+    min-width: 0;
+    flex: 1;
+}
+
+.peonyai-agent-details-content {
+    padding: 4px 24px 28px;
+}
+
+.peonyai-agent-details-section {
+    padding: 20px 0;
+    border-bottom: 1px solid var(--ant-color-border-secondary);
+}
+
+.peonyai-agent-details-section:last-child {
+    border-bottom: 0;
+}
+
+.peonyai-agent-details-section-title {
+    margin-bottom: 14px;
+}
+
+.peonyai-agent-details-section-title .anticon {
+    color: var(--ant-color-primary);
+}
+
+.peonyai-agent-details-instructions {
+    position: relative;
+    padding: 14px 16px;
+    overflow: hidden;
+    border-radius: 6px;
+    line-height: 1.7;
+    white-space: pre-wrap;
+    transition: max-height 180ms ease;
+}
+
+.peonyai-agent-details-instructions.collapsed {
+    max-height: 128px;
+}
+
+.peonyai-agent-details-instructions.expanded {
+    max-height: min(52vh, 520px);
+    overflow: auto;
+}
+
+.peonyai-agent-details-instructions-count {
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.peonyai-agent-details-instructions-toggle.ant-btn {
+    height: 28px;
+    margin-top: 6px;
+    padding-inline: 0;
+}
+
+.peonyai-skill-editor textarea {
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+
+.peonyai-skill-details-markdown {
+    padding: 16px;
+    overflow: hidden;
+    border-radius: 6px;
+    transition: max-height 180ms ease;
+}
+
+.peonyai-skill-details-markdown.collapsed {
+    max-height: 148px;
+}
+
+.peonyai-skill-details-markdown.expanded {
+    max-height: min(52vh, 520px);
+    overflow: auto;
+}
+
+.peonyai-skill-details-markdown > :last-child {
+    margin-bottom: 0;
+}
+
+.peonyai-skill-resource-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.peonyai-skill-resource-item {
+    min-width: 0;
+    min-height: 88px;
+    display: grid;
+    grid-template-columns: 28px 1fr;
+    grid-template-rows: auto auto;
+    align-content: center;
+    column-gap: 10px;
+    padding: 14px;
+    border: 1px solid var(--ant-color-border-secondary);
+    border-radius: 6px;
+    background: var(--ant-color-fill-quaternary);
+}
+
+.peonyai-skill-resource-item > .anticon {
+    grid-row: 1 / 3;
+    align-self: center;
+    color: var(--ant-color-primary);
+    font-size: 20px;
+}
+
+.peonyai-skill-resource-item > strong {
+    font-size: 18px;
+    line-height: 1.2;
+}
+
+.peonyai-resource-schema {
+    max-height: 320px;
+    margin: 0;
+    padding: 14px;
+    overflow: auto;
+    border-radius: 6px;
+    color: var(--ant-color-text);
+    background: var(--ant-color-fill-quaternary);
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    font-size: 12px;
+    line-height: 1.6;
+    white-space: pre;
+}
+
+.peonyai-model-metric-grid,
+.peonyai-model-capability-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.peonyai-model-metric-item {
+    min-width: 0;
+    padding: 16px;
+    border: 1px solid var(--ant-color-border-secondary);
+    border-radius: 6px;
+    background: var(--ant-color-fill-quaternary);
+}
+
+.peonyai-model-capability-item {
+    min-width: 0;
+    min-height: 52px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--ant-color-border-secondary);
+    border-radius: 6px;
+    background: var(--ant-color-fill-quaternary);
+}
+
+.peonyai-model-capability-item .ant-tag {
+    margin-inline-end: 0;
+}
+
+@media (max-width: 767px) {
+    .prototype-page {
+        padding: 20px 16px 40px;
+    }
+
+    .design-nav {
+        height: auto !important;
+        min-height: 96px;
+        padding: 8px 12px !important;
+        gap: 8px !important;
+        align-content: center;
+    }
+
+    .design-nav-subtitle,
+    .design-nav-theme {
+        display: none !important;
+    }
+
+    .design-nav-controls {
+        margin-left: auto !important;
+    }
+
+    .design-nav-links {
+        order: 3;
+        width: 100%;
+        overflow-x: auto;
+    }
+
+    .design-nav-links::-webkit-scrollbar {
+        display: none;
+    }
+
+    .design-nav-links a {
+        flex: 0 0 auto;
+    }
+
+    .peonyai-resource-header {
+        align-items: flex-start;
+    }
+
+    .peonyai-resource-toolbar > .ant-select {
+        width: 100% !important;
+    }
+
+    .peonyai-resource-actions {
+        width: 100%;
+        margin-left: 0;
+    }
+
+    .peonyai-resource-actions .ant-space-item:last-child,
+    .peonyai-resource-actions .ant-input-affix-wrapper {
+        flex: 1;
+        width: 100% !important;
+    }
+}

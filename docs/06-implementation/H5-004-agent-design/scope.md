@@ -32,7 +32,7 @@ downstream:
 
 # H5-004 · Agent 设计与配置范围
 
-> 本文件按照 `docs/_templates/implementation-scope.template.md` 编写，用于拆分工程单元，不可直接交给 `h5-coding-executor`。`status` / `reviewers` 由 Owner 人工维护。
+> 本文件按照 `docs/_templates/implementation-scope.template.md` 编写，用于拆分工程单元，不可直接交给 实施人员。`status` / `reviewers` 由 Owner 人工维护。
 
 ## 1. 目标
 
@@ -43,7 +43,7 @@ downstream:
 - `docs/01-requirements/requirements.md` REQ-003～010、REQ-015。
 - `docs/01-requirements/ui-spec.md` §4 UI-004。
 - `docs/01-requirements/acceptance-criteria.md` AC-014～050、AC-056、AC-096。
-- `docs/04-detailed-design/Inkwell.Core/HD-015-Inkwell.Core.Agents.md`。
+- `docs/04-detailed-design/PeonyAI.Core/HD-015-PeonyAI.Core.Agents.md`。
 
 ## 3. 当前基线
 

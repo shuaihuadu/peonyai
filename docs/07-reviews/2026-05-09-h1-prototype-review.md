@@ -23,7 +23,7 @@ upstream:
 
 ## 1. 背景
 
-H1 阶段四份产物（[`requirements.md`](../01-requirements/requirements.md) / [`ui-spec.md`](../01-requirements/ui-spec.md) / [`user-flow.md`](../01-requirements/user-flow.md) / [`acceptance-criteria.md`](../01-requirements/acceptance-criteria.md)）均已 `status: reviewed`，[`prototypes/inkwell-agent-platform/`](../../prototypes/inkwell-agent-platform/) 原型与 [`coverage.md`](../../prototypes/inkwell-agent-platform/coverage.md) 已交付。本次评审目标是按 [`templates/phase-gate-checklist.md`](../../../harness-engineering/templates/phase-gate-checklist.md) H1 12 条做机械化核对，决定是否放行进入 H2。
+H1 阶段四份产物（[`requirements.md`](../01-requirements/requirements.md) / [`ui-spec.md`](../01-requirements/ui-spec.md) / [`user-flow.md`](../01-requirements/user-flow.md) / [`acceptance-criteria.md`](../01-requirements/acceptance-criteria.md)）均已 `status: reviewed`。当时的 `prototypes/inkwell-agent-platform/` 原型与 `coverage.md` 已交付。本次评审按[原型评审表](../02-prototype/prototype-review.md)中的 12 项核对，决定是否进入 H2。
 
 ## 2. 出席与角色
 
@@ -69,7 +69,7 @@ H1 阶段四份产物（[`requirements.md`](../01-requirements/requirements.md) 
 | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ---------- | ------ |
 | T-001 | 把 [`prototype-review.md`](../02-prototype/prototype-review.md) frontmatter `status: draft → reviewed`，`reviewers:` 加一行 `- name: Inkwell\n  role: human`           | Inkwell | 2026-05-09 | open   |
 | T-002 | 把 [`prototypes/inkwell-agent-platform/coverage.md`](../../prototypes/inkwell-agent-platform/coverage.md) frontmatter `status: draft → reviewed`，加 `reviewers:`      | Inkwell | 2026-05-09 | open   |
-| T-003 | 重跑 `/run-gate H1`，确认第 12 条机械门禁绿灯（12/12 PASS）                                                                                                            | Inkwell | 2026-05-09 | open   |
+| T-003 | 复核 H1 检查项，确认第 12 项及全部 12 项均通过                                                                                                                       | Inkwell | 2026-05-09 | open   |
 | T-004 | 切到 `H1-RepoImpactMapper` 复核 [`docs/01-requirements/repo-impact-map.md`](../01-requirements/repo-impact-map.md)（详见 §8 备注）                                     | Inkwell | 2026-05-08 | done   |
 
 ## 7. 追溯

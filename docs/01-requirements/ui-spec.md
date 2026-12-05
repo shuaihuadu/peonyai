@@ -16,9 +16,9 @@ resolved-questions: []
 
 <!-- markdownlint-disable MD060 -->
 
-# Inkwell Agent 平台 · UI 说明（v1）
+# Peony AI Agent 平台 · UI 说明（v1）
 
-> 本文件是 H1 下半段产出，由 `H1-UISpecAuthor` 起草，覆盖 [`stages.md`](../../../harness-engineering/docs/stages.md) 第 4.5 节 10 项清单。任何 `UI-NNN` 一经发布即不可改编号；新增页面只能向后追加。
+> 本文件记录 H1 阶段的 UI 规格。任何 `UI-NNN` 一经发布即不可改编号；新增页面只能向后追加。
 >
 > 上游：[`requirements.md`](./requirements.md)。本文件**不**决定技术方案（组件库 / 状态管理 / API 形状 / 数据库），所有"看得见"的事项落 UI-NNN，看不清的事项追加到 [`open-questions.md`](./open-questions.md) 的 OQ-011 起；OQ-011 ~ OQ-022 已 closed 2026-05-08，本文件按决策回写。
 
@@ -523,7 +523,7 @@ resolved-questions: []
 
 **用途**：单次对话的全链路 trace 可视化（场景 S5 / REQ-014）；保存评测样本与回放。
 
-> **OQ-018 closed 2026-05-08**：trace 主视图视觉形态（时序树 / 平铺列表 / 摘要面板）的最终选择推迟到原型阶段决定，本节字段与权限规则与视觉形态解耦；原型 reviewed 后由 PrototypeReviewer 协助把决定回写到 §7.1 / §7.2 / AC-052。
+> **OQ-018 closed 2026-05-08**：trace 主视图形态由原型评审决定，本节的字段与权限规则不依赖视觉形态。评审结论确认后更新 §7.1、§7.2 和 [AC-052](./acceptance-criteria.md)。
 
 ### 7.1 布局
 

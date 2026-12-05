@@ -71,8 +71,8 @@ jobs:
               src/app/desktop/release/*.deb
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
-      INKWELL_BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
-      INKWELL_COMMIT_SHA: ${{ github.sha }}
+      PEONYAI_BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
+      PEONYAI_COMMIT_SHA: ${{ github.sha }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -94,12 +94,14 @@ jobs:
 
       - name: Build installers
         working-directory: src/app/desktop
+        env:
+          NODE_OPTIONS: ${{ matrix.platform == 'macos' && '--max-old-space-size=4096' || '' }}
         run: npm run ${{ matrix.script }} -- --config.buildVersion=0.0.${{ github.run_number }}.${{ github.run_attempt }}
 
       - name: Upload installers
         uses: actions/upload-artifact@v5
         with:
-          name: inkwell-desktop-${{ matrix.platform }}
+          name: peonyai-desktop-${{ matrix.platform }}
           path: ${{ matrix.artifacts }}
           if-no-files-found: error
           compression-level: 0

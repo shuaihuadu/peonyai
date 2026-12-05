@@ -20,9 +20,9 @@ downstream: []
 
 ## 上下文
 
-[ADR-005](./ADR-005-deployment-docker-compose-aks.md) 将开发环境锁定为 Docker Compose，生产环境锁定为 AKS + Helm；[ADR-024](./ADR-024-database-migration-seed-standalone-job.md) 又要求 `Inkwell.Migrator` 在 `Inkwell.WebApi` 与 `Inkwell.Worker` 启动前成功执行。当前仓库尚未落地 Compose 文件，但三个 .NET 入口项目已经存在。
+[ADR-005](./ADR-005-deployment-docker-compose-aks.md) 将开发环境锁定为 Docker Compose，生产环境锁定为 AKS + Helm；[ADR-024](./ADR-024-database-migration-seed-standalone-job.md) 又要求 `PeonyAI.Migrator` 在 `PeonyAI.WebApi` 与 `PeonyAI.Worker` 启动前成功执行。当前仓库尚未落地 Compose 文件，但三个 .NET 入口项目已经存在。
 
-Inkwell 的本地开发需要统一处理资源生命周期、连接字符串注入、项目启动顺序和可观测性入口。继续手写 Compose 可以满足容器编排，却需要额外维护项目构建、环境变量和一次性 Migrator 的依赖关系。Aspire AppHost 能以强类型 .NET 应用模型描述这些关系，并在本地提供统一 Dashboard。
+Peony AI 的本地开发需要统一处理资源生命周期、连接字符串注入、项目启动顺序和可观测性入口。继续手写 Compose 可以满足容器编排，却需要额外维护项目构建、环境变量和一次性 Migrator 的依赖关系。Aspire AppHost 能以强类型 .NET 应用模型描述这些关系，并在本地提供统一 Dashboard。
 
 ## 决策
 
@@ -30,23 +30,23 @@ Inkwell 的本地开发需要统一处理资源生命周期、连接字符串注
 
 本 ADR 仅取代 ADR-005 与 ADR-024 中的开发环境 Docker Compose 编排，不改变以下决策：
 
-- `Inkwell.Migrator` 仍是 Migration + Seed 的唯一执行者。
-- `Inkwell.WebApi` 与 `Inkwell.Worker` 必须等待 Migrator 成功退出后再启动。
+- `PeonyAI.Migrator` 仍是 Migration + Seed 的唯一执行者。
+- `PeonyAI.WebApi` 与 `PeonyAI.Worker` 必须等待 Migrator 成功退出后再启动。
 - 生产环境仍由 Helm `pre-install,pre-upgrade` hook Job 保证 Migrator 顺序。
 - WebApi、Worker 与 Migrator 的生产制品仍须使用同一 image tag。
 
 ### AppHost 边界
 
-新增 `src/core/Inkwell.AppHost/`，使用 `Aspire.AppHost.Sdk` 和 `Aspire.Hosting.PostgreSQL`，首批只编排当前代码真实依赖的资源：
+新增 `src/core/PeonyAI.AppHost/`，使用 `Aspire.AppHost.Sdk` 和 `Aspire.Hosting.PostgreSQL`，首批只编排当前代码真实依赖的资源：
 
 - PostgreSQL 18，默认使用临时开发数据库；每次 AppHost 重建资源时由 Migrator 恢复 schema 与 Seed。
-- `Inkwell.Migrator` 一次性项目资源。
-- `Inkwell.WebApi` 常驻项目资源。
-- `Inkwell.Worker` 常驻项目资源。
+- `PeonyAI.Migrator` 一次性项目资源。
+- `PeonyAI.WebApi` 常驻项目资源。
+- `PeonyAI.Worker` 常驻项目资源。
 
-AppHost 另行编排两个职责独立的本地客户端资源。`prototypes/inkwell-visual-design` 是 Vite 本地评审站点，默认端口由 `Ports:Prototype=6800` 统一配置；该资源不等待 Migrator、WebApi 或 Worker，便于后端资源尚未就绪时独立评审界面，且不进入产品依赖图。`src/app/desktop` 则作为 Electron 产品客户端通过 `electron-vite dev` 启动，等待 WebApi 就绪并由 AppHost 注入 `INKWELL_WEBAPI_URL`；它是本地原生进程，不声明固定的外部 HTTP 端口，也不参与生产部署制品编排。
+AppHost 另行编排两个职责独立的本地客户端资源。`prototypes/peonyai-visual-design` 是 Vite 本地评审站点，默认端口由 `Ports:Prototype=6800` 统一配置；该资源不等待 Migrator、WebApi 或 Worker，便于后端资源尚未就绪时独立评审界面，且不进入产品依赖图。`src/app/desktop` 则作为 Electron 产品客户端通过 `electron-vite dev` 启动，等待 WebApi 就绪并由 AppHost 注入 `PEONYAI_WEBAPI_URL`；它是本地原生进程，不声明固定的外部 HTTP 端口，也不参与生产部署制品编排。
 
-PostgreSQL 数据库资源命名为 `Inkwell`，由 `WithReference` 注入 `ConnectionStrings:Inkwell`。Migrator 额外接收 `Inkwell:Persistence:Provider=Postgres`。WebApi 与 Worker 使用 `WaitForCompletion(migrator)`，只有 Migrator 成功退出后才启动；Migrator 使用 `WaitFor(database)` 等待数据库就绪。
+PostgreSQL 数据库资源命名为 `PeonyAI`，由 `WithReference` 注入 `ConnectionStrings:PeonyAI`。Migrator 额外接收 `PeonyAI:Persistence:Provider=Postgres`。WebApi 与 Worker 使用 `WaitForCompletion(migrator)`，只有 Migrator 成功退出后才启动；Migrator 使用 `WaitFor(database)` 等待数据库就绪。
 
 Redis、Qdrant、MinIO 不在首批 AppHost 中提前声明。对应入口项目切换到实际 Provider 后，再按真实消费关系加入 AppHost，避免出现资源已启动但应用仍使用内存实现的假集成。
 
@@ -55,7 +55,7 @@ Redis、Qdrant、MinIO 不在首批 AppHost 中提前声明。对应入口项目
 ### 版本约束
 
 - Aspire SDK 与 Hosting integration 锁定同一稳定版本。
-- AppHost 与 Provider 合同测试使用仓库级 `images/container-images.json` 作为镜像版本单一来源；默认值必须固定到 patch / release tag 或 digest，禁止 `latest` 和纯大版本浮动 tag，并允许通过 `INKWELL_CONTAINER_IMAGES__...` 环境变量临时覆盖。
+- AppHost 与 Provider 合同测试使用仓库级 `images/container-images.json` 作为镜像版本单一来源；默认值必须固定到 patch / release tag 或 digest，禁止 `latest` 和纯大版本浮动 tag，并允许通过 `PEONYAI_CONTAINER_IMAGES__...` 环境变量临时覆盖。
 - PostgreSQL 支持基线锁定 18，当前 AppHost 使用 `18.4`，Testcontainers 使用 `18.4-alpine`。
 - PostgreSQL 官方镜像从 18 起将默认 `PGDATA` 调整为 `/var/lib/postgresql/18/docker`，声明的 volume 根目录调整为 `/var/lib/postgresql`；后续启用持久卷时必须使用 18 的目录约定，不能直接挂载或复用 17 的 `/var/lib/postgresql/data` 数据目录。
 - 首批 AppHost 不挂载数据卷。Aspire 默认生成的 PostgreSQL 密码与容器同生命周期，避免复用旧卷时因新密码无法通过健康检查；如需跨 AppHost 启动保留数据，必须同时设计稳定的本地 Secret 与卷生命周期。
@@ -92,12 +92,12 @@ Redis、Qdrant、MinIO 不在首批 AppHost 中提前声明。对应入口项目
 
 ### 中性
 
-- Compose 不再作为 Inkwell 的本地启动入口，但 Testcontainers 仍可继续服务于 Provider 集成测试。
+- Compose 不再作为 Peony AI 的本地启动入口，但 Testcontainers 仍可继续服务于 Provider 集成测试。
 - 生产 AKS、Helm、ACR、HPA 和 Kubernetes Secret 决策不受影响。
 
 ## 迁移路径
 
-1. 将 `Inkwell.AppHost` 加入解决方案并编排 PostgreSQL、Migrator、WebApi、Worker。
+1. 将 `PeonyAI.AppHost` 加入解决方案并编排 PostgreSQL、Migrator、WebApi、Worker。
 2. 验证 Migrator 成功完成后 WebApi/Worker 才启动，Migrator 失败时二者保持等待状态。
 3. 通过 AppHost 编排 `grafana/otel-lgtm`，验证 trace、log、metric 三条链路；prod 拆分拓扑另行通过 Helm 集成测试验证。
 4. 将本地开发文档从 `docker compose up` 更新为运行 AppHost。

@@ -1,0 +1,37 @@
+<Project Sdk="MSTest.Sdk/4.3.2">
+
+  <PropertyGroup>
+    <RootNamespace>PeonyAI.Providers.Contract</RootNamespace>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\core\PeonyAI.Abstractions\PeonyAI.Abstractions.csproj" />
+    <ProjectReference Include="..\..\src\core\providers\Persistence\PeonyAI.Persistence.EFCore.SqlServer\PeonyAI.Persistence.EFCore.SqlServer.csproj" />
+    <ProjectReference Include="..\..\src\core\providers\Persistence\PeonyAI.Persistence.EFCore.Postgres\PeonyAI.Persistence.EFCore.Postgres.csproj" />
+    <ProjectReference Include="..\..\src\core\providers\FileStorage\PeonyAI.FileStorage.MinIO\PeonyAI.FileStorage.MinIO.csproj" />
+    <ProjectReference Include="..\..\src\core\providers\FileStorage\PeonyAI.FileStorage.AzureBlob\PeonyAI.FileStorage.AzureBlob.csproj" />
+    <ProjectReference Include="..\..\src\core\providers\FileStorage\PeonyAI.FileStorage.Local\PeonyAI.FileStorage.Local.csproj" />
+    <ProjectReference Include="..\..\src\core\providers\Cache\PeonyAI.Cache.Redis\PeonyAI.Cache.Redis.csproj" />
+    <ProjectReference Include="..\..\src\core\providers\Queue\PeonyAI.Queue.Redis\PeonyAI.Queue.Redis.csproj" />
+    <ProjectReference Include="..\..\src\core\providers\VectorStore\PeonyAI.VectorStore.Qdrant\PeonyAI.VectorStore.Qdrant.csproj" />
+    <ProjectReference Include="..\..\src\core\providers\ContentDecoder\PeonyAI.ContentDecoder\PeonyAI.ContentDecoder.csproj" />
+    <ProjectReference Include="..\..\src\core\providers\ContentDecoder\PeonyAI.ContentDecoder.AzureDocumentIntelligence\PeonyAI.ContentDecoder.AzureDocumentIntelligence.csproj" />
+    <ProjectReference Include="..\..\src\core\providers\Ocr\PeonyAI.Ocr.AzureDocumentIntelligence\PeonyAI.Ocr.AzureDocumentIntelligence.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Testcontainers.Redis" />
+    <PackageReference Include="Testcontainers.Minio" />
+    <PackageReference Include="Testcontainers.Azurite" />
+    <PackageReference Include="Testcontainers.Qdrant" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="$(RepoRoot)images/ContainerImageConfiguration.cs" Link="ContainerImageConfiguration.cs" />
+    <Content Include="$(RepoRoot)images/container-images.json" Link="container-images.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

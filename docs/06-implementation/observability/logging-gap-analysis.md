@@ -22,7 +22,7 @@ downstream: []
 
 # 日志现状与生产治理缺口
 
-本文记录 Inkwell 日志链路截至 2026-07-21 的真实实现、已验证能力和生产治理缺口，防止 Agent 核心功能完成后遗漏可观测性收尾工作。本文不是待立即执行的任务简报，也不改变 [ADR-013](../../03-architecture/adr/ADR-013-observability-otel-self-hosted-grafana.md) 的架构决策。
+本文记录 Peony AI 日志链路截至 2026-07-21 的真实实现、已验证能力和生产治理缺口，防止 Agent 核心功能完成后遗漏可观测性收尾工作。本文不是待立即执行的任务简报，也不改变 [ADR-013](../../03-architecture/adr/ADR-013-observability-otel-self-hosted-grafana.md) 的架构决策。
 
 ## 1. 结论
 
@@ -48,9 +48,9 @@ flowchart LR
 
 实现位置：
 
-- `src/core/Inkwell.WebApi/Program.cs`：注册 WebApi OpenTelemetry Logging，设置 `service.name=inkwell-webapi`，配置默认 OTLP exporter 与可选 Aspire named exporter。
-- `src/core/Inkwell.Worker/Program.cs`：注册 Worker OpenTelemetry Logging，设置 `service.name=inkwell-worker`，配置默认 OTLP exporter 与可选 Aspire named exporter。
-- `src/core/Inkwell.AppHost/Program.cs`：向 WebApi/Worker 注入 `OTEL_EXPORTER_OTLP_ENDPOINT` 与 `OTEL_EXPORTER_OTLP_PROTOCOL=grpc`，目标为本地 `otel-lgtm` 的 `otlp-grpc` endpoint；同时注入 Aspire Dashboard OTLP endpoint。
+- `src/core/PeonyAI.WebApi/Program.cs`：注册 WebApi OpenTelemetry Logging，设置 `service.name=peonyai-webapi`，配置默认 OTLP exporter 与可选 Aspire named exporter。
+- `src/core/PeonyAI.Worker/Program.cs`：注册 Worker OpenTelemetry Logging，设置 `service.name=peonyai-worker`，配置默认 OTLP exporter 与可选 Aspire named exporter。
+- `src/core/PeonyAI.AppHost/Program.cs`：向 WebApi/Worker 注入 `OTEL_EXPORTER_OTLP_ENDPOINT` 与 `OTEL_EXPORTER_OTLP_PROTOCOL=grpc`，目标为本地 `otel-lgtm` 的 `otlp-grpc` endpoint；同时注入 Aspire Dashboard OTLP endpoint。
 
 业务代码不依赖 Serilog、NLog 或 log4net。当前没有引入这些框架的必要；除非未来出现本地滚动文件、特殊 Sink 或复杂进程内路由等明确需求，否则继续使用 `ILogger<T> + OpenTelemetry`。
 
@@ -58,7 +58,7 @@ flowchart LR
 
 2026-07-21 在本地 Aspire/LGTM 环境完成以下验证：
 
-- Loki 的 `service_name` 标签值包含 `inkwell-webapi` 与 `inkwell-worker`。
+- Loki 的 `service_name` 标签值包含 `peonyai-webapi` 与 `peonyai-worker`。
 - WebApi 日志包含 ASP.NET Core 请求、Controller action 与结构化模板属性。
 - 日志包含 `trace_id`、`span_id`，可与 Tempo trace 关联。
 - WebApi/Worker 日志同时写入本地 LGTM 和 Aspire Dashboard。
@@ -67,15 +67,15 @@ flowchart LR
 常用 LogQL：
 
 ```logql
-{service_name="inkwell-webapi"}
+{service_name="peonyai-webapi"}
 ```
 
 ```logql
-{service_name="inkwell-worker"}
+{service_name="peonyai-worker"}
 ```
 
 ```logql
-{service_name=~"inkwell-webapi|inkwell-worker"}
+{service_name=~"peonyai-webapi|peonyai-worker"}
   | detected_level="error"
 ```
 
@@ -121,7 +121,7 @@ Desktop/Electron 不属于 Kubernetes 工作负载，不能依赖集群 Alloy。
 生产 telemetry 应稳定补充：
 
 - `service.name`；
-- `service.namespace=inkwell`；
+- `service.namespace=peonyai`；
 - `service.version=<image tag 或 commit>`；
 - `service.instance.id=<pod name>`；
 - `deployment.environment=production`；
@@ -133,7 +133,7 @@ Desktop/Electron 不属于 Kubernetes 工作负载，不能依赖集群 Alloy。
 
 需要按环境固化最小日志级别并验证实际摄入量。生产建议从以下基线开始，再根据排障需求调整：
 
-- Inkwell 业务日志：`Information`；
+- Peony AI 业务日志：`Information`；
 - `Microsoft.AspNetCore`：`Warning`，保留必要请求摘要时单独放行；
 - EF Core command：`Warning`，禁止默认记录 SQL 参数中的敏感值；
 - Debug/Trace：生产默认关闭。

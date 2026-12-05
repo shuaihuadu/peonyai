@@ -21,9 +21,9 @@ downstream:
 
 # ADR-004 数据存储：EF Core Provider 可切换 + Qdrant 向量库
 
-> **2026-05-10 增量更新**：本 ADR §决策 line 43 “`Inkwell.VectorStore` 模块封装” 表述已被 [ADR-020 向量存储抽象](./ADR-020-vector-store-microsoft-extensions-vectordata.md) 精化（refinement，不 supersede）为：复用 [Microsoft.Extensions.VectorData](https://learn.microsoft.com/dotnet/ai/microsoft-extensions-vector-data)；Qdrant 实现抽到 `providers/VectorStore/Inkwell.VectorStore.Qdrant/`；`Inkwell.Core/` 加 `InMemoryVectorStore` 默认实现（与 [ADR-018](./ADR-018-queue-abstraction-channels-default.md) 环境对称原则一致）。csproj 11 → 12。
+> **2026-05-10 增量更新**：本 ADR §决策 line 43 “`PeonyAI.VectorStore` 模块封装” 表述已被 [ADR-020 向量存储抽象](./ADR-020-vector-store-microsoft-extensions-vectordata.md) 精化（refinement，不 supersede）为：复用 [Microsoft.Extensions.VectorData](https://learn.microsoft.com/dotnet/ai/microsoft-extensions-vector-data)；Qdrant 实现抽到 `providers/VectorStore/PeonyAI.VectorStore.Qdrant/`；`PeonyAI.Core/` 加 `InMemoryVectorStore` 默认实现（与 [ADR-018](./ADR-018-queue-abstraction-channels-default.md) 环境对称原则一致）。csproj 11 → 12。
 >
-> **2026-05-10 增量更新·第二轮**：本 ADR §决策 line 39 “三 Provider 实现” 表述已被 [ADR-021 EFCore Persistence 共享层](./ADR-021-efcore-persistence-shared-base-and-provider-csproj-layout.md) 精化（refinement，不 supersede）为：EFCore family = 4 csproj（`Inkwell.Persistence.EFCore` base + InMemory / SqlServer / Postgres 三 final adapter）。Entity / `OnModelCreating` / `EfCorePersistenceProvider` / DataSeed 集中在 base；Migration SQL 文本为 Provider-specific，在 SqlServer / Postgres final adapter 各自 `Migrations/`；InMemory 不支持 Migration 仅走 `EnsureCreated`。csproj 12 → 13。
+> **2026-05-10 增量更新·第二轮**：本 ADR §决策 line 39 “三 Provider 实现” 表述已被 [ADR-021 EFCore Persistence 共享层](./ADR-021-efcore-persistence-shared-base-and-provider-csproj-layout.md) 精化（refinement，不 supersede）为：EFCore family = 4 csproj（`PeonyAI.Persistence.EFCore` base + InMemory / SqlServer / Postgres 三 final adapter）。Entity / `OnModelCreating` / `EfCorePersistenceProvider` / DataSeed 集中在 base；Migration SQL 文本为 Provider-specific，在 SqlServer / Postgres final adapter 各自 `Migrations/`；InMemory 不支持 Migration 仅走 `EnsureCreated`。csproj 12 → 13。
 >
 > **2026-07-08 增量更新·第三轮（取代上述两条中的 InMemory 部分）**：Owner 拍板：[`Microsoft.EntityFrameworkCore.InMemory`](https://learn.microsoft.com/ef/core/providers/in-memory/) 不支持外键约束等关系完整性行为，对本地开发 / 单测价值有限，**不再作为 v1 Provider**。关系数据 Provider 从三个收敛为**两个**（SQL Server 2025 / PostgreSQL 17）；本地开发与单元 / 集成测试改用 [Testcontainers](https://testcontainers.com/) 起真实 SqlServer / Postgres 实例，不再依赖 InMemory 进行快速无容器测试。csproj 总数相应减少（详见 [ADR-021](./ADR-021-efcore-persistence-shared-base-and-provider-csproj-layout.md) 同日更新）。本条下方正文已直接删除 InMemory 相关描述，不再保留历史遗迹文字。
 >
@@ -31,7 +31,7 @@ downstream:
 
 ## 上下文
 
-[Q-A4](../open-questions-arch.md) 用户答"v1 支持 SQL Server / PostgreSQL 切换"——意图是让 Inkwell 在不同部署环境下都能起得来（企业内部 IT 锁 SQL Server 的客户用 SQL Server，开源 / 云原生客户用 PostgreSQL）。本地开发与单元 / 集成测试统一走 [Testcontainers](https://testcontainers.com/) 起真实实例，不引入 InMemory Provider（[`Microsoft.EntityFrameworkCore.InMemory`](https://learn.microsoft.com/ef/core/providers/in-memory/) 不支持外键约束，对本地开发价值有限，2026-07-08 Owner 拍板删除）。"可切换"边界在 [Q-A4-followup / OQ-A001](../open-questions-arch.md) 中给出三条：
+[Q-A4](../open-questions-arch.md) 用户答"v1 支持 SQL Server / PostgreSQL 切换"——意图是让 Peony AI 在不同部署环境下都能起得来（企业内部 IT 锁 SQL Server 的客户用 SQL Server，开源 / 云原生客户用 PostgreSQL）。本地开发与单元 / 集成测试统一走 [Testcontainers](https://testcontainers.com/) 起真实实例，不引入 InMemory Provider（[`Microsoft.EntityFrameworkCore.InMemory`](https://learn.microsoft.com/ef/core/providers/in-memory/) 不支持外键约束，对本地开发价值有限，2026-07-08 Owner 拍板删除）。"可切换"边界在 [Q-A4-followup / OQ-A001](../open-questions-arch.md) 中给出三条：
 
 - A. 仅关系数据 EF Core Provider 切换；向量库另选独立服务
 - B. 两种引擎都支持向量检索（SQL Server 2025 vector / pgvector）
@@ -45,13 +45,13 @@ downstream:
 
 **关系数据：EF Core 10（与 .NET 10 同步发布）+ `IPersistenceProvider` 抽象 + 两 Provider 实现（SQL Server 2025 / PostgreSQL 18）；向量数据：[Qdrant 1.x](https://qdrant.tech/) 独立服务。**
 
-> 上述“两 Provider 实现”的 csproj 物理布局由 [ADR-021](./ADR-021-efcore-persistence-shared-base-and-provider-csproj-layout.md) 锁定：EFCore family = 3 csproj（`Inkwell.Persistence.EFCore` base + SqlServer / Postgres 两 final adapter）。
+> 上述“两 Provider 实现”的 csproj 物理布局由 [ADR-021](./ADR-021-efcore-persistence-shared-base-and-provider-csproj-layout.md) 锁定：EFCore family = 3 csproj（`PeonyAI.Persistence.EFCore` base + SqlServer / Postgres 两 final adapter）。
 
-- **抽象名与命名**：后端代码仅依赖 [`IPersistenceProvider`](../../01-requirements/repo-impact-map.md)（同 [`IFileStorageProvider`](./ADR-015-object-storage-provider-switchable.md) / [`ICacheProvider`](./ADR-016-cache-provider-redis.md) 保持 `*Provider` 后缀一致），其下封装 `InkwellDbContext`（继承 `DbContext`）与 Migration 运行时。业务代码绝对不出现 Provider 特定 API。
+- **抽象名与命名**：后端代码仅依赖 [`IPersistenceProvider`](../../01-requirements/repo-impact-map.md)（同 [`IFileStorageProvider`](./ADR-015-object-storage-provider-switchable.md) / [`ICacheProvider`](./ADR-016-cache-provider-redis.md) 保持 `*Provider` 后缀一致），其下封装 `PeonyAIDbContext`（继承 `DbContext`）与 Migration 运行时。业务代码绝对不出现 Provider 特定 API。
 - **建模路径**：采用 [Code First](https://learn.microsoft.com/ef/core/managing-schemas/migrations/) + [EF Migration](https://learn.microsoft.com/ef/core/managing-schemas/migrations/?tabs=dotnet-core-cli)；表结构以 C# 实体为唯一源，不手写 SQL DDL。
-- **启动注入**：通过 `appsettings.json` 的 `Inkwell:Persistence:Provider` 字段（值域 `SqlServer` / `PostgreSQL`）选择 Provider。
+- **启动注入**：通过 `appsettings.json` 的 `PeonyAI:Persistence:Provider` 字段（值域 `SqlServer` / `PostgreSQL`）选择 Provider。
 - **Migration**：每种 Provider 一份 `Migrations/<Provider>/` 子目录；CI 跑两套迁移测试。
-- **向量库**：通过 `Inkwell.VectorStore` 模块封装 Qdrant gRPC SDK，与 EF 解耦；[Inkwell.KnowledgeBase / Inkwell.Memory](../../01-requirements/repo-impact-map.md) 的存储路径分两段（关系字段 → EF Core；embedding → Qdrant）。具体抽象来源 / csproj 布局 / 多 Provider 矩阵由 [ADR-020](./ADR-020-vector-store-microsoft-extensions-vectordata.md) 锁定。
+- **向量库**：通过 `PeonyAI.VectorStore` 模块封装 Qdrant gRPC SDK，与 EF 解耦；[PeonyAI.KnowledgeBase / PeonyAI.Memory](../../01-requirements/repo-impact-map.md) 的存储路径分两段（关系字段 → EF Core；embedding → Qdrant）。具体抽象来源 / csproj 布局 / 多 Provider 矩阵由 [ADR-020](./ADR-020-vector-store-microsoft-extensions-vectordata.md) 锁定。
 - **向量 ID 与关系 ID** 在应用层通过 `Guid` 关联，不在 DB 层做 FK。
 
 ## 备选项
@@ -79,7 +79,7 @@ downstream:
 - 与 [Q-A4](../open-questions-arch.md) 决策完全对齐。
 - Qdrant 与 EF 解耦让向量索引可以独立扩缩容，不会因为关系库切换而崩溃。
 - 两种 Provider 的 Migrations 独立维护，dev / 单测通过 Testcontainers 起真实实例，与 prod 行为一致，避免"InMemory 能跑但真实 Provider 下失败"的环境漂移风险。
-- 应用代码层引用 `InkwellDbContext` 与 `IVectorStore` 两个抽象，H3 详细设计的边界清晰。
+- 应用代码层引用 `PeonyAIDbContext` 与 `IVectorStore` 两个抽象，H3 详细设计的边界清晰。
 
 ### 负面
 

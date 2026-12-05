@@ -1,4 +1,15 @@
-import Editor from "@monaco-editor/react";
+import Editor, { loader } from "@monaco-editor/react";
+import * as monaco from "monaco-editor";
+import EditorWorker from "monaco-editor/editor/editor.worker.js?worker";
+
+const monacoGlobal = globalThis as typeof globalThis & {
+    MonacoEnvironment: { getWorker: () => Worker };
+};
+
+monacoGlobal.MonacoEnvironment = {
+    getWorker: () => new EditorWorker(),
+};
+loader.config({ monaco });
 
 interface MarkdownEditorProps {
     "aria-label": string;

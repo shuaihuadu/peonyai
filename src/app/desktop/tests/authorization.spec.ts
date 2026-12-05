@@ -115,7 +115,7 @@ test("hides system administration navigation from regular users", async ({
         ],
         env: {
             ...process.env,
-            INKWELL_WEBAPI_URL: `http://127.0.0.1:${address.port}`,
+            PEONYAI_WEBAPI_URL: `http://127.0.0.1:${address.port}`,
         },
     });
 

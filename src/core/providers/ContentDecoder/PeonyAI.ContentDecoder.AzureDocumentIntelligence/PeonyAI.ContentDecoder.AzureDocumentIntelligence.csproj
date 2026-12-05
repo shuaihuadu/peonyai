@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <RootNamespace>PeonyAI.ContentDecoder.AzureDocumentIntelligence</RootNamespace>
+        <AssemblyName>PeonyAI.ContentDecoder.AzureDocumentIntelligence</AssemblyName>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\..\PeonyAI.Abstractions\PeonyAI.Abstractions.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Azure.AI.DocumentIntelligence" />
+        <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="PeonyAI.Providers.Contract" />
+    </ItemGroup>
+
+</Project>

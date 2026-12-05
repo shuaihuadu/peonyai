@@ -24,7 +24,7 @@ downstream:
 
 ## 上下文
 
-Inkwell 后端需要承担 [§3.1 模块拓扑](../../01-requirements/repo-impact-map.md) 中的 17 个 `Inkwell.*` 模块，覆盖 REQ-001 ~ REQ-017 + NFR-001 ~ NFR-006。后端必须同时满足：
+Peony AI 后端需要承担 [§3.1 模块拓扑](../../01-requirements/repo-impact-map.md) 中的 17 个 `PeonyAI.*` 模块，覆盖 REQ-001 ~ REQ-017 + NFR-001 ~ NFR-006。后端必须同时满足：
 
 - [REQ-007 工具调用](../../01-requirements/requirements.md) / [REQ-008 Skills](../../01-requirements/requirements.md) / [REQ-012 编排](../../01-requirements/requirements.md) / [REQ-014 trace](../../01-requirements/requirements.md) 都对接 Microsoft Agent Framework（[ADR-003](./ADR-003-agent-engine-microsoft-agent-framework.md)），该框架的一等公民 SDK 是 .NET。
 - [REQ-016 多模态](../../01-requirements/requirements.md) 需要后端持有 Azure Speech 凭据并代理请求。
@@ -44,7 +44,7 @@ MAF是微软官方发布的Agent框架，https://github.com/microsoft/agent-fram
 - API 层：[Minimal API](https://learn.microsoft.com/aspnet/core/fundamentals/minimal-apis) + [ASP.NET Core Middleware Pipeline](https://learn.microsoft.com/aspnet/core/fundamentals/middleware/)。
 - 异步 / 流式：原生 `IAsyncEnumerable<T>` + `System.Text.Json` 异步序列化（用于 [ADR-012 AG-UI Protocol](./ADR-012-client-server-protocol-rest-agui.md) 事件流）。
 - 配置：[Microsoft.Extensions.Configuration](https://learn.microsoft.com/dotnet/api/microsoft.extensions.configuration) + [User Secrets / Azure Key Vault](https://learn.microsoft.com/aspnet/core/security/key-vault-configuration)（详见 [OQ-A006](../open-questions-arch.md)）。
-- DI：[Microsoft.Extensions.DependencyInjection](https://learn.microsoft.com/dotnet/core/extensions/dependency-injection)，[ADR-004](./ADR-004-data-store-provider-switchable-ef-core.md) 三种 Provider 通过 `services.AddInkwellDbContext(provider: "PostgreSQL")` 显式注入。
+- DI：[Microsoft.Extensions.DependencyInjection](https://learn.microsoft.com/dotnet/core/extensions/dependency-injection)，[ADR-004](./ADR-004-data-store-provider-switchable-ef-core.md) 三种 Provider 通过 `services.AddPeonyAIDbContext(provider: "PostgreSQL")` 显式注入。
 - 测试：[xUnit](https://xunit.net/) + [Microsoft.AspNetCore.Mvc.Testing](https://learn.microsoft.com/aspnet/core/test/integration-tests)（待 [OQ-A007](../open-questions-arch.md) 接受默认值后正式锁）。
 
 ## 备选项

@@ -18,11 +18,9 @@ downstream: []
 
 # H1 原型评审记录 · `inkwell-agent-platform`
 
-> **本文件谁动手 / 在哪填**：
+> **评审与签署**：
 >
-> - **Agent 起草**：第 1–4 节（受审产物清单、12 条机械化核对、阻塞汇总、Agent 建议结论）由 `H1-PrototypeReviewer` 自动填写；第 5 节"评审决议"的字段由 Agent 在 chat 里通过 `ask.user` picker 收集人工选择后回写。
-> - **人工签字**：检查第 1–4 节的证据是否充分；通过 picker 选第 5 节的"评审决议 / 主审人 / 评审日期"；如要 override Agent 的某条结论，picker 选"override"并补理由；最后人工把本文件 frontmatter `status: draft → reviewed` 并提交。
-> - **AI 不给自己开绿灯**：Agent 决不会自行把 `status` 翻成 `reviewed`；评审决议的 picker **没有默认选项**，必须人工显式选择 Approved / Approved with Changes / Rejected / Pending 之一。
+> 第 1–4 节记录评审材料、核对证据和建议。Owner 复核后在第 5 节填写决定、主审人、日期与变更理由，并维护 `status` 和 `reviewers`。评审结论没有默认选项，AI 不代签。
 
 ---
 
@@ -38,7 +36,7 @@ downstream: []
 
 ## 2. 12 条机械化核对
 
-> 字段口径见 `agents/prototype-reviewer/prompt.md` 第四步表格；本节由 Agent 严格按 phase-gate-checklist H1 那 12 条原文照搬。证据 / 人工 override 因长度原因放在表下子段（避免中英文混排长内容触发 MD060）。
+> 下表列出本次原型评审的 12 项检查；证据和人工复核说明列在表下。
 
 ### 2.1 结论速览
 
@@ -136,7 +134,7 @@ downstream: []
 
 #### #12 评审记录已保存 · PASS
 
-- **证据**：本文件 `docs/02-prototype/prototype-review.md` 已起草，Agent 第 1–4 节填毕，第 5 节 picker 收完人工签字（决议 Approved / 主审人 Inkwell / 日期 2026-05-09 / 不 override）。
+- **证据**：本文件 `docs/02-prototype/prototype-review.md` 已起草，Agent 第 1–4 节填毕，第 5 节 picker 收完人工签字（决议 Approved / 主审人 Peony AI / 日期 2026-05-09 / 不 override）。
 - **人工 override**：无。
 
 ## 3. 阻塞汇总
@@ -152,18 +150,9 @@ downstream: []
 - [ ] 建议 FAIL：存在 FAIL 项 → 建议人工选择 `Rejected` 或 `Approved with Changes`
 - [ ] 建议补充：存在 UNKNOWN 项（且不止第 12 条）→ 建议人工选择 `Pending`
 
-> 本节是 Agent 的"机械化建议"，**不是评审决议**。决议必须由人工在第 5 节通过 picker 显式选择。
+> 本节检查结果是建议，**不是评审决议**。最终决议由 Owner 填写。
 
-## 5. 评审决议（人工填，picker 收集）
-
-<!-- ask.user batch (一次调用，5 个 questions):
-     - decision: options=[Approved, Approved with Changes, Rejected, Pending] · 必选，无默认
-     - chair:    options=[<git config user.name>, <历史 reviewer...>, 自由输入]
-     - date:     options=[<今天 YYYY-MM-DD>, <昨天>, 自由输入]
-     - overrides: 多选 from 第 2 节中 Agent 给出 PASS 的项；如本场会议人工要 override 某条改成 FAIL/UNKNOWN，在此选中并补理由
-     - modifications: 自由 prose（修改项 / 后续动作 / 评审会讨论纪要）
-     io-contracts.md §6.1 → MUST picker；decision 字段不允许 Agent 自行预填
--->
+## 5. 评审决议（人工填写）
 
 - **评审决议**：
 
@@ -189,11 +178,11 @@ downstream: []
 
 > 人工选完第 5 节决议后，按以下规则操作；本节不需要填，仅作 checklist。
 
-- **Approved**：把本文件 frontmatter `status: draft → reviewed`、在 `reviewers:` 加一行（参见 [`io-contracts.md` 第 2 节](../../../harness-engineering/agents/_shared/io-contracts.md)）；触发 `/log-review` 把本评审摘要归档到 `docs/07-reviews/2026-05-09-h1-prototype-review.md`；把 `prototypes/inkwell-agent-platform/coverage.md` frontmatter `status: draft → reviewed`；再跑一次 `/run-gate H1` 做最终复核；切到 `H1-RepoImpactMapper` 复核 `docs/01-requirements/repo-impact-map.md`，再切到 `H2-ArchitectAdvisor`（注：当前 `docs/03-architecture/` 已存在产物，需在 H2 阶段确认对齐本次基线）。
-- **Approved with Changes**：同 Approved，但需在第 5 节"修改项"里把每条改动派负责人 + 截止时间，由对应 Agent 跟进；H2 可启动，但 H2 入口的 `repo-impact-map.md` 评审会复核这些修改是否落实。
-- **Rejected**：上游产物 `status` 保留 `draft`；本文件 `status` 标 `needs-revision`；把"返工方向"贴到 `docs/06-tasks/task-board.md` 第 2 节"等待人工决策"。
-- **Pending**：第 2 节 UNKNOWN 项的 `how_to_resolve` 已经是补救清单；登记到 `task-board.md` 第 2 节，补完信息后重跑本 Agent。
+- **Approved**：由 Owner 更新本文件的评审状态和签字、原型覆盖表的状态；将摘要收录到[原型评审纪要](../07-reviews/2026-05-09-h1-prototype-review.md)，复核本文件的检查结果及[仓库影响图](../01-requirements/repo-impact-map.md)，再核对架构产物是否符合本次基线。
+- **Approved with Changes**：同 Approved，但需在第 5 节「修改项」为每条改动指定负责人和截止时间；H2 可启动，并在复核[仓库影响图](../01-requirements/repo-impact-map.md)时确认修改已落实。
+- **Rejected**：上游产物 `status` 保留 `draft`；由 Owner 将本文件 `status` 标为 `needs-revision`，并在第 5 节记录返工方向。
+- **Pending**：按第 2 节 UNKNOWN 项的 `how_to_resolve` 补齐证据，再提交 Owner 复核。
 
 ---
 
-> **AI 边界**：本文件由 `H1-PrototypeReviewer` 起草，但 `status` 字段、`reviewers` 字段、第 5 节的人工填答位**只能由人写或经 picker 显式选择后由 Agent 回写**——Agent 永远不会自己把决议写成 `Approved` 来"自我通过"。这是 [`docs/stages/h1-requirements-and-prototype.md`](../../../harness-engineering/docs/stages/h1-requirements-and-prototype.md) §6 评审门禁的硬约束。
+> **人工签字**：`status`、`reviewers` 和第 5 节人工填答位由 Owner 填写，AI 不代签，也不代替 Owner 判定是否通过。

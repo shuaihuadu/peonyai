@@ -39,7 +39,7 @@ downstream: []
 - AG-UI：
   - 端点：`POST /api/runs`（创建 Run，返回 run_id + 立即开始的 SSE）。`GET /api/runs/{id}/state`（主进程重连兑底拉取当前状态快照）。不提供 `POST /api/runs/{id}/resume?cursor=`（原 §C 方案接口，本 ADR 反转后不引入）。
   - 事件 schema 沿用 AG-UI 标准（[microsoft/agent-framework AGUI 包](../../../../../microsoft/agent-framework/dotnet/src/Microsoft.Agents.AI.AGUI/)）。
-  - 持久化：**不** 持久化 AG-UI 事件流。后端仅保持 Run 本身状态于 [Microsoft.Agents.AI.DurableTask](../../../../../microsoft/agent-framework/dotnet/src/Microsoft.Agents.AI.DurableTask/)；Run 产出的 message / tool_call 结果以业务形式写 [`Inkwell.Conversations`](../../01-requirements/repo-impact-map.md)（对话沉淀）与 [`Inkwell.Traces`](../../01-requirements/repo-impact-map.md)（trace span 仅走 OTel）。
+  - 持久化：**不** 持久化 AG-UI 事件流。后端仅保持 Run 本身状态于 [Microsoft.Agents.AI.DurableTask](../../../../../microsoft/agent-framework/dotnet/src/Microsoft.Agents.AI.DurableTask/)；Run 产出的 message / tool_call 结果以业务形式写 [`PeonyAI.Conversations`](../../01-requirements/repo-impact-map.md)（对话沉淀）与 [`PeonyAI.Traces`](../../01-requirements/repo-impact-map.md)（trace span 仅走 OTel）。
 - 错误模型：REST 用 [RFC 7807 Problem Details](https://datatracker.ietf.org/doc/html/rfc7807)；AG-UI 用 `event: error` + JSON body（含 error_code / message）。
 - 鉴权：内部 API 走客户端会话 cookie（v1 单用户场景）；公开 API 走 [ADR-007 单 Token](./ADR-007-public-api-token-auth.md)。
 - 序列化：[System.Text.Json](https://learn.microsoft.com/dotnet/api/system.text.json)，camelCase；客户端 [Zod](https://zod.dev/) 校验 schema。
@@ -75,7 +75,7 @@ downstream: []
 
 ### 负面
 
-- 双协议（REST + AG-UI）需要客户端两套代码路径；通过把 AG-UI 客户端封装到 [`Inkwell.AGUI.Client`](../../01-requirements/repo-impact-map.md) 模块缓解。
+- 双协议（REST + AG-UI）需要客户端两套代码路径；通过把 AG-UI 客户端封装到 [`PeonyAI.AGUI.Client`](../../01-requirements/repo-impact-map.md) 模块缓解。
 - AG-UI 当前仍在演进，breaking change 风险存在；通过锁定具体版本 + 升级前跑全量集成测试缓解。
 - 不持久化事件流 → 客户端主进程丢连 × 环缓区溢出 → 中间过程事件丢，仅能从 `GET /api/runs/{id}/state` 拉最终状态重渲染。详见 [RISK-007](../risk-analysis.md)。
 - SSE 在企业代理 / 防火墙穿透方面偶尔有问题（缓冲 / 超时）；通过设置 `X-Accel-Buffering: no` + 心跳事件 + 客户端自动重连缓解。

@@ -1,3 +1,3 @@
-import type { InkwellDesktopApi } from './contracts'
+import type { PeonyAIDesktopApi } from './contracts'
 
-export const desktopApi: InkwellDesktopApi = window.inkwell
+export const desktopApi: PeonyAIDesktopApi = window.peonyai
