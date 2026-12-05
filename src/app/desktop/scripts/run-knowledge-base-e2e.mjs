@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { createServer as createHttpServer } from "node:http";
 import { createServer as createTcpServer } from "node:net";
 import { existsSync } from "node:fs";
@@ -20,8 +21,8 @@ const runId = `${Date.now()}-${process.pid}`;
 const postgresContainer = `peonyai-kb-e2e-postgres-${runId}`;
 const redisContainer = `peonyai-kb-e2e-redis-${runId}`;
 const postgresDatabase = "PeonyAI";
-const postgresPassword = `PeonyAI-E2E-${runId}`;
-const adminPassword = `Admin-E2E-${runId}`;
+const postgresPassword = randomBytes(24).toString("hex");
+const adminPassword = `${randomBytes(24).toString("hex")}Aa1!`;
 const testTempDirectory = await mkdtemp(join(tmpdir(), "peonyai-kb-e2e-"));
 const dotnet =
     process.env.PEONYAI_E2E_DOTNET ??

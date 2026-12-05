@@ -23,7 +23,7 @@ public sealed class AddPeonyAIProgrammaticPathTests
 
         IPeonyAIBuilder builder = services.AddPeonyAI(new ConfigurationBuilder().Build());
 
-        builder.UsePostgres("Host=localhost;Database=peonyai;Username=postgres;Password=postgres");
+        builder.UsePostgres("Host=localhost;Database=peonyai;Username=postgres");
 
         using ServiceProvider provider = builder.Services.BuildServiceProvider();
         using IServiceScope scope = provider.CreateScope();
