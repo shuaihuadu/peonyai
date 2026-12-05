@@ -16,12 +16,12 @@ const prepareMacDevelopmentRuntime = () => {
     electronPackageDirectory,
     '..',
     '.cache',
-    'inkwell-electron',
+    'peonyai-electron',
     electronPackage.version,
     'v2',
   )
   const sourceApplication = join(electronPackageDirectory, 'dist', 'Electron.app')
-  const targetApplication = join(runtimeDirectory, 'Inkwell.app')
+  const targetApplication = join(runtimeDirectory, 'PeonyAI.app')
   const infoPlist = join(targetApplication, 'Contents', 'Info.plist')
   let requiresSigning = false
 
@@ -32,8 +32,8 @@ const prepareMacDevelopmentRuntime = () => {
   }
 
   const metadata = {
-    CFBundleDisplayName: 'Inkwell',
-    CFBundleName: 'Inkwell',
+    CFBundleDisplayName: 'Peony AI',
+    CFBundleName: 'Peony AI',
     CFBundleIdentifier: 'com.shuaihuadu.inkwell.dev',
   }
 
@@ -64,7 +64,7 @@ const developmentRuntime = prepareMacDevelopmentRuntime()
 if (developmentRuntime) {
   environment.ELECTRON_EXEC_PATH = join(
     developmentRuntime,
-    'Inkwell.app',
+    'PeonyAI.app',
     'Contents',
     'MacOS',
     'Electron',

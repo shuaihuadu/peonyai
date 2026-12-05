@@ -24,7 +24,7 @@ downstream: []
 
 # H5-005-D · Agent 会话停止、错误与锁屏恢复任务简报
 
-> 本文件严格按照 `docs/_templates/implementation-task-brief.template.md` 编写，可在人工确认范围后交给 `h5-coding-executor`。
+> 本文件严格按照 `docs/_templates/implementation-task-brief.template.md` 编写，可在人工确认范围后交给 实施人员。
 >
 > `status` / `reviewers` 由 Owner 人工维护，Agent 不代签。
 
@@ -142,7 +142,7 @@ npm --prefix src/app/desktop run build
 npm --prefix src/app/desktop run lint
 npm --prefix src/app/desktop run test
 npm --prefix src/app/desktop run test:e2e
-dotnet build Inkwell.slnx --no-restore
+dotnet build PeonyAI.slnx --no-restore
 ```
 
 E2E 不依赖外部 WebApi，由现有测试内 HTTP server 提供受控 SSE。若本机 Electron 无法启动，必须明确阻塞并保留失败输出，不得跳过。

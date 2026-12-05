@@ -38,7 +38,7 @@ export const resources = {
                 system: "跟随系统",
             },
             auth: {
-                platform: "Inkwell Agent 平台",
+                platform: "Peony AI Agent 平台",
                 usernamePlaceholder: "请输入账号",
                 usernameRequired: "请输入账号",
                 usernameTooLong: "账号长度不超过 64",
@@ -75,7 +75,7 @@ export const resources = {
                     failed: "修改失败：{{message}}",
                 },
                 lock: {
-                    title: "Inkwell 已锁定",
+                    title: "Peony AI 已锁定",
                     continueAs: "{{username}}，请输入密码继续",
                     passwordRequired: "请输入密码",
                     passwordPlaceholder: "密码",
@@ -98,11 +98,12 @@ export const resources = {
                     resources: "资源中心",
                     tools: "工具",
                     skills: "Skills",
+                    knowledgeBases: "知识库",
                     models: "模型",
                     system: "系统管理",
                     users: "用户管理",
                 },
-                aboutInkwell: "关于 Inkwell",
+                aboutPeonyAI: "关于 Peony AI",
                 appearanceSwitch: "切换外观",
                 connection: {
                     online: "后台服务正常",
@@ -246,6 +247,7 @@ export const resources = {
                         model: "模型与参数",
                         tools: "工具",
                         skills: "Skills",
+                        knowledge: "知识库",
                         version: "版本",
                     },
                     messages: {
@@ -318,6 +320,33 @@ export const resources = {
                         skillsDescription:
                             "从统一 Skill 管理中选择需要挂载到当前 Agent 的 Skill。",
                         noSkills: "统一 Skill 管理中暂无可用 Skill",
+                    },
+                    knowledge: {
+                        referencePending:
+                            "知识库已迁移到独立管理模块。Agent 引用选择将在引用关系接口完成后开放。",
+                        description:
+                            "上传 PDF、DOCX、XLSX、PPTX、Markdown 或纯文本文件。文件会在后台解析，状态会自动刷新。",
+                        upload: "上传文档",
+                        uploaded: "文档已上传，正在等待解析",
+                        uploadFailed: "文档上传失败。",
+                        deleted: "文档已删除",
+                        deleteFailed: "文档删除失败。",
+                        deleteLabel: "删除文档 {{name}}",
+                        deleteTitle: "删除「{{name}}」？",
+                        deleteContent:
+                            "将永久删除原始文件和已解析文本，操作不可恢复。",
+                        saveFirst: "请先保存 Agent，再上传知识库文档",
+                        empty: "尚未上传知识库文档",
+                        file: "文件",
+                        status: "解析状态",
+                        updated: "更新时间",
+                        actions: "操作",
+                        statuses: {
+                            Pending: "等待解析",
+                            Processing: "解析中",
+                            Succeeded: "解析完成",
+                            Failed: "解析失败",
+                        },
                     },
                     version: {
                         none: "此 Agent 尚未发布",
@@ -621,7 +650,7 @@ export const resources = {
                     toolCalls: "工具调用",
                     structuredOutput: "结构化输出",
                     dataSourceDescription:
-                        "数据来自 LiteLLM 实时发现，不在 Inkwell 中保存副本。",
+                        "数据来自 LiteLLM 实时发现，不在 Peony AI 中保存副本。",
                 },
             },
             skills: {
@@ -725,6 +754,68 @@ export const resources = {
                     packageResources: "包内资源",
                     packageSummary:
                         "{{references}} 个 references · {{assets}} 个 asset · {{scripts}} 个 scripts",
+                },
+            },
+            knowledgeBases: {
+                title: "知识库",
+                description: "集中管理可被多个 Agent 引用的知识资料。",
+                create: "新建知识库",
+                refreshLabel: "刷新知识库",
+                searchPlaceholder: "搜索名称或描述",
+                loadFailed: "知识库加载失败，请稍后重试",
+                empty: "还没有知识库",
+                filteredEmpty: "没有匹配的知识库",
+                owner: { me: "我", others: "其他成员" },
+                columns: {
+                    name: "名称",
+                    description: "描述",
+                    owner: "所有者",
+                    updatedTime: "更新时间",
+                    actions: "操作",
+                },
+                actions: {
+                    viewLabel: "查看 {{name}}",
+                    editLabel: "编辑 {{name}}",
+                    deleteLabel: "删除 {{name}}",
+                },
+                messages: {
+                    saved: "知识库已保存",
+                    saveFailed: "知识库保存失败，请稍后重试",
+                    deleted: "知识库已删除",
+                },
+                deleteDialog: {
+                    title: "删除「{{name}}」",
+                    content: "存在 Agent 引用时将无法删除，请先解除引用。",
+                },
+                editor: {
+                    createTitle: "新建知识库",
+                    editTitle: "编辑知识库",
+                    name: "名称",
+                    nameRequired: "请输入不超过 100 个字符的名称",
+                    description: "描述",
+                },
+                details: { back: "返回知识库" },
+                documents: {
+                    upload: "上传文档",
+                    uploaded: "文档已上传，正在处理",
+                    uploadFailed: "文档上传失败，请稍后重试",
+                    deleted: "文档已删除",
+                    deleteFailed: "文档删除失败，请稍后重试",
+                    empty: "尚未上传文档",
+                    deleteLabel: "删除 {{name}}",
+                    columns: {
+                        name: "名称",
+                        type: "类型",
+                        size: "大小",
+                        status: "处理状态",
+                        actions: "操作",
+                    },
+                    statuses: {
+                        Pending: "等待处理",
+                        Processing: "处理中",
+                        Succeeded: "处理成功",
+                        Failed: "处理失败",
+                    },
                 },
             },
             users: {
@@ -862,7 +953,7 @@ export const resources = {
                     eyebrow: "大约 5 分钟",
                     title: "创建并发布第一个 Agent",
                     description:
-                        "沿着一条完整路径认识 Inkwell。每一步都可以稍后返回，不会强制锁定操作顺序。",
+                        "沿着一条完整路径认识 Peony AI。每一步都可以稍后返回，不会强制锁定操作顺序。",
                     steps: {
                         create: {
                             title: "创建 Agent",
@@ -1030,7 +1121,7 @@ export const resources = {
                 system: "System",
             },
             auth: {
-                platform: "Inkwell Agent Platform",
+                platform: "Peony AI Agent Platform",
                 usernamePlaceholder: "Enter your username",
                 usernameRequired: "Enter your username",
                 usernameTooLong: "Username must be 64 characters or fewer",
@@ -1070,7 +1161,7 @@ export const resources = {
                     failed: "Could not change password: {{message}}",
                 },
                 lock: {
-                    title: "Inkwell is locked",
+                    title: "Peony AI is locked",
                     continueAs: "{{username}}, enter your password to continue",
                     passwordRequired: "Enter your password",
                     passwordPlaceholder: "Password",
@@ -1095,11 +1186,12 @@ export const resources = {
                     resources: "Resources",
                     tools: "Tools",
                     skills: "Skills",
+                    knowledgeBases: "Knowledge bases",
                     models: "Models",
                     system: "System",
                     users: "User management",
                 },
-                aboutInkwell: "About Inkwell",
+                aboutPeonyAI: "About Peony AI",
                 appearanceSwitch: "Toggle appearance",
                 connection: {
                     online: "Service connected",
@@ -1249,6 +1341,7 @@ export const resources = {
                         model: "Model and parameters",
                         tools: "Tools",
                         skills: "Skills",
+                        knowledge: "Knowledge base",
                         version: "Versions",
                     },
                     messages: {
@@ -1326,6 +1419,34 @@ export const resources = {
                         skillsDescription:
                             "Select Skills from Skill management to attach to this Agent.",
                         noSkills: "No Skills are available in Skill management",
+                    },
+                    knowledge: {
+                        referencePending:
+                            "Knowledge bases are now managed independently. Agent reference selection will be available after the reference API is complete.",
+                        description:
+                            "Upload PDF, DOCX, XLSX, PPTX, Markdown, or plain text files. Parsing runs in the background and status refreshes automatically.",
+                        upload: "Upload document",
+                        uploaded: "Document uploaded and waiting to be parsed",
+                        uploadFailed: "Could not upload the document.",
+                        deleted: "Document deleted",
+                        deleteFailed: "Could not delete the document.",
+                        deleteLabel: "Delete document {{name}}",
+                        deleteTitle: "Delete “{{name}}”?",
+                        deleteContent:
+                            "This permanently deletes the original file and extracted text. This action cannot be undone.",
+                        saveFirst:
+                            "Save the Agent before uploading knowledge base documents",
+                        empty: "No knowledge base documents uploaded",
+                        file: "File",
+                        status: "Parse status",
+                        updated: "Updated",
+                        actions: "Actions",
+                        statuses: {
+                            Pending: "Waiting",
+                            Processing: "Parsing",
+                            Succeeded: "Ready",
+                            Failed: "Failed",
+                        },
                     },
                     version: {
                         none: "This Agent has not been published",
@@ -1643,7 +1764,7 @@ export const resources = {
                     toolCalls: "Tool calls",
                     structuredOutput: "Structured output",
                     dataSourceDescription:
-                        "Data is discovered from LiteLLM in real time and is not stored in Inkwell.",
+                        "Data is discovered from LiteLLM in real time and is not stored in Peony AI.",
                 },
             },
             skills: {
@@ -1756,6 +1877,73 @@ export const resources = {
                     packageResources: "Package resources",
                     packageSummary:
                         "{{references}} references · {{assets}} assets · {{scripts}} scripts",
+                },
+            },
+            knowledgeBases: {
+                title: "Knowledge bases",
+                description:
+                    "Manage shared knowledge resources that can be referenced by multiple Agents.",
+                create: "New knowledge base",
+                refreshLabel: "Refresh knowledge bases",
+                searchPlaceholder: "Search names or descriptions",
+                loadFailed: "Could not load knowledge bases. Try again later.",
+                empty: "No knowledge bases yet",
+                filteredEmpty: "No knowledge bases match your search",
+                owner: { me: "Me", others: "Other member" },
+                columns: {
+                    name: "Name",
+                    description: "Description",
+                    owner: "Owner",
+                    updatedTime: "Updated",
+                    actions: "Actions",
+                },
+                actions: {
+                    viewLabel: "View {{name}}",
+                    editLabel: "Edit {{name}}",
+                    deleteLabel: "Delete {{name}}",
+                },
+                messages: {
+                    saved: "Knowledge base saved",
+                    saveFailed:
+                        "Could not save the knowledge base. Try again later.",
+                    deleted: "Knowledge base deleted",
+                },
+                deleteDialog: {
+                    title: "Delete “{{name}}”?",
+                    content:
+                        "A knowledge base referenced by an Agent cannot be deleted. Remove its references first.",
+                },
+                editor: {
+                    createTitle: "New knowledge base",
+                    editTitle: "Edit knowledge base",
+                    name: "Name",
+                    nameRequired: "Enter a name with 100 characters or fewer",
+                    description: "Description",
+                },
+                details: { back: "Back to knowledge bases" },
+                documents: {
+                    upload: "Upload document",
+                    uploaded: "Document uploaded and queued for processing",
+                    uploadFailed:
+                        "Could not upload the document. Try again later.",
+                    deleted: "Document deleted",
+                    deleteFailed:
+                        "Could not delete the document. Try again later.",
+                    empty: "No documents uploaded",
+                    deleteLabel: "Delete {{name}}",
+                    columns: {
+                        name: "Name",
+                        type: "Type",
+                        size: "Size",
+                        status: "Status",
+                        actions: "Actions",
+                    },
+                    statuses: {
+                        Pending: "Queued",
+                        Processing: "Processing",
+                        Succeeded: "Processed",
+                        Failed: "Failed",
+                    },
                 },
             },
             users: {
@@ -1903,7 +2091,7 @@ export const resources = {
                     eyebrow: "About 5 minutes",
                     title: "Create and publish your first Agent",
                     description:
-                        "Follow one complete path through Inkwell. You can return to any step later.",
+                        "Follow one complete path through Peony AI. You can return to any step later.",
                     steps: {
                         create: {
                             title: "Create an Agent",

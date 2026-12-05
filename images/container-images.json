@@ -15,6 +15,9 @@
     },
     "SqlServer": {
       "Tag": "2025-CU6-ubuntu-24.04"
+    },
+    "Redis": {
+      "Tag": "8.8.0-alpine"
     }
   },
   "Tests": {

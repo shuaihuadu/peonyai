@@ -37,13 +37,13 @@ downstream:
 
 # Desktop 实施路线图
 
-> 本路线图是 Desktop H5 实施单元的总览，不可直接交给 `h5-coding-executor`；可执行任务必须使用 `docs/_templates/implementation-task-brief.template.md` 单独起草。
+> 本路线图是 Desktop H5 实施单元的总览，不可直接交给 实施人员；可执行任务必须使用 `docs/_templates/implementation-task-brief.template.md` 单独起草。
 
 ## 1. 目标
 
 以 `docs/01-requirements/ui-spec.md` 的页面清单和真实代码为基线，将 Desktop 实施拆成可独立验证、可单独交给 H5 编码 Agent 的工程单元。
 
-原型 `prototypes/inkwell-visual-design/` 只提供页面结构、交互语义和视觉基线；产品实现必须使用真实 API、真实鉴权状态和真实流式协议，不复制 mock 数据、触发词或定时时间线。
+原型 `prototypes/peonyai-visual-design/` 只提供页面结构、交互语义和视觉基线；产品实现必须使用真实 API、真实鉴权状态和真实流式协议，不复制 mock 数据、触发词或定时时间线。
 
 依赖采用“**架构约束内的最新稳定版**”：每个任务起草时通过 npm 查询并记录版本；允许在已锁定主版本内升级到最新稳定版。若最新版本跨越 `AGENTS.md` 或 ADR 锁定的主版本，必须先完成架构变更，不允许 H5 编码任务顺带越级升级。
 
@@ -59,7 +59,7 @@ downstream:
 - Ant Design 6、Ant Design X 与 XMarkdown 依赖基线。
 - 认证后公共 AppShell、三组权限导航、占位入口和本机持久化外观设置。
 - Agent Conversation 与 Message 两模型、Repository、Service、REST、EF Core Mapping 与双 Provider Migration。
-- 正式 Conversation 每轮新建 MAF Session，`InkwellChatHistoryProvider` 从数据库消息恢复跨轮历史。
+- 正式 Conversation 每轮新建 MAF Session，`PeonyAIChatHistoryProvider` 从数据库消息恢复跨轮历史。
 - Electron Conversation IPC、会话侧栏、消息历史和聊天页端到端链路。
 - Conversation 停止、结构化错误重试与主进程内有界请求快照的锁屏恢复闭环。
 - Agent 草稿保存、发布、跨刷新未发布修改状态、版本列表、完整 Snapshot diff 与回滚。

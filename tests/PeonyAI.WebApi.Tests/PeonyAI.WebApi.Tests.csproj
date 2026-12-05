@@ -1,0 +1,15 @@
+<Project Sdk="MSTest.Sdk/4.3.2">
+
+    <PropertyGroup>
+        <RootNamespace>PeonyAI.WebApi.Tests</RootNamespace>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\src\core\PeonyAI.WebApi\PeonyAI.WebApi.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    </ItemGroup>
+
+</Project>

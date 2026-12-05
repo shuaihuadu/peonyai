@@ -34,7 +34,7 @@ downstream:
 
 > **当前状态**：本简报对应的三模型、Repository、Service、REST 和双 Provider Mapping 已经实现。HD-017 于 2026-07-17 移除了 Run Lease 与 fencing，实际代码也不再包含相关字段和端口；因此本文件仅保留为历史任务输入，不得再次交给编码 Agent 执行。当前事实与剩余验证见同目录 `implementation-record.md`。
 >
-> 本文件严格按照 `docs/_templates/implementation-task-brief.template.md` 编写，可在人工确认范围后交给 `h5-coding-executor`。
+> 本文件严格按照 `docs/_templates/implementation-task-brief.template.md` 编写，可在人工确认范围后交给 实施人员。
 >
 > `status` / `reviewers` 由 Owner 人工维护，Agent 不代签。
 
@@ -56,8 +56,8 @@ downstream:
 - `docs/01-requirements/requirements.md` REQ-010、REQ-018、NFR-005、§8.4、§13 决策更新 33：会话真值、用户数据所有权及 Agent 硬删除级联历史。
 - `docs/01-requirements/ui-spec.md` §5.4、§5.8：单条删除、清空、Conversation Owner 与 Agent Owner 的权限区别。
 - `docs/03-architecture/adr/ADR-004-data-store-provider-switchable-ef-core.md`、`ADR-017-backend-module-topology-ports-and-adapters.md`、`ADR-021-efcore-persistence-shared-base-and-provider-csproj-layout.md`、`ADR-022-entity-domain-mapper-selection.md`。
-- `docs/04-detailed-design/Inkwell.Core/HD-017-Inkwell.Core.Conversations.md` §0：当前且优先的模型、端口、租约、事务、权限和恢复契约。
-- `docs/04-detailed-design/Inkwell.WebApi/HD-021-Inkwell.WebApi-authentication-and-agent-routing.md` §0.1：产品 Conversation REST 契约与 HTTP 映射。
+- `docs/04-detailed-design/PeonyAI.Core/HD-017-PeonyAI.Core.Conversations.md` §0：当前且优先的模型、端口、租约、事务、权限和恢复契约。
+- `docs/04-detailed-design/PeonyAI.WebApi/HD-021-PeonyAI.WebApi-authentication-and-agent-routing.md` §0.1：产品 Conversation REST 契约与 HTTP 映射。
 - `docs/04-detailed-design/database-design.md` Conversations、Messages、Session State 及“从旧 agent_session 单表迁移”：字段、复合外键、JSON 类型和升级规则。
 - `docs/06-implementation/H5-005-agent-conversation/scope.md` §6～7：工程单元边界和阻塞约束。
 
@@ -71,7 +71,7 @@ downstream:
 
 ### 5.1 当前实现
 
-- `Inkwell.Abstractions/Agent/AgentSessionDefinition.cs` 与 `AgentSessionSummary.cs` 混合产品会话元数据和 MAF 状态。
+- `PeonyAI.Abstractions/Agent/AgentSessionDefinition.cs` 与 `AgentSessionSummary.cs` 混合产品会话元数据和 MAF 状态。
 - `IAgentSessionRepository` / `IAgentSessionMessageRepository`、EF Entity/Mapping/Configuration/Repository 及 `AgentSessionRuntime` 仍围绕旧模型。
 - 双 Provider Migration、Designer 与 ModelSnapshot 已按 Owner 2026-07-16 决定全部删除，当前只维护模型与 Mapping。
 - WebApi 只有 Agent/Version 产品端点与 AG-UI 协议入口，没有独立 Conversation REST Controller。
@@ -88,39 +88,39 @@ downstream:
 
 仅允许修改或新建以下路径：
 
-- `src/core/Inkwell.Abstractions/Agent/**`
-- `src/core/Inkwell.Abstractions/Persistence/**`
-- `src/core/Inkwell.Abstractions/DependencyInjection/**`
-- `src/core/Inkwell.Core/Conversations/**`
-- `src/core/Inkwell.Core/AgentRuntime/Sessions/AgentSessionRuntime.cs`（仅删除旧运行时或移除其注册引用）
-- `src/core/Inkwell.Core/DependencyInjection/**`
-- `src/core/providers/Persistence/Inkwell.Persistence.EFCore/Entities/**`
-- `src/core/providers/Persistence/Inkwell.Persistence.EFCore/Configurations/**`
-- `src/core/providers/Persistence/Inkwell.Persistence.EFCore/Mapping/**`
-- `src/core/providers/Persistence/Inkwell.Persistence.EFCore/Repositories/**`
-- `src/core/providers/Persistence/Inkwell.Persistence.EFCore/InkwellDbContext.cs`
-- `src/core/providers/Persistence/Inkwell.Persistence.EFCore/DependencyInjection/**`
-- `src/core/Inkwell.WebApi/Conversations/**`
-- `src/core/Inkwell.WebApi/Controllers/**`
-- `src/core/Inkwell.WebApi/Program.cs`（仅 Conversation REST 注册）
-- `tests/Inkwell.Abstractions.Tests/**`
-- `tests/Inkwell.Core.Tests/Conversations/**`
-- `tests/Inkwell.Providers.Contract/**`
-- `tests/Inkwell.WebApi.Tests/Controllers/**`
+- `src/core/PeonyAI.Abstractions/Agent/**`
+- `src/core/PeonyAI.Abstractions/Persistence/**`
+- `src/core/PeonyAI.Abstractions/DependencyInjection/**`
+- `src/core/PeonyAI.Core/Conversations/**`
+- `src/core/PeonyAI.Core/AgentRuntime/Sessions/AgentSessionRuntime.cs`（仅删除旧运行时或移除其注册引用）
+- `src/core/PeonyAI.Core/DependencyInjection/**`
+- `src/core/providers/Persistence/PeonyAI.Persistence.EFCore/Entities/**`
+- `src/core/providers/Persistence/PeonyAI.Persistence.EFCore/Configurations/**`
+- `src/core/providers/Persistence/PeonyAI.Persistence.EFCore/Mapping/**`
+- `src/core/providers/Persistence/PeonyAI.Persistence.EFCore/Repositories/**`
+- `src/core/providers/Persistence/PeonyAI.Persistence.EFCore/PeonyAIDbContext.cs`
+- `src/core/providers/Persistence/PeonyAI.Persistence.EFCore/DependencyInjection/**`
+- `src/core/PeonyAI.WebApi/Conversations/**`
+- `src/core/PeonyAI.WebApi/Controllers/**`
+- `src/core/PeonyAI.WebApi/Program.cs`（仅 Conversation REST 注册）
+- `tests/PeonyAI.Abstractions.Tests/**`
+- `tests/PeonyAI.Core.Tests/Conversations/**`
+- `tests/PeonyAI.Providers.Contract/**`
+- `tests/PeonyAI.WebApi.Tests/Controllers/**`
 
 若实际 DI 或 DbContext 文件路径与上述目录不同，只允许对直接拥有旧 Session 注册/DbSet 的现存文件做最小修改，并在交付偏差中逐项说明。
 
 ## 7. 禁止修改
 
 - `docs/01-requirements/**`、`docs/03-architecture/**`、`docs/04-detailed-design/**` 的 `status` / `reviewers` 及 `AGENTS.md` §1/§3。
-- `src/core/providers/Persistence/Inkwell.Persistence.EFCore.SqlServer/Migrations/**` 与 `src/core/providers/Persistence/Inkwell.Persistence.EFCore.Postgres/Migrations/**`；当前阶段不得生成 Migration、Designer 或 ModelSnapshot。
-- `src/core/Inkwell.WebApi/Protocols/**`、MAF AG-UI Hosting、RoutingAgent、SessionStore/HistoryProvider 新实现。
+- `src/core/providers/Persistence/PeonyAI.Persistence.EFCore.SqlServer/Migrations/**` 与 `src/core/providers/Persistence/PeonyAI.Persistence.EFCore.Postgres/Migrations/**`；当前阶段不得生成 Migration、Designer 或 ModelSnapshot。
+- `src/core/PeonyAI.WebApi/Protocols/**`、MAF AG-UI Hosting、RoutingAgent、SessionStore/HistoryProvider 新实现。
 - `src/app/**`、`prototypes/**`、Traces、Multimodal、Tools、Skills 与无关 Provider。
 - 不新增包或升级依赖；若编译证明当前依赖无法实现已锁定设计，阻塞返回并附证据。
 - 不把 Repository 注入业务 Service；Service 必须注入 `IPersistenceProvider` 并按作用域获取具名 Repository。
 - 不手写或生成 Migration/Designer/Snapshot；未来恢复 Migration 时必须使用 EF Core CLI。
 
-若完成任务必须越出允许范围，`h5-coding-executor` 必须阻塞返回，不得自行扩大范围。
+若完成任务必须越出允许范围，实施人员 必须阻塞返回，不得自行扩大范围。
 
 ## 8. 实现要求
 
@@ -177,11 +177,11 @@ downstream:
 从仓库根目录按顺序执行：
 
 ```shell
-dotnet test tests/Inkwell.Abstractions.Tests/Inkwell.Abstractions.Tests.csproj --no-restore
-dotnet test tests/Inkwell.Core.Tests/Inkwell.Core.Tests.csproj --no-restore
-dotnet test tests/Inkwell.WebApi.Tests/Inkwell.WebApi.Tests.csproj --no-restore
-dotnet test tests/Inkwell.Providers.Contract/Inkwell.Providers.Contract.csproj --no-restore
-dotnet build Inkwell.slnx --no-restore
+dotnet test tests/PeonyAI.Abstractions.Tests/PeonyAI.Abstractions.Tests.csproj --no-restore
+dotnet test tests/PeonyAI.Core.Tests/PeonyAI.Core.Tests.csproj --no-restore
+dotnet test tests/PeonyAI.WebApi.Tests/PeonyAI.WebApi.Tests.csproj --no-restore
+dotnet test tests/PeonyAI.Providers.Contract/PeonyAI.Providers.Contract.csproj --no-restore
+dotnet build PeonyAI.slnx --no-restore
 ```
 
 执行前先确认 Docker 可用且双数据库容器测试没有被过滤或跳过。当前阶段不得执行 `dotnet ef migrations add`。

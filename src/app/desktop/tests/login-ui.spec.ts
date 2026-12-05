@@ -13,20 +13,20 @@ test("renders the prototype-aligned login experience", async ({
         ],
         env: {
             ...process.env,
-            INKWELL_WEBAPI_URL: "http://127.0.0.1:1",
+            PEONYAI_WEBAPI_URL: "http://127.0.0.1:1",
         },
     });
 
     try {
         const page = await application.firstWindow();
         expect(await application.evaluate(({ app }) => app.getName())).toBe(
-            "Inkwell",
+            "Peony AI",
         );
         await expect(
-            page.getByRole("heading", { name: "Inkwell", exact: true }),
+            page.getByRole("heading", { name: "Peony AI", exact: true }),
         ).toBeVisible();
         await expect(
-            page.getByRole("heading", { name: "Inkwell Agent 平台" }),
+            page.getByRole("heading", { name: "Peony AI Agent 平台" }),
         ).toBeVisible();
         const logo = page.locator(".login-heading img");
         await expect(logo).toBeVisible();
@@ -54,7 +54,7 @@ test("renders the prototype-aligned login experience", async ({
 
         const brandBox = await page.locator(".login-brand").boundingBox();
         const brandTitleBox = await page
-            .getByRole("heading", { name: "Inkwell", exact: true })
+            .getByRole("heading", { name: "Peony AI", exact: true })
             .boundingBox();
         const formBox = await page.locator(".login-form-wrap").boundingBox();
         expect(brandBox).not.toBeNull();

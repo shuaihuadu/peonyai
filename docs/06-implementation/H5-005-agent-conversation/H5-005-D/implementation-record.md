@@ -47,7 +47,7 @@ downstream: []
 | 路径 / 符号 | 当前职责 | 对应需求 |
 | --- | --- | --- |
 | `electron/main.ts` `chatRuns` / `completedChatRunIds` | 每个 `requestId` 对应一个 `AbortController` 与有界快照，`completedChatRunLimit=20` 淘汰已结束请求，运行中请求不被淘汰 | AC-079、AC-089 |
-| `electron/main.ts` `finishChatRun` / `broadcastChatRun` | 状态机限定 `running` → `completed` / `stopped` / `failed`，每次变更广播 `inkwell:chat-run-changed` | AC-079 |
+| `electron/main.ts` `finishChatRun` / `broadcastChatRun` | 状态机限定 `running` → `completed` / `stopped` / `failed`，每次变更广播 `peonyai:chat-run-changed` | AC-079 |
 | `electron/main.ts` `getSafeErrorReason` | HTTP 错误响应转换为稳定原因文本，最长 240 字符，不透传原始堆栈 | AC-089 |
 | `electron/main.ts` `ChatRunFailure` / `ApiRequestError` | 错误码稳定映射（`HTTP_<status>` / `NETWORK_ERROR` / `STREAM_ERROR`） | AC-089 |
 | `electron/preload.ts` | 新增 `getChatRun`、`stopChat` 与 `onChatRunChanged` typed IPC，不泄漏 Electron/Node 对象 | AC-079、AC-089 |
@@ -62,7 +62,7 @@ downstream: []
 | ESLint | `npm --prefix src/app/desktop run lint` | 通过 | 2026-07-23 |
 | Vitest | `npm --prefix src/app/desktop run test` | 通过；当前无单测文件 | 2026-07-23 |
 | Electron E2E | `npm --prefix src/app/desktop run test:e2e` | 4/4 通过，含 `preserves, stops, and retries chat runs through Electron` 覆盖锁屏保留、停止和重试 | 2026-07-23 |
-| .NET solution build | `dotnet build Inkwell.slnx --no-restore` | 通过 | 2026-07-23 |
+| .NET solution build | `dotnet build PeonyAI.slnx --no-restore` | 通过 | 2026-07-23 |
 
 ## 5. 待补验证与实现缺口
 

@@ -36,8 +36,8 @@ downstream: []
 - `docs/01-requirements/requirements.md`：REQ-002、§13 第 33 条。
 - `docs/01-requirements/acceptance-criteria.md`：AC-009、AC-010。
 - `docs/01-requirements/ui-spec.md`：UI-003 Agent 卡片动作。
-- `prototypes/inkwell-visual-design/src/pages/AppShellExplorer.tsx`：UI-003 Owner 卡片删除与二次确认原型。
-- `prototypes/inkwell-visual-design/src/pages/AgentDesignPage.tsx`：危险删除和二次确认视觉基线。
+- `prototypes/peonyai-visual-design/src/pages/AppShellExplorer.tsx`：UI-003 Owner 卡片删除与二次确认原型。
+- `prototypes/peonyai-visual-design/src/pages/AgentDesignPage.tsx`：危险删除和二次确认视觉基线。
 
 ## 3. 已实现内容
 
@@ -61,8 +61,8 @@ downstream: []
 | Owner 删除与非 Owner 权限 | 聚焦 Electron E2E                                                                 | 1/1 通过   | 2026-08-25 |
 | Desktop 单元测试          | `npm --prefix src/app/desktop run test`                                           | 28/28 通过 | 2026-08-25 |
 | Electron 完整回归         | `npm --prefix src/app/desktop run test:e2e`                                       | 5/5 通过   | 2026-08-25 |
-| .NET 解决方案构建         | `dotnet build Inkwell.slnx`                                                       | 通过       | 2026-08-25 |
-| 原型构建                  | `npm --prefix prototypes/inkwell-visual-design run build`                         | 通过       | 2026-08-25 |
+| .NET 解决方案构建         | `dotnet build PeonyAI.slnx`                                                       | 通过       | 2026-08-25 |
+| 原型构建                  | `npm --prefix prototypes/peonyai-visual-design run build`                         | 通过       | 2026-08-25 |
 | UI-003 原型删除交互       | 聚焦 Playwright desktop-hd                                                        | 1/1 通过   | 2026-08-25 |
 | 原型设计截图              | `32-agent-delete-confirmation.png`、`33-agent-delete-dialog.png`                  | 目视通过   | 2026-08-25 |
 

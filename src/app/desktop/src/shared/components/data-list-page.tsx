@@ -36,7 +36,7 @@ interface DataListRowActionProps {
 }
 
 export function DataListRowActions({ children }: { children: ReactNode }) {
-    return <span className="inkwell-row-actions">{children}</span>;
+    return <span className="peonyai-row-actions">{children}</span>;
 }
 
 export function DataListRowAction({
@@ -50,7 +50,7 @@ export function DataListRowAction({
 }: DataListRowActionProps) {
     const buttonProps: ButtonProps = {
         "aria-label": label,
-        className: "inkwell-row-action",
+        className: "peonyai-row-action",
         type: "default",
         size: "small",
         icon,
@@ -154,8 +154,8 @@ export default function DataListPage<ItemType extends object>({
     }, [loading]);
 
     return (
-        <main className="inkwell-data-list-page">
-            <header className="inkwell-data-list-header">
+        <main className="peonyai-data-list-page">
+            <header className="peonyai-data-list-header">
                 <div>
                     <Typography.Title level={4}>{title}</Typography.Title>
                     <Typography.Text type="secondary">
@@ -180,9 +180,9 @@ export default function DataListPage<ItemType extends object>({
                 />
             )}
 
-            <div className="inkwell-data-list-toolbar">
+            <div className="peonyai-data-list-toolbar">
                 <Space wrap>{filters}</Space>
-                <Space className="inkwell-data-list-actions">
+                <Space className="peonyai-data-list-actions">
                     <Tooltip title={t("common.refresh")}>
                         <Button
                             aria-label={refreshLabel}
@@ -204,10 +204,10 @@ export default function DataListPage<ItemType extends object>({
 
             <div
                 ref={tableViewportRef}
-                className="inkwell-data-list-table"
+                className="peonyai-data-list-table"
                 style={
                     {
-                        "--inkwell-table-body-height": `${tableBodyHeight}px`,
+                        "--peonyai-table-body-height": `${tableBodyHeight}px`,
                     } as CSSProperties
                 }
             >
@@ -241,7 +241,7 @@ export default function DataListPage<ItemType extends object>({
             </div>
 
             {!loading && (
-                <div className="inkwell-data-list-pagination">
+                <div className="peonyai-data-list-pagination">
                     <Typography.Text type="secondary">
                         {t("common.itemCount", { count: dataSource.length })}
                     </Typography.Text>

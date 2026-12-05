@@ -24,7 +24,7 @@ downstream: []
 
 # H5-NNN-SUFFIX · 工程单元名称任务简报
 
-> 本文件严格按照 `docs/_templates/implementation-task-brief.template.md` 编写，可在人工确认范围后交给 `h5-coding-executor`。
+> 本文件严格按照 `docs/_templates/implementation-task-brief.template.md` 编写，可在人工确认范围后交给 实施人员。
 >
 > `status` / `reviewers` 由 Owner 人工维护，Agent 不代签。未确认的产品或技术分歧必须写入 §12，不得假装已经确认。
 
@@ -73,7 +73,7 @@ downstream: []
 - `<禁止路径或模块>`
 - <禁止改变的安全配置、公共 API 或业务语义>
 
-若完成任务必须越出允许范围，`h5-coding-executor` 必须阻塞返回，不得自行扩大范围。
+若完成任务必须越出允许范围，实施人员 必须阻塞返回，不得自行扩大范围。
 
 ## 8. 实现要求
 

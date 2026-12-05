@@ -21,7 +21,7 @@ downstream: []
 
 # H5-NNN · 功能域名称范围
 
-> 本文件严格按照 `docs/_templates/implementation-scope.template.md` 编写，用于把功能域拆成可独立验收的工程单元；它不是可直接交给 `h5-coding-executor` 的任务简报。
+> 本文件严格按照 `docs/_templates/implementation-scope.template.md` 编写，用于把功能域拆成可独立验收的工程单元；它不是可直接交给 实施人员 的任务简报。
 >
 > `status` / `reviewers` 由 Owner 人工维护，Agent 不代签。
 

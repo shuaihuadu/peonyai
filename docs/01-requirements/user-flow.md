@@ -14,7 +14,7 @@ upstream:
 downstream: []
 ---
 
-# Inkwell Agent 平台 · 用户流程（v1）
+# Peony AI Agent 平台 · 用户流程（v1）
 
 > 本文件是 H1 下半段产出。每条用户流以**文本步骤列表**写出，引用 `ui-spec.md` 的 UI-NNN 与 `requirements.md` 的 REQ / NFR / EX 编号。**不**画 ASCII 流程图替代文字描述。
 >

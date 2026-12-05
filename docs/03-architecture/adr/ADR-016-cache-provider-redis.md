@@ -34,7 +34,7 @@ downstream: []
 
 **引入 `ICacheProvider` 抽象 + 单 Redis 实现（v1）：**
 
-- **抽象**：后端业务代码仅依赖 [`Inkwell.Cache.ICacheProvider`](../../01-requirements/repo-impact-map.md)（Get / Set / Remove / Exists / Increment / TryAcquireLock 等最小必要面），不直接 `using StackExchange.Redis`。
+- **抽象**：后端业务代码仅依赖 [`PeonyAI.Cache.ICacheProvider`](../../01-requirements/repo-impact-map.md)（Get / Set / Remove / Exists / Increment / TryAcquireLock 等最小必要面），不直接 `using StackExchange.Redis`。
 - **实现**：v1 仅 `RedisCacheProvider`（基于 [StackExchange.Redis](https://stackexchange.github.io/StackExchange.Redis/)）。`InMemoryCacheProvider` 仅作为单元测试 fallback（与 `IPersistenceProvider` 的 InMemory Provider 思路同构）。
 - **部署组合**：
 
@@ -45,7 +45,7 @@ downstream: []
   | prod AKS（Azure）| `Redis` → [Azure Cache for Redis](https://learn.microsoft.com/azure/azure-cache-for-redis/) Standard / Premium tier       | Private Endpoint 接入      |
   | prod AKS（自建） | `Redis` → 自建 `redis` StatefulSet + PVC                                                                                  | Helm values 切换           |
 
-- **配置 key**：`Inkwell:Cache:Provider`（值域 `InMemory` / `Redis`）+ `Inkwell:Cache:Redis:ConnectionString`。
+- **配置 key**：`PeonyAI:Cache:Provider`（值域 `InMemory` / `Redis`）+ `PeonyAI:Cache:Redis:ConnectionString`。
 - **使用场景（v1）**：
   - **Public API rate limit**（[ADR-007](./ADR-007-public-api-token-auth.md)）：将 `Microsoft.AspNetCore.RateLimiting` 的 [`PartitionedRateLimiter`](https://learn.microsoft.com/dotnet/api/system.threading.ratelimiting.partitionedratelimiter) 后端从内存 token bucket 切换为 Redis 分布式 token bucket（[`AspNetCoreRateLimit` 或 `RateLimiter` + `IDistributedCache` 适配](https://github.com/stefanprodan/AspNetCoreRateLimit)）。
   - **Agent 会话短期状态**（`AgentThread` 当前对话窗口的最近 N 条消息缓存，避免每次 Run 都从 [`IPersistenceProvider`](./ADR-004-data-store-provider-switchable-ef-core.md) 读取）。
@@ -62,7 +62,7 @@ downstream: []
 
 ### 备选 B：本 ADR 决议 — 引入 Redis + `ICacheProvider`
 
-- **被选用**：(1) 与现有两条 Provider 抽象同构（`*Provider` 后缀、`Inkwell:<Family>:Provider` 配置 key）；(2) 解决多副本一致性；(3) Redis 是行业事实标准，运维资料充分。
+- **被选用**：(1) 与现有两条 Provider 抽象同构（`*Provider` 后缀、`PeonyAI:<Family>:Provider` 配置 key）；(2) 解决多副本一致性；(3) Redis 是行业事实标准，运维资料充分。
 
 ### 备选 C：用 [Microsoft.AspNetCore.OutputCaching + IDistributedCache](https://learn.microsoft.com/aspnet/core/performance/caching/output) 不抽象成自有 Provider
 

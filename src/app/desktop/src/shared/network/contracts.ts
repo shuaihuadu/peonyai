@@ -232,6 +232,44 @@ export interface AgentAvatarUploadResponse {
     avatarUri: string;
 }
 
+export type KnowledgeBaseDocumentParseStatus =
+    | "Pending"
+    | "Processing"
+    | "Succeeded"
+    | "Failed";
+
+export interface KnowledgeBase {
+    id: string;
+    ownerUserId: string;
+    name: string;
+    description: string;
+    createdTime: string;
+    updatedTime: string;
+}
+
+export interface KnowledgeBaseUpsertRequest {
+    name: string;
+    description: string;
+}
+
+export interface KnowledgeBaseDocument {
+    id: string;
+    knowledgeBaseId: string;
+    fileName: string;
+    contentType: string;
+    sizeBytes: number;
+    parseStatus: KnowledgeBaseDocumentParseStatus;
+    failureReason: string | null;
+    createdTime: string;
+    updatedTime: string;
+}
+
+export interface KnowledgeBaseDocumentUploadFile {
+    name: string;
+    contentType: string;
+    bytes: Uint8Array;
+}
+
 export interface UserListItem {
     userId: string;
     username: string;
@@ -334,7 +372,7 @@ export interface AgentConversation extends AgentConversationListItem {
     updatedTime: string;
 }
 
-export interface InkwellDesktopApi {
+export interface PeonyAIDesktopApi {
     platform: string;
     getAppMetadata: () => Promise<AppMetadata>;
     getConnectionState: () => Promise<ConnectionSnapshot>;
@@ -387,6 +425,27 @@ export interface InkwellDesktopApi {
     uploadAgentAvatar: (
         file: AgentAvatarUploadFile,
     ) => Promise<AgentAvatarUploadResponse>;
+    listKnowledgeBases: () => Promise<KnowledgeBase[]>;
+    getKnowledgeBase: (knowledgeBaseId: string) => Promise<KnowledgeBase>;
+    createKnowledgeBase: (
+        request: KnowledgeBaseUpsertRequest,
+    ) => Promise<KnowledgeBase>;
+    updateKnowledgeBase: (
+        knowledgeBaseId: string,
+        request: KnowledgeBaseUpsertRequest,
+    ) => Promise<KnowledgeBase>;
+    deleteKnowledgeBase: (knowledgeBaseId: string) => Promise<void>;
+    listKnowledgeBaseDocuments: (
+        knowledgeBaseId: string,
+    ) => Promise<KnowledgeBaseDocument[]>;
+    uploadKnowledgeBaseDocument: (
+        knowledgeBaseId: string,
+        file: KnowledgeBaseDocumentUploadFile,
+    ) => Promise<KnowledgeBaseDocument>;
+    deleteKnowledgeBaseDocument: (
+        knowledgeBaseId: string,
+        documentId: string,
+    ) => Promise<void>;
     publishAgent: (
         agentId: string,
         changeSummary: string | null,

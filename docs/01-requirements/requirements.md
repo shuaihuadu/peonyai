@@ -25,9 +25,9 @@ resolved-questions:
 
 <!-- markdownlint-disable MD060 -->
 
-# Inkwell Agent 平台 · 需求说明（v1）
+# Peony AI Agent 平台 · 需求说明（v1）
 
-> 本文件是 H1 阶段产出，由 `H1-RequirementsInterviewer` 经四轮访谈后起草。`REQ-NNN` / `NFR-NNN` / `EX-NNN` 编号一旦发布即不可改变含义或重新分配给别的条目——需求变化只能新增编号或将旧编号标记 deprecated，不得覆盖复用。
+> 本文件是 H1 阶段产出，由 需求作者 经四轮访谈后起草。`REQ-NNN` / `NFR-NNN` / `EX-NNN` 编号一旦发布即不可改变含义或重新分配给别的条目——需求变化只能新增编号或将旧编号标记 deprecated，不得覆盖复用。
 >
 > 待澄清问题统一记录在 [`open-questions.md`](./open-questions.md)（`OQ-NNN` 编号），由人工决策后回写本文件对应章节并引用 `OQ-NNN` 出处。
 >
@@ -35,7 +35,7 @@ resolved-questions:
 
 ## 1. 项目背景
 
-`inkwell` 从 0 到 1 打造一个可直接投产、长期演进的 LLM Agent 平台：团队可部署给内部成员协作使用，个人以及 OPC（One Person Company，单人公司）也可以独立部署给自己使用；使用者能在统一客户端中创建、配置、使用、共享自己或团队的 AI Agent。
+`peonyai` 从 0 到 1 打造一个可直接投产、长期演进的 LLM Agent 平台：团队可部署给内部成员协作使用，个人以及 OPC（One Person Company，单人公司）也可以独立部署给自己使用；使用者能在统一客户端中创建、配置、使用、共享自己或团队的 AI Agent。
 
 > 以下几项尚未逐一重审：v1 性能/可用性不设兜底、个人自部署初始化流程、部署形态是否需要更轻量选项。
 
@@ -104,7 +104,7 @@ v1 仅一类主角色：**Member（已登录用户）**。
 
 1. 成员（或 Admin）在独立的"API Key 管理"入口创建 API Key，创建时选择绑定的 Agent（可绑定一个或多个 Agent，具体绑定粒度由 H3 详细设计决定）。
 2. Key 明文仅在创建时完整显示一次；列表页可查看已创建 Key 的名称 / 绑定 Agent / 创建时间 / 状态，可随时撤销，但撤销后不可再次查看明文、也无法恢复。
-3. 外部系统使用有效 API Key，按场景 4.9 所列的任一协议格式调用 inkwell 后端，完成一次 Agent 调用并获得响应。
+3. 外部系统使用有效 API Key，按场景 4.9 所列的任一协议格式调用 peonyai 后端，完成一次 Agent 调用并获得响应。
 
 > Key 的撤销 / 轮换策略、单 Agent 可绑定 Key 数量上限等具体策略待 H3 详细设计确定。
 
@@ -117,7 +117,7 @@ v1 仅一类主角色：**Member（已登录用户）**。
 - **OpenAI Conversations API** 兼容格式
 - **AG-UI 协议**（Agent-User Interaction Protocol）
 
-inkwell 后端作为服务端，将四种协议格式的请求交给对应的 MAF 官方 Hosting 入口，再以该协议的响应格式返回 Agent 输出（含是否支持流式）。
+peonyai 后端作为服务端，将四种协议格式的请求交给对应的 MAF 官方 Hosting 入口，再以该协议的响应格式返回 Agent 输出（含是否支持流式）。
 
 四种协议各自的完整支持范围（如 AG-UI 的具体事件类型、三种 OpenAI 格式的字段兼容边界）由 H3 详细设计决定，本节仅锁定"v1 至少支持这四种协议的服务端兼容调用"这一范围。
 
@@ -215,7 +215,7 @@ inkwell 后端作为服务端，将四种协议格式的请求交给对应的 MA
 v1 默认策略（具体保留期由后端配置项控制，初始默认值由 H2 / H3 决定）：
 
 - 账号：永久保留。
-- Agent 配置：永久保留；**删除为硬删除，不支持恢复**（详见 [HD-002 §1.3 Q5](../04-detailed-design/Inkwell.Abstractions/HD-002-Inkwell.Abstractions-persistence-port.md)）。删除 Agent 是显式级联删除入口，同时永久删除该 Agent 的全部用户会话及消息；确认后不可恢复。
+- Agent 配置：永久保留；**删除为硬删除，不支持恢复**（详见 [HD-002 §1.3 Q5](../04-detailed-design/PeonyAI.Abstractions/HD-002-PeonyAI.Abstractions-persistence-port.md)）。删除 Agent 是显式级联删除入口，同时永久删除该 Agent 的全部用户会话及消息；确认后不可恢复。
 - 对话历史：永久保留，可由会话所属用户删除；Agent Owner 硬删除 Agent 时按上一条级联删除该 Agent 下全部用户的会话历史。
 - 临时上传文件（解析后已入向量库）：原文件保留以便复核 / 重新解析。
 
@@ -229,7 +229,7 @@ v1 默认策略（具体保留期由后端配置项控制，初始默认值由 H
 
 ## 9. 异常场景
 
-| 编号   | 场景                                             | 期望行为（H1 边界，UI 细节交 H1-UISpecAuthor）                                         |
+| 编号   | 场景                                             | 期望行为（H1 边界，UI 细节交 UI 规格作者）                                         |
 | ------ | ------------------------------------------------ | -------------------------------------------------------------------------------------- |
 | EX-001 | 后端 API 不可达                                  | 客户端**禁止**降级到本地缓存对话，应明确告知用户"网络异常，已断开"，禁止继续提交消息。 |
 | EX-002 | 模型厂商不可用 / 限流 / 超时                     | 后端按配置的降级策略处理；用户层得到结构化错误（含错误码 + 重试建议），不得静默失败。  |
@@ -287,8 +287,8 @@ v1 默认策略（具体保留期由后端配置项控制，初始默认值由 H
 
 ## 12. 验收边界
 
-- 本需求文档作为 H1 输出物；UI 说明（`ui-spec.md`）、用户流程（`user-flow.md`）、验收标准细节（`acceptance-criteria.md`）由后续 `H1-UISpecAuthor` 起草。
-- 技术选型（数据库 / 向量库 / 对象存储 / 调度引擎 / Workflow 引擎 / Auth 协议 / ASR / 多模态模型路由 / 客户端 ↔ 后端协议 / 部署形态等）一律不在 H1 决定，统一交 H2 `H2-ArchitectAdvisor`。
+- 本需求文档属于 H1；交互细节见 [UI 规格](./ui-spec.md)、[用户流程](./user-flow.md)和[验收标准](./acceptance-criteria.md)。
+- 技术选型不在 H1 决定，以 H2 的[技术选型](../03-architecture/tech-selection.md)和 [ADR](../03-architecture/adr/) 为准。
 - 数据库表 / API 形状 / 错误码字典 / 文件结构等一律交 H3。
 
 ## 13. 上游决策与假设
@@ -321,7 +321,7 @@ v1 默认策略（具体保留期由后端配置项控制，初始默认值由 H
 24. **长期记忆语义**（OQ-008 closed 2026-05-08）：用户原话——"选 C。该设计点推迟到 H3，由详细设计中的数据表设计决定。" 本 H1 仅保留 “开 / 关 / 摘要” UI 期望，后端与对话表的归属关系由 H3 决定后回填。
 25. **跨平台测试矩阵**（OQ-009 closed 2026-05-08）：用户原话——"Windows 11 + macOS 12+（仅 Apple Silicon）；功能完全等价。后果：矩阵 2 项；放弃 Intel mac 与老 Win10。"
 26. **Agent 列表资产架构**（OQ-010 closed 2026-05-08）：用户原话——"三档 tab：'我的' / '团队共享' / '我使用过'；以发现性为优先。后果：信息架构最复杂，需 H3 跟踪'使用过'语义（默认以'有过对话'为判定）。"
-27. **API Key 管理 + 多协议兼容调用**：Owner 要求系统提供独立的 API Key 管理功能；2026-07-12 参考 FourProtocols 实现，确认当前支持 OpenAI ChatCompletion API、OpenAI Responses API、OpenAI Conversations API 与 AG-UI 四种协议。四种协议均为 inkwell **对外暴露的服务端兼容端点**，不要求 inkwell 反向作为客户端调用外部协议服务。Key 的撤销 / 轮换 / 数量上限等具体策略与四种协议各自的完整支持范围推迟到 H3 详细设计决定。
+27. **API Key 管理 + 多协议兼容调用**：Owner 要求系统提供独立的 API Key 管理功能；2026-07-12 参考 FourProtocols 实现，确认当前支持 OpenAI ChatCompletion API、OpenAI Responses API、OpenAI Conversations API 与 AG-UI 四种协议。四种协议均为 peonyai **对外暴露的服务端兼容端点**，不要求 peonyai 反向作为客户端调用外部协议服务。Key 的撤销 / 轮换 / 数量上限等具体策略与四种协议各自的完整支持范围推迟到 H3 详细设计决定。
 28. **触发器 / 多 Agent 编排推迟至 v2**（Owner 原话——"触发器去掉、多Agent协作编排去掉，这些放到下一期"）：**REQ-011（触发器）**与 **REQ-012（多 Agent 协作 / 编排）**整体移出 v1 必做范围，v1 不实现、不预留接口；§4.6 与 [EX-007](#9-异常场景) 同步标注推迟，编号保留占位不回收复用。v2 重新立项时需重新走 H1 需求澄清（含触发方式、编排 DAG 语义、超时兵底数值等），不直接复用本文件已写内容作为最终设计。受影响的下游文档（[ui-spec.md UI-006](./ui-spec.md) / [user-flow.md UF-008](./user-flow.md) / [architecture.md](../03-architecture/architecture.md) `.Triggers` `.Orchestrations` 模块 / [database-design.md](../04-detailed-design/database-design.md) `triggers` `orchestrations` `orchestration_runs` 表 / [ADR-006](../03-architecture/adr/ADR-006-orchestration-canvas-react-flow.md) 编排画布）均已同步标注推迟，具体设计内容保留供 v2 参考，不删除。
 29. **左侧导航改为两级可展开分组 + 预留 Tools / Skills 统一管理入口**（Owner 原话——"tools skills 是未来需要有统一管理的，先备着"）：左侧 nav 由"Agent 库 / Admin"二档铺平结构，改为"工作空间（Agent 库）/ 能力管理（工具管理、Skills 管理）/ 系统管理（Admin）"三组两级可展开折叠结构（详见 [ui-spec.md §0.2](./ui-spec.md) OQ-011 修订）。**工具管理（UI-010）与 Skills 管理（UI-011）为 v1 占位入口**：仅提供导航位置与"即将上线"提示，不实现列表 / 编辑 / 发布等具体管理功能；REQ-007（工具调用）与 REQ-008（Agent Skills）本身的 v1 范围不变（工具仍由后端注册，Skill 仍是"从统一 Skill 管理目录中选择并绑定到 Agent"），本条不新增 v1 功能范围，只为将来的工具库 / Skill 库统一管理页预留信息架构位置。v2 若要落地这两个管理页，需重新走 H1 需求澄清（管理维度、权限边界、与 Agent 详情页选择器的关系等），不能直接复用本条的占位描述作为详细设计。
 30. **Agent 库列表项点击按发布状态分流至对话页或详情页**（Owner 决定，2026-07-15）：原 [ui-spec.md §3.4](./ui-spec.md) "列表项点击"统一跳 UI-004 详情页；改为**已发布 Agent**（含"有未发布的修改"状态，即历史上已成功发布过至少一个版本）点击列表项整体直达 **UI-005 对话页**，使用当前已发布版本；**仅存在未发布过的草稿**的 Agent，点击列表项整体仍跳 UI-004 详情/编辑页（非 Owner 只读）。相应地，列表项 hover 操作原"开始对话"项移除（该行为现由列表项点击本身承担），Owner 保留"编辑（跳 UI-004）/ 删除 / 共享 / 撤销共享"。本条不改变 UI-004"开始对话"主按钮（跳 UI-005）与 UI-008 版本视图（详见 [ui-spec.md §4.4](./ui-spec.md) / [§8](./ui-spec.md)）的既有行为，仅调整 Agent 库列表这一个入口的点击目标。
@@ -333,7 +333,7 @@ v1 默认策略（具体保留期由后端配置项控制，初始默认值由 H
 36. **用户管理扩展与锁定/禁用语义分离**（Owner 决定，2026-07-19）：`IsSuper` 统一更名为 `IsAdmin`。UI-009 新增账号创建、管理员重置密码、禁用/启用；临时密码首次登录必须修改。`IsLocked` 仅由连续密码验证失败的安全策略自动设置，管理员只可解锁并清零失败次数，不提供主动锁定能力；`IsDisabled` 仅由管理员设置，启用不修改密码、不隐式解锁。第 34 条“只保留账号列表与解封”的范围被本条替代。
 37. **桌面端 UI 支持中英文**（Owner 决定，2026-08-24）：新增 REQ-019，桌面端自有界面支持 `zh-CN` / `en-US` 手动切换及“跟随系统”，即时生效并在本机持久化；系统首选语言为中文或英文时映射到对应语言，其他语言回退 `zh-CN`。公共操作文案集中复用。OQ-015 与 ADR-014 保留为历史记录，以 [ADR-027](../03-architecture/adr/ADR-027-desktop-ui-bilingual-localization.md) 草稿为最新变更提案。系统错误信息、模型输出、Agent 内容和 ASR 暂不随 UI locale 切换，后续另行优化。
 
-> Owner 决定 v1 不做审计日志功能（第 14 条原话"审计日志是需要的"、第 23 条原话"查全量审计"的部分表述不再生效，其余部分继续有效）。已移除 NFR-004、REQ-013"审计"表述、REQ-017"查看全量审计日志"子能力、§3/§7/§8/§9 中的审计相关字样；ADR-008 / HD-007（`IAuditLogger` 端口）/ HD-018（`Inkwell.Core.AuditLogs`）三个下游文档已删除。
+> Owner 决定 v1 不做审计日志功能（第 14 条原话"审计日志是需要的"、第 23 条原话"查全量审计"的部分表述不再生效，其余部分继续有效）。已移除 NFR-004、REQ-013"审计"表述、REQ-017"查看全量审计日志"子能力、§3/§7/§8/§9 中的审计相关字样；ADR-008 / HD-007（`IAuditLogger` 端口）/ HD-018（`PeonyAI.Core.AuditLogs`）三个下游文档已删除。
 
 ## 14. 待澄清清单
 

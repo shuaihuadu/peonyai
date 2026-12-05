@@ -23,7 +23,7 @@ downstream:
 
 ## 上下文
 
-Inkwell 是企业内部使用的 Agent 平台，[NFR-002](../../01-requirements/requirements.md) 锁定客户端必须同时支持 Windows 11 与 macOS 12+ Apple Silicon，[OQ-011 closed §A](../../01-requirements/open-questions.md) 已锁"顶栏 + 左侧 nav + 主区"外壳并提示视觉风格沿用 [Ant Design Pro](https://pro.ant.design/)。[NFR-001](../../01-requirements/requirements.md) 强制联网工作（不要求离线）。客户端需要承担五类"原生层"职责：(1) [NFR-003](../../01-requirements/requirements.md) 自动锁定调度（窗口失焦 + idle 监听），(2) [REQ-016](../../01-requirements/requirements.md) 麦克风 / 文件系统访问，(3) Electron 主进程持有跨锁屏的会话状态（详见 [ADR-011](./ADR-011-auto-lock-with-inflight-task-survival.md)），(4) [OQ-022 closed §A](../../01-requirements/open-questions.md) macOS Cmd ↔ Windows Ctrl 等价快捷键，(5) 自动更新分发。
+Peony AI 是企业内部使用的 Agent 平台，[NFR-002](../../01-requirements/requirements.md) 锁定客户端必须同时支持 Windows 11 与 macOS 12+ Apple Silicon，[OQ-011 closed §A](../../01-requirements/open-questions.md) 已锁"顶栏 + 左侧 nav + 主区"外壳并提示视觉风格沿用 [Ant Design Pro](https://pro.ant.design/)。[NFR-001](../../01-requirements/requirements.md) 强制联网工作（不要求离线）。客户端需要承担五类"原生层"职责：(1) [NFR-003](../../01-requirements/requirements.md) 自动锁定调度（窗口失焦 + idle 监听），(2) [REQ-016](../../01-requirements/requirements.md) 麦克风 / 文件系统访问，(3) Electron 主进程持有跨锁屏的会话状态（详见 [ADR-011](./ADR-011-auto-lock-with-inflight-task-survival.md)），(4) [OQ-022 closed §A](../../01-requirements/open-questions.md) macOS Cmd ↔ Windows Ctrl 等价快捷键，(5) 自动更新分发。
 
 候选运行时与背后的 trade-off 在第三步反问中通过 Q-A1 收口；用户答 A（Electron + React + Vite + TypeScript）。本 ADR 把决策落在书面证据上。
 
@@ -41,7 +41,7 @@ Inkwell 是企业内部使用的 Agent 平台，[NFR-002](../../01-requirements/
 
 ### 备选 A：Tauri 2.0 + React + Vite + TypeScript
 
-- **放弃理由**：(1) Tauri 主进程是 Rust，团队当前无 Rust 经验，违反 [agents/architect-advisor/AGENT.md §6 "对团队维护能力的影响"](../../../.he/agents/architect-advisor/AGENT.md)。(2) Tauri 在 macOS 上对 [Web Audio + MediaRecorder API](https://developer.mozilla.org/docs/Web/API/MediaRecorder) 的兼容性不如 Electron 成熟，REQ-016 语音输入风险更高。(3) Tauri 自动更新链路需要自建签名服务，Electron 有 `electron-updater` 一体化方案。
+- **放弃理由**：(1) Tauri 主进程是 Rust，团队当前无 Rust 经验，维护成本更高。(2) Tauri 在 macOS 上对 [Web Audio + MediaRecorder API](https://developer.mozilla.org/docs/Web/API/MediaRecorder) 的兼容性不如 Electron 成熟，REQ-016 语音输入风险更高。(3) Tauri 自动更新链路需要自建签名服务，Electron 有 `electron-updater` 一体化方案。
 
 ### 备选 B：仅 Web App（PWA）+ 浏览器壳
 

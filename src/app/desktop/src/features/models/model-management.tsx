@@ -291,7 +291,7 @@ export function ModelManagement() {
                     width: 220,
                     fixed: "right",
                     align: "center",
-                    className: "inkwell-action-column",
+                    className: "peonyai-action-column",
                     render: (_, model) => (
                         <DataListRowActions>
                             <DataListRowAction

@@ -42,8 +42,8 @@ downstream: []
 - `docs/01-requirements/acceptance-criteria.md`：AC-009、AC-010。
 - `docs/01-requirements/ui-spec.md`：UI-003 Agent 卡片动作和删除确认。
 - `docs/01-requirements/user-flow.md`：UI-003 删除自己 Agent 流程。
-- `prototypes/inkwell-visual-design/src/pages/AppShellExplorer.tsx`：UI-003 Owner 卡片删除入口与二次确认原型。
-- `prototypes/inkwell-visual-design/src/pages/AgentDesignPage.tsx`：危险删除按钮与二次确认的视觉交互基线。
+- `prototypes/peonyai-visual-design/src/pages/AppShellExplorer.tsx`：UI-003 Owner 卡片删除入口与二次确认原型。
+- `prototypes/peonyai-visual-design/src/pages/AgentDesignPage.tsx`：危险删除按钮与二次确认的视觉交互基线。
 
 ## 4. 测试引用
 
@@ -67,11 +67,11 @@ downstream: []
 - `src/app/desktop/src/features/agent-library/agent-workspace.tsx`
 - `src/app/desktop/src/shared/i18n/resources.ts`
 - `src/app/desktop/tests/login.spec.ts`
-- `prototypes/inkwell-visual-design/src/pages/AppShellExplorer.tsx`
-- `prototypes/inkwell-visual-design/tests/screenshot.spec.ts`
-- `prototypes/inkwell-visual-design/screenshots/32-agent-delete-confirmation.png`
-- `prototypes/inkwell-visual-design/screenshots/33-agent-delete-dialog.png`
-- `prototypes/inkwell-visual-design/coverage.md`
+- `prototypes/peonyai-visual-design/src/pages/AppShellExplorer.tsx`
+- `prototypes/peonyai-visual-design/tests/screenshot.spec.ts`
+- `prototypes/peonyai-visual-design/screenshots/32-agent-delete-confirmation.png`
+- `prototypes/peonyai-visual-design/screenshots/33-agent-delete-dialog.png`
+- `prototypes/peonyai-visual-design/coverage.md`
 - `docs/06-implementation/H5-003-agent-space/**`
 - `docs/06-implementation/README.md`
 
@@ -115,14 +115,14 @@ downstream: []
 按顺序执行：
 
 ```shell
-cd prototypes/inkwell-visual-design && npm run build
-cd prototypes/inkwell-visual-design && npm exec -- playwright test tests/screenshot.spec.ts --project=desktop-hd --grep "UI-003 confirms Owner Agent deletion"
+cd prototypes/peonyai-visual-design && npm run build
+cd prototypes/peonyai-visual-design && npm exec -- playwright test tests/screenshot.spec.ts --project=desktop-hd --grep "UI-003 confirms Owner Agent deletion"
 npm --prefix src/app/desktop run test:e2e -- --grep "shows authentication errors and enters the workspace after login"
 npm --prefix src/app/desktop run test
 npm --prefix src/app/desktop run lint
 npm --prefix src/app/desktop run build
 npm --prefix src/app/desktop run test:e2e
-dotnet build Inkwell.slnx
+dotnet build PeonyAI.slnx
 git diff --check
 ```
 

@@ -44,27 +44,27 @@ downstream:
 
 ## 2. 上游依据
 
-- `docs/04-detailed-design/Inkwell.Core/HD-017-Inkwell.Core.Conversations.md` §0 当前契约。
-- `docs/04-detailed-design/Inkwell.WebApi/HD-021-Inkwell.WebApi-authentication-and-agent-routing.md`。
+- `docs/04-detailed-design/PeonyAI.Core/HD-017-PeonyAI.Core.Conversations.md` §0 当前契约。
+- `docs/04-detailed-design/PeonyAI.WebApi/HD-021-PeonyAI.WebApi-authentication-and-agent-routing.md`。
 - `docs/01-requirements/requirements.md` REQ-010、REQ-018、NFR-005。
 
 ## 3. 已实现内容
 
 | 路径 / 符号 | 当前职责 | 对应需求 |
 | --- | --- | --- |
-| `Inkwell.Abstractions/Persistence/Conversations`、`Agent/Conversations` | Conversation、消息两模型和 Repository / Service 端口 | REQ-010、NFR-005 |
-| `Inkwell.Core/AgentRuntime/AgentConversationService` | 创建、列表、历史、删除、清空、运行编排和消息幂等提交 | REQ-010 |
-| `Inkwell.Core/AgentRuntime/ChatHistory` | 从消息仓储恢复跨轮历史并提交本轮消息 | REQ-010、NFR-005 |
-| `Inkwell.Persistence.EFCore` | Conversation、Message 两表 Entity、Mapping、Configuration 和 Repository | NFR-005 |
-| `Inkwell.WebApi/Controllers/AgentConversationsController` | Conversation 产品 REST | REQ-010、REQ-018 |
-| `Inkwell.Persistence.EFCore.{SqlServer,Postgres}/Migrations` | 双 Provider `RemoveAgentSessionState` Migration | NFR-005 |
+| `PeonyAI.Abstractions/Persistence/Conversations`、`Agent/Conversations` | Conversation、消息两模型和 Repository / Service 端口 | REQ-010、NFR-005 |
+| `PeonyAI.Core/AgentRuntime/AgentConversationService` | 创建、列表、历史、删除、清空、运行编排和消息幂等提交 | REQ-010 |
+| `PeonyAI.Core/AgentRuntime/ChatHistory` | 从消息仓储恢复跨轮历史并提交本轮消息 | REQ-010、NFR-005 |
+| `PeonyAI.Persistence.EFCore` | Conversation、Message 两表 Entity、Mapping、Configuration 和 Repository | NFR-005 |
+| `PeonyAI.WebApi/Controllers/AgentConversationsController` | Conversation 产品 REST | REQ-010、REQ-018 |
+| `PeonyAI.Persistence.EFCore.{SqlServer,Postgres}/Migrations` | 双 Provider `RemoveAgentSessionState` Migration | NFR-005 |
 
 ## 4. 已验证证据
 
 | 验证项 | 命令或测试 | 结果 | 日期 |
 | --- | --- | --- | --- |
-| Solution build | `dotnet build Inkwell.slnx --no-restore` | 通过 | 2026-07-20 |
-| Full test matrix | `dotnet test Inkwell.slnx --no-build` | 93/93 通过 | 2026-07-20 |
+| Solution build | `dotnet build PeonyAI.slnx --no-restore` | 通过 | 2026-07-20 |
+| Full test matrix | `dotnet test PeonyAI.slnx --no-build` | 93/93 通过 | 2026-07-20 |
 | Conversation external history | `AgentConversationServiceRunTests` | 两轮运行从消息仓储恢复历史，且不调用 Session 序列化 | 2026-07-20 |
 
 ## 5. 待补验证与实现缺口

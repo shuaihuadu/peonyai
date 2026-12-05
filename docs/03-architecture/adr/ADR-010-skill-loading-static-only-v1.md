@@ -31,7 +31,7 @@ downstream: []
 
 **v1 仅实现 Skill Discovery + Activation 两阶段；不实现 Execution。Skill 中的 SCRIPT 段在 v1 被忽略，并在 UI 加 banner 提醒。后端不实现 `ISkillExecutor` 接口，避免给"未来执行任意脚本"留接口债。**
 
-- 后端模块：[`Inkwell.Skills`](../../01-requirements/repo-impact-map.md) 只暴露 `ISkillRegistry`（Discovery）+ `ISkillActivator`（Activation）。
+- 后端模块：[`PeonyAI.Skills`](../../01-requirements/repo-impact-map.md) 只暴露 `ISkillRegistry`（Discovery）+ `ISkillActivator`（Activation）。
 - 加载源：v1 支持"管理员上传 SKILL.md 文件 + 静态目录扫描"两种来源；不支持 Git pull / URL 远程加载。
 - Skill 内容注入：命中后把 Skill 的 markdown body（去掉 SCRIPT block）作为 system message 追加到对话上下文。
 - SCRIPT block 处理：解析时识别但不执行；UI Skill 详情页显示"该 Skill 含可执行脚本，v1 暂不支持"banner。
@@ -41,7 +41,7 @@ downstream: []
 
 ### 备选 A（Q-A7 §B）：v1 仅静态，但预留 `ISkillExecutor` 接口
 
-- **放弃理由**：(1) 接口预留没有真正的实现，是 [.NET YAGNI](https://learn.microsoft.com/dotnet/standard/design-guidelines/) 反例，会留在代码里成为技术债（[hx-doc-gardener / tech-debt-gc](../../../.he/docs/tech-debt-gc.md) 会扫到）；(2) 真正决定 v2 是否做 Execution 时，安全模型需要重新设计 — 现在的接口只能基于"v1 假设"，v2 大概率改签名；(3) 不预留接口反而是更诚实的边界声明。
+- **放弃理由**：(1) 接口预留没有真正的实现，是 [.NET YAGNI](https://learn.microsoft.com/dotnet/standard/design-guidelines/) 反例，会留在代码里成为技术债；(2) 真正决定 v2 是否做 Execution 时，安全模型需要重新设计 — 现在的接口只能基于"v1 假设"，v2 大概率改签名；(3) 不预留接口反而是更诚实的边界声明。
 
 ### 备选 B（Q-A7 §C）：v1 仅静态 + 命令白名单（git / curl 等只读命令）
 
