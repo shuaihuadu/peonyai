@@ -1,6 +1,6 @@
-# Inkwell 开发与分支工作流
+# Peony AI 开发与分支工作流
 
-本文档说明 Inkwell 的日常开发、Pull Request、发布和紧急修复流程。仓库采用轻量双分支模型：`dev` 用于功能集成，`main` 用于稳定发布；实际开发必须在短生命周期分支上进行。
+本文档说明 Peony AI 的日常开发、Pull Request、发布和紧急修复流程。仓库采用轻量双分支模型：`dev` 用于功能集成，`main` 用于稳定发布；实际开发必须在短生命周期分支上进行。
 
 ## 1. 分支模型
 
@@ -72,7 +72,7 @@ git diff
 
 ```bash
 # 完整 .NET 构建
-dotnet build Inkwell.slnx
+dotnet build PeonyAI.slnx
 
 # 指定 .NET 测试项目
 dotnet test tests/<TestProject>/<TestProject>.csproj
@@ -117,7 +117,7 @@ git commit -m "feat: add agent management"
 - **可省略六字段**：没有正式追溯要求的轻量 `docs` / `chore` 变更，且不包含产品代码、测试代码、架构/详细设计或数据库结构改动；
 - **混合改动从严处理**：只要同一提交包含任一强制场景，整个提交必须提供六字段，不得通过使用 `docs` / `chore` 前缀规避追溯要求。
 
-可省略六字段不等于免除说明责任：PR 描述仍必须写明改动目的、验证结果、文档影响与风险。无法明确分类时按强制六字段处理，或在提交前交由 H5 CommitAuditor 判断。
+可省略六字段不等于免除说明责任：PR 描述仍必须写明改动目的、验证结果、文档影响与风险。无法明确分类时按强制六字段处理。
 
 需要六字段时，提交正文示例：
 
@@ -126,7 +126,7 @@ feat: add agent management
 
 Design: HD-015
 Tests: TC-AGENT-001, TC-AGENT-002
-Verify: dotnet test tests/Inkwell.Core.Tests/Inkwell.Core.Tests.csproj
+Verify: dotnet test tests/PeonyAI.Core.Tests/PeonyAI.Core.Tests.csproj
 Docs: no change
 Risk: agent authorization path changed
 Task: TASK-042
@@ -337,8 +337,8 @@ Desktop PR 会构建 Windows、macOS 和 Linux 安装包，这是发布前的真
 
 - [`AGENTS.md`](AGENTS.md) 保存跨 AI 工具通用的分支边界；
 - [`.github/copilot-instructions.md`](.github/copilot-instructions.md) 要求默认 Copilot 在首次编辑前检查并切换到合规短分支；
-- [H5 CodingExecutor](.github/agents/h5-coding-executor.agent.md) 在 `main` 或 `dev` 上必须阻塞返回，不得开始编码；
-- [H5 CommitAuditor](.github/agents/h5-commit-auditor.agent.md) 必须审计 PR 的 Head / Base 分支流向。
+- 在 `main` 或 `dev` 上不得直接开始开发；先按第 2 节切换到合适的短生命周期分支。
+- 创建或评审 PR 时，按第 1 节核对 Head / Base 分支流向。
 
 完整流程只在本文档维护。其他 instructions 和 agent 文件只保留必要门禁与本文档链接，禁止复制整套流程，避免多份规则随时间产生冲突。任何 AI 工具都不得临时关闭 ruleset、绕过 required checks、强推受保护分支或替 Owner 降低保护强度。
 

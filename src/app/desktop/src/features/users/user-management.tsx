@@ -390,7 +390,7 @@ export function UserManagement() {
                     width: 100,
                     fixed: "right",
                     align: "center",
-                    className: "inkwell-action-column",
+                    className: "peonyai-action-column",
                     render: (_, account) => (
                         <DataListRowAction
                             label={t("users.manageLabel", {

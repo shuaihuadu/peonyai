@@ -5,23 +5,23 @@ import { fileURLToPath } from "node:url";
 
 const projectRoot = fileURLToPath(new URL(".", import.meta.url));
 const desktopPort = Number.parseInt(
-    process.env.INKWELL_DESKTOP_PORT ?? "6888",
+    process.env.PEONYAI_DESKTOP_PORT ?? "6888",
     10,
 );
 const commit =
-    process.env.INKWELL_COMMIT_SHA ??
+    process.env.PEONYAI_COMMIT_SHA ??
     execFileSync("git", ["rev-parse", "HEAD"], {
         cwd: projectRoot,
         encoding: "utf8",
     }).trim();
-const buildNumber = process.env.INKWELL_BUILD_NUMBER ?? "dev";
+const buildNumber = process.env.PEONYAI_BUILD_NUMBER ?? "dev";
 
 export default defineConfig({
     main: {
         plugins: [externalizeDepsPlugin()],
         define: {
-            __INKWELL_BUILD_NUMBER__: JSON.stringify(buildNumber),
-            __INKWELL_COMMIT_SHA__: JSON.stringify(commit),
+            __PEONYAI_BUILD_NUMBER__: JSON.stringify(buildNumber),
+            __PEONYAI_COMMIT_SHA__: JSON.stringify(commit),
         },
         build: {
             rollupOptions: {

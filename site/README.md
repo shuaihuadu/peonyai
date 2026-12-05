@@ -1,6 +1,6 @@
-# Inkwell Site
+# Peony AI Site
 
-Inkwell 的 GitHub Pages 项目，使用 Astro 生成纯静态站点。
+Peony AI 的 GitHub Pages 项目，使用 Astro 生成纯静态站点。
 
 ## 本地开发
 
@@ -9,7 +9,7 @@ npm --prefix site ci
 npm --prefix site run dev
 ```
 
-默认中文地址为 <http://localhost:4321/inkwell/>，英文地址为 <http://localhost:4321/inkwell/en/>。两条路由在构建时生成独立静态页面，并通过顶栏语言入口互相切换。
+默认中文地址为 <http://localhost:4321/peonyai/>，英文地址为 <http://localhost:4321/peonyai/en/>。两条路由在构建时生成独立静态页面，并通过顶栏语言入口互相切换。
 
 ## 构建
 
@@ -17,7 +17,7 @@ npm --prefix site run dev
 npm --prefix site run build
 ```
 
-构建产物位于 `site/dist/`。`astro.config.mjs` 中的 `base` 固定为 `/inkwell`，对应 GitHub Pages 项目站点路径。
+构建产物位于 `site/dist/`。`astro.config.mjs` 中的 `base` 固定为 `/peonyai`，对应 GitHub Pages 项目站点路径。
 
 ## 截图
 

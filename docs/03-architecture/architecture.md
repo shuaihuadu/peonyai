@@ -21,12 +21,12 @@ upstream:
 downstream: []
 ---
 
-<!-- 2026-05-10 ADR-017 + ADR-018 引入后端模块拓扑重构（capability-folder → Ports & Adapters）+ IQueueProvider 抽象；ADR-019 拆分 Inkwell.WebApi + Inkwell.Worker 双进程；ADR-020 向量存储抽象复用 Microsoft.Extensions.VectorData + Qdrant / InMemory 双 Provider；ADR-021 EFCore Persistence 共享层 + 3 final adapter（2026-07-08 已精化为 2 final adapter，移除 InMemory 关系型 Provider）。本文件 §1 / §3 / §6 / §9 / §14 / §15 已同步更新。
+<!-- 2026-05-10 ADR-017 + ADR-018 引入后端模块拓扑重构（capability-folder → Ports & Adapters）+ IQueueProvider 抽象；ADR-019 拆分 PeonyAI.WebApi + PeonyAI.Worker 双进程；ADR-020 向量存储抽象复用 Microsoft.Extensions.VectorData + Qdrant / InMemory 双 Provider；ADR-021 EFCore Persistence 共享层 + 3 final adapter（2026-07-08 已精化为 2 final adapter，移除 InMemory 关系型 Provider）。本文件 §1 / §3 / §6 / §9 / §14 / §15 已同步更新。
      人工评审动作：确认 status 仍保持 reviewed（incremental update）或翻为 draft 重新过评审，由 Owner 决定。 -->
 
-# Inkwell Agent 平台 · 架构说明
+# Peony AI Agent 平台 · 架构说明
 
-> 本文档对应 [stages.md §5.4](../../../.he/docs/stages.md) 必填章节：总体架构图 / 前端 / 后端 / 数据库 / 缓存 / 消息 / 鉴权 / 文件存储 / 部署 / 可观测性 / 性能目标 / 扩展性 / 安全 / 主要技术风险 / 替代方案比较。详细论证见 [adr/](./adr/) 与 [tech-selection.md](./tech-selection.md) / [risk-analysis.md](./risk-analysis.md)；本文是把它们串成一张架构地图。
+> 本文汇总总体架构和各模块边界。详细决策见 [ADR](./adr/)，选型与风险分别见[技术选型](./tech-selection.md)和[风险分析](./risk-analysis.md)。
 
 ## 0. 输入与边界
 
@@ -45,14 +45,14 @@ flowchart TB
     end
 
     subgraph Backend["ASP.NET Core 后端 src/core/（ADR-002 .NET 10 / ADR-017 P&A / ADR-019）"]
-        WebApi["Inkwell.WebApi<br/>REST + AGUI + Public 入口；enqueue 侧<br/>HPA：CPU 70% / min 2 / max 10"]
-        Worker["Inkwell.Worker<br/>.NET Generic Host + BackgroundService<br/>Channels/Redis consumer + DurableTask runner<br/>HPA：queue_depth ≥ 100 / min 1 / max 5"]
-        Core["Inkwell.Core<br/>业务实现 + AgentRuntime，不含默认 Provider<br/>.Auth .Agents .Skills .KnowledgeBase .Memory<br/>.Multimodal .Traces .Versioning .Conversations .Health<br/>.AgentRuntime ← 唯一接 Microsoft.Agents.AI.*"]
-        Abstractions["Inkwell.Abstractions<br/>接口 + Model + Options + Builder DSL<br/>IPersistenceProvider · IFileStorageProvider<br/>ICacheProvider · IQueueProvider · IAgentRuntime<br/>VectorStore（Microsoft.Extensions.VectorData）"]
+        WebApi["PeonyAI.WebApi<br/>REST + AGUI + Public 入口；enqueue 侧<br/>HPA：CPU 70% / min 2 / max 10"]
+        Worker["PeonyAI.Worker<br/>.NET Generic Host + BackgroundService<br/>Channels/Redis consumer + DurableTask runner<br/>HPA：queue_depth ≥ 100 / min 1 / max 5"]
+        Core["PeonyAI.Core<br/>业务实现 + AgentRuntime，不含默认 Provider<br/>.Auth .Agents .Skills .KnowledgeBase .Memory<br/>.Multimodal .Traces .Versioning .Conversations .Health<br/>.AgentRuntime ← 唯一接 Microsoft.Agents.AI.*"]
+        Abstractions["PeonyAI.Abstractions<br/>接口 + Model + Options + Builder DSL<br/>IPersistenceProvider · IFileStorageProvider<br/>ICacheProvider · IQueueProvider · IAgentRuntime<br/>VectorStore（Microsoft.Extensions.VectorData）"]
         Providers["src/core/providers/<br/>各 Provider 独立 csproj，按需引入<br/>Persistence.EFCore(base)/.SqlServer/.Postgres<br/>FileStorage.{Local,MinIO,AzureBlob}<br/>Cache.{InMemory,Redis} · Queue.{Channels,Redis}<br/>VectorStore.{InMemory,Qdrant}"]
 
-        WebApi -->|共享 DI 装配 AddInkwell...| Core
-        Worker -->|共享 DI 装配 AddInkwell...| Core
+        WebApi -->|共享 DI 装配 AddPeonyAI...| Core
+        Worker -->|共享 DI 装配 AddPeonyAI...| Core
         Core -->|仅依赖接口| Abstractions
         Abstractions -->|仅实现接口| Providers
     end
@@ -78,8 +78,8 @@ flowchart TB
 
 图说：
 
-- **Ports & Adapters 拓扑**（[ADR-017](./adr/ADR-017-backend-module-topology-ports-and-adapters.md)）：业务代码（`Inkwell.Core` 各业务命名空间）→ 仅依赖 `Inkwell.Abstractions` 中的接口 → `providers/*` 实现接口；不允许业务代码直接 `using` 任何 Provider 包。
-- **MAF 隔离边界**：`Inkwell.Core.AgentRuntime` 命名空间是唯一允许 `using Microsoft.Agents.AI.*` 的位置；其他业务命名空间通过 `IAgentRuntime` 接口访问 MAF（[RISK-001](./risk-analysis.md) 缓解手段从 csproj 硬边界降级为 lint + 接口收敛软边界）。
+- **Ports & Adapters 拓扑**（[ADR-017](./adr/ADR-017-backend-module-topology-ports-and-adapters.md)）：业务代码（`PeonyAI.Core` 各业务命名空间）→ 仅依赖 `PeonyAI.Abstractions` 中的接口 → `providers/*` 实现接口；不允许业务代码直接 `using` 任何 Provider 包。
+- **MAF 隔离边界**：`PeonyAI.Core.AgentRuntime` 命名空间是唯一允许 `using Microsoft.Agents.AI.*` 的位置；其他业务命名空间通过 `IAgentRuntime` 接口访问 MAF（[RISK-001](./risk-analysis.md) 缓解手段从 csproj 硬边界降级为 lint + 接口收敛软边界）。
 
 ## 2. 前端架构
 
@@ -100,76 +100,76 @@ flowchart TB
 
 ```text
 src/core/
-├── Inkwell.Abstractions/        ← 接口 + Model + Options + DI Builder DSL
-├── Inkwell.Core/                ← 业务编排域 + AgentRuntime（不含默认 Provider 实现）
+├── PeonyAI.Abstractions/        ← 接口 + Model + Options + DI Builder DSL
+├── PeonyAI.Core/                ← 业务编排域 + AgentRuntime（不含默认 Provider 实现）
 ├── providers/
 │   ├── Cache/
-│   │   ├── Inkwell.Cache.InMemory/      ← dev / unit test 默认
-│   │   └── Inkwell.Cache.Redis/
+│   │   ├── PeonyAI.Cache.InMemory/      ← dev / unit test 默认
+│   │   └── PeonyAI.Cache.Redis/
 │   ├── FileStorage/
-│   │   ├── Inkwell.FileStorage.Local/   ← dev / unit test 默认
-│   │   ├── Inkwell.FileStorage.MinIO/
-│   │   └── Inkwell.FileStorage.AzureBlob/
+│   │   ├── PeonyAI.FileStorage.Local/   ← dev / unit test 默认
+│   │   ├── PeonyAI.FileStorage.MinIO/
+│   │   └── PeonyAI.FileStorage.AzureBlob/
 │   ├── LLM/
-│   │   └── Inkwell.LLM.LiteLLM/
+│   │   └── PeonyAI.LLM.LiteLLM/
 │   ├── Persistence/
-│   │   ├── Inkwell.Persistence.EFCore/  ← [ADR-021](./adr/ADR-021-efcore-persistence-shared-base-and-provider-csproj-layout.md) 共享 base
-│   │   ├── Inkwell.Persistence.EFCore.SqlServer/
-│   │   └── Inkwell.Persistence.EFCore.Postgres/
+│   │   ├── PeonyAI.Persistence.EFCore/  ← [ADR-021](./adr/ADR-021-efcore-persistence-shared-base-and-provider-csproj-layout.md) 共享 base
+│   │   ├── PeonyAI.Persistence.EFCore.SqlServer/
+│   │   └── PeonyAI.Persistence.EFCore.Postgres/
 │   ├── Queue/
-│   │   ├── Inkwell.Queue.Channels/      ← dev / unit test 默认
-│   │   └── Inkwell.Queue.Redis/
+│   │   ├── PeonyAI.Queue.Channels/      ← dev / unit test 默认
+│   │   └── PeonyAI.Queue.Redis/
 │   └── VectorStore/
-│       ├── Inkwell.VectorStore.InMemory/ ← dev / unit test 默认
-│       └── Inkwell.VectorStore.Qdrant/
-├── Inkwell.WebApi/              ← ASP.NET Core HTTP / REST / AGUI / Public API 入口（[ADR-019](./adr/ADR-019-process-topology-webapi-worker-split.md) 重命名自 Inkwell.Host）
-├── Inkwell.Worker/              ← 队列 consumer + DurableTask runner 入口（[ADR-019](./adr/ADR-019-process-topology-webapi-worker-split.md) 新增）
-└── Inkwell.Migrator/            ← 一次性 Migration + Seed 入口（[ADR-024](./adr/ADR-024-database-migration-seed-standalone-job.md) 新增，不常驻）
+│       ├── PeonyAI.VectorStore.InMemory/ ← dev / unit test 默认
+│       └── PeonyAI.VectorStore.Qdrant/
+├── PeonyAI.WebApi/              ← ASP.NET Core HTTP / REST / AGUI / Public API 入口（[ADR-019](./adr/ADR-019-process-topology-webapi-worker-split.md) 重命名自 PeonyAI.Host）
+├── PeonyAI.Worker/              ← 队列 consumer + DurableTask runner 入口（[ADR-019](./adr/ADR-019-process-topology-webapi-worker-split.md) 新增）
+└── PeonyAI.Migrator/            ← 一次性 Migration + Seed 入口（[ADR-024](./adr/ADR-024-database-migration-seed-standalone-job.md) 新增，不常驻）
 ```
 
 ### 3.2 模块说明
 
-- **`Inkwell.Abstractions`**：包含基础设施端口、业务契约、Model、Options 与 Builder DSL；允许公开复用 `Microsoft.Extensions.*` 抽象、VectorData、Microsoft.Extensions.AI 以及 MAF 核心 `AIAgent` / `ChatHistoryProvider` 类型。Agent 执行入口是 `IAgentFactory`，不再维护自建 `IAgentRuntime` facade 与重复的 Run DTO。
-- **`Inkwell.Core`**：业务实现（按 namespace 隔离 Auth / Agents / Skills / KnowledgeBase / Memory / Multimodal / Traces / Versioning / Conversations / Health）+ Agent Factory 实现。Factory 以不可变 `AgentVersion.Snapshot` 构建标准 MAF `AIAgent`，通过 `IChatLLMProvider` 获取统一 `IChatClient`。模型发现与模型客户端由 `providers/LLM/Inkwell.LLM.*` 适配器实现，Core 不感知 LiteLLM 或厂商 SDK。协议 Hosting、Workflow 与评估组件直接消费同一个 `AIAgent`。
-- **`providers/<Capability>/*`**：13 个 Provider 实现（含 1 个 EFCore family 共享 base + 2 EFCore final adapter + 4 个 dev 默认实现 + 6 个 SDK-bound 实现），按 Cache / FileStorage / LLM / Persistence / Queue / VectorStore 六类组织，每个独立 csproj；只依赖 `Inkwell.Abstractions`，**不依赖** `Inkwell.Core`（避免循环 + 让 Provider 可独立分发）。**EFCore family 例外**（[ADR-021](./adr/ADR-021-efcore-persistence-shared-base-and-provider-csproj-layout.md)）：SqlServer / Postgres 两 final adapter 允许引用同位 `providers/Persistence/Inkwell.Persistence.EFCore` base csproj（shared adapter base + final adapter 分层）。
-- **`Inkwell.WebApi`**（[ADR-019](./adr/ADR-019-process-topology-webapi-worker-split.md)）：ASP.NET Core HTTP / REST / AGUI SSE / Public API 入口。`Microsoft.NET.Sdk.Web`。`Program.cs` 调用 `AddInkwell()...Build()`，然后 `MapInkwellEndpoints()`。**仅注册 IQueueProvider enqueue 侧**，不跑 consumer。HPA：CPU 70%，min 2 / max 10。
-- **`Inkwell.Worker`**（[ADR-019](./adr/ADR-019-process-topology-webapi-worker-split.md)）：队列 consumer + [`Microsoft.Agents.AI.DurableTask`](../../../microsoft/agent-framework/dotnet/src/Microsoft.Agents.AI.DurableTask/) runner + 后台慢任务入口。`Microsoft.NET.Sdk.Worker`（[.NET Generic Host](https://learn.microsoft.com/aspnet/core/fundamentals/host/generic-host) + [`BackgroundService`](https://learn.microsoft.com/aspnet/core/fundamentals/host/hosted-services)）。`Program.cs` 调用 `AddInkwell()...Build()` + `AddInkwellWorker()`。不开 HTTP 业务端口（仅开 `/healthz` probe + Prometheus scrape `/metrics`）。HPA：自定义 metric `queue_depth` ≥ 100，min 1 / max 5，fallback CPU 70%。
+- **`PeonyAI.Abstractions`**：包含基础设施端口、业务契约、Model、Options 与 Builder DSL；允许公开复用 `Microsoft.Extensions.*` 抽象、VectorData、Microsoft.Extensions.AI 以及 MAF 核心 `AIAgent` / `ChatHistoryProvider` 类型。Agent 执行入口是 `IAgentFactory`，不再维护自建 `IAgentRuntime` facade 与重复的 Run DTO。
+- **`PeonyAI.Core`**：业务实现（按 namespace 隔离 Auth / Agents / Skills / KnowledgeBase / Memory / Multimodal / Traces / Versioning / Conversations / Health）+ Agent Factory 实现。Factory 以不可变 `AgentVersion.Snapshot` 构建标准 MAF `AIAgent`，通过 `IChatLLMProvider` 获取统一 `IChatClient`。模型发现与模型客户端由 `providers/LLM/PeonyAI.LLM.*` 适配器实现，Core 不感知 LiteLLM 或厂商 SDK。协议 Hosting、Workflow 与评估组件直接消费同一个 `AIAgent`。
+- **`providers/<Capability>/*`**：13 个 Provider 实现（含 1 个 EFCore family 共享 base + 2 EFCore final adapter + 4 个 dev 默认实现 + 6 个 SDK-bound 实现），按 Cache / FileStorage / LLM / Persistence / Queue / VectorStore 六类组织，每个独立 csproj；只依赖 `PeonyAI.Abstractions`，**不依赖** `PeonyAI.Core`（避免循环 + 让 Provider 可独立分发）。**EFCore family 例外**（[ADR-021](./adr/ADR-021-efcore-persistence-shared-base-and-provider-csproj-layout.md)）：SqlServer / Postgres 两 final adapter 允许引用同位 `providers/Persistence/PeonyAI.Persistence.EFCore` base csproj（shared adapter base + final adapter 分层）。
+- **`PeonyAI.WebApi`**（[ADR-019](./adr/ADR-019-process-topology-webapi-worker-split.md)）：ASP.NET Core HTTP / REST / AGUI SSE / Public API 入口。`Microsoft.NET.Sdk.Web`。`Program.cs` 调用 `AddPeonyAI()...Build()`，然后 `MapPeonyAIEndpoints()`。**仅注册 IQueueProvider enqueue 侧**，不跑 consumer。HPA：CPU 70%，min 2 / max 10。
+- **`PeonyAI.Worker`**（[ADR-019](./adr/ADR-019-process-topology-webapi-worker-split.md)）：队列 consumer + [`Microsoft.Agents.AI.DurableTask`](../../../microsoft/agent-framework/dotnet/src/Microsoft.Agents.AI.DurableTask/) runner + 后台慢任务入口。`Microsoft.NET.Sdk.Worker`（[.NET Generic Host](https://learn.microsoft.com/aspnet/core/fundamentals/host/generic-host) + [`BackgroundService`](https://learn.microsoft.com/aspnet/core/fundamentals/host/hosted-services)）。`Program.cs` 调用 `AddPeonyAI()...Build()` + `AddPeonyAIWorker()`。不开 HTTP 业务端口（仅开 `/healthz` probe + Prometheus scrape `/metrics`）。HPA：自定义 metric `queue_depth` ≥ 100，min 1 / max 5，fallback CPU 70%。
 
 ### 3.3 数据访问
 
 - 使用 EF Core Code First + EF Migration（SqlServer / Postgres 各一份 `Migrations/` 位于各自 final adapter csproj，[ADR-021](./adr/ADR-021-efcore-persistence-shared-base-and-provider-csproj-layout.md)；CI 跑两套 — [RISK-002](./risk-analysis.md)）。本地开发与单元 / 集成测试通过 [Testcontainers](https://testcontainers.com/) 起真实 SqlServer / Postgres 实例（不再使用 InMemory Provider，[ADR-004 2026-07-08 更新](./adr/ADR-004-data-store-provider-switchable-ef-core.md)：`Microsoft.EntityFrameworkCore.InMemory` 不支持外键约束，对本地开发价值有限）。
-- `IPersistenceProvider` 抽象位于 `Inkwell.Abstractions`；唯一实现 `EfCorePersistenceProvider` 位于 `providers/Persistence/Inkwell.Persistence.EFCore/`（[ADR-021](./adr/ADR-021-efcore-persistence-shared-base-and-provider-csproj-layout.md)）；两 final adapter csproj 仅提供 `DbContextOptionsBuilder.UseXxx` 与 Builder DSL 扩展方法，**不重复实现** `IPersistenceProvider`。业务实体（`Agent` / `Conversation` / `Run` / `Trace` / `KnowledgeBase` / `MemoryItem` / `Skill` / `Tool` / `Version` / `User` 等）集中在 `Inkwell.Persistence.EFCore/Entities/`。
-- **DataSeed** 通过 Builder DSL `.AutoSeedOnStartup(true|false)` 控制（default true），[`Inkwell.WebApi` 启动时](./adr/ADR-019-process-topology-webapi-worker-split.md) 由 `MigrationRunner` 在 Migration 完成后调 `InkwellSeeder.SeedAsync()`；Worker 不跑 Migration / Seed（避免双跡）。Seed 内容必须幂等（按业务唯一键判定而非 Id）。
-- **向量存储**（[ADR-020](./adr/ADR-020-vector-store-microsoft-extensions-vectordata.md)）：复用 [`Microsoft.Extensions.VectorData`](https://learn.microsoft.com/dotnet/ai/microsoft-extensions-vector-data) 抽象（`VectorStore` / `VectorStoreCollection<TKey, TRecord>` + `[VectorStoreKey]` / `[VectorStoreData]` / `[VectorStoreVector]` attribute model）；prod 走 `providers/VectorStore/Inkwell.VectorStore.Qdrant/`，dev / unit test 走 `providers/VectorStore/Inkwell.VectorStore.InMemory/`；KB / Memory 业务语义（chunking / retention）在各自 Service 层包，**不**进 `Inkwell.Abstractions`。embedding 生成通过 [`Microsoft.Extensions.AI.IEmbeddingGenerator`](https://learn.microsoft.com/dotnet/api/microsoft.extensions.ai.iembeddinggenerator-2)（Builder DSL `UseAzureOpenAIEmbeddings(...)`）解耦。
+- `IPersistenceProvider` 抽象位于 `PeonyAI.Abstractions`；唯一实现 `EfCorePersistenceProvider` 位于 `providers/Persistence/PeonyAI.Persistence.EFCore/`（[ADR-021](./adr/ADR-021-efcore-persistence-shared-base-and-provider-csproj-layout.md)）；两 final adapter csproj 仅提供 `DbContextOptionsBuilder.UseXxx` 与 Builder DSL 扩展方法，**不重复实现** `IPersistenceProvider`。业务实体（`Agent` / `Conversation` / `Run` / `Trace` / `KnowledgeBase` / `MemoryItem` / `Skill` / `Tool` / `Version` / `User` 等）集中在 `PeonyAI.Persistence.EFCore/Entities/`。
+- **DataSeed** 通过 Builder DSL `.AutoSeedOnStartup(true|false)` 控制（default true），[`PeonyAI.WebApi` 启动时](./adr/ADR-019-process-topology-webapi-worker-split.md) 由 `MigrationRunner` 在 Migration 完成后调 `PeonyAISeeder.SeedAsync()`；Worker 不跑 Migration / Seed（避免双跡）。Seed 内容必须幂等（按业务唯一键判定而非 Id）。
+- **向量存储**（[ADR-020](./adr/ADR-020-vector-store-microsoft-extensions-vectordata.md)）：复用 [`Microsoft.Extensions.VectorData`](https://learn.microsoft.com/dotnet/ai/microsoft-extensions-vector-data) 抽象（`VectorStore` / `VectorStoreCollection<TKey, TRecord>` + `[VectorStoreKey]` / `[VectorStoreData]` / `[VectorStoreVector]` attribute model）；prod 走 `providers/VectorStore/PeonyAI.VectorStore.Qdrant/`，dev / unit test 走 `providers/VectorStore/PeonyAI.VectorStore.InMemory/`；KB / Memory 业务语义（chunking / retention）在各自 Service 层包，**不**进 `PeonyAI.Abstractions`。embedding 生成通过 [`Microsoft.Extensions.AI.IEmbeddingGenerator`](https://learn.microsoft.com/dotnet/api/microsoft.extensions.ai.iembeddinggenerator-2)（Builder DSL `UseAzureOpenAIEmbeddings(...)`）解耦。
 
-> **2026-07-06 errata（同步 [ADR-021 2026-07-06 errata](./adr/ADR-021-efcore-persistence-shared-base-and-provider-csproj-layout.md)）**：上方「DataSeed」一条中「[`Inkwell.WebApi` 启动时](./adr/ADR-019-process-topology-webapi-worker-split.md) 由 `MigrationRunner` 在 Migration 完成后调 `InkwellSeeder.SeedAsync()`」的表述已被修订——**Migration 不再随 `Inkwell.WebApi` 启动自动执行**，改由 CI/CD pipeline（GitHub Actions）独立步骤在部署前完成；`MigrationRunner` 在 `Inkwell.WebApi` 启动时仅负责（在确认 schema 已就绪的前提下）触发 `InkwellSeeder.SeedAsync()`，不再调用 `Database.MigrateAsync()`。触发原因：H3 HD-011 起草期发现的生产安全考量，Owner 拍板；详见 [ADR-021 §「Migration / DataSeed 启动行为」errata](./adr/ADR-021-efcore-persistence-shared-base-and-provider-csproj-layout.md)。
+> **2026-07-06 errata（同步 [ADR-021 2026-07-06 errata](./adr/ADR-021-efcore-persistence-shared-base-and-provider-csproj-layout.md)）**：上方「DataSeed」一条中「[`PeonyAI.WebApi` 启动时](./adr/ADR-019-process-topology-webapi-worker-split.md) 由 `MigrationRunner` 在 Migration 完成后调 `PeonyAISeeder.SeedAsync()`」的表述已被修订——**Migration 不再随 `PeonyAI.WebApi` 启动自动执行**，改由 CI/CD pipeline（GitHub Actions）独立步骤在部署前完成；`MigrationRunner` 在 `PeonyAI.WebApi` 启动时仅负责（在确认 schema 已就绪的前提下）触发 `PeonyAISeeder.SeedAsync()`，不再调用 `Database.MigrateAsync()`。触发原因：H3 HD-011 起草期发现的生产安全考量，Owner 拍板；详见 [ADR-021 §「Migration / DataSeed 启动行为」errata](./adr/ADR-021-efcore-persistence-shared-base-and-provider-csproj-layout.md)。
 >
-> **2026-07-09 errata（[ADR-024](./adr/ADR-024-database-migration-seed-standalone-job.md) 取代上方两条）**：上方「DataSeed」一条本身、以及 2026-07-06 errata 描述的「Migration 走 CI/CD 裸 CLI」，均已被 [ADR-024](./adr/ADR-024-database-migration-seed-standalone-job.md) 取代。新状态：Migration **与** Seed 合并进独立一次性 `Inkwell.Migrator` 入口（dev Compose 一次性 service + `depends_on.condition: service_completed_successfully`；prod Helm `pre-install,pre-upgrade` hook Job），`Inkwell.WebApi` 启动代码不再调用 `MigrationRunner` 的任何分支。触发原因：risk-analysis.md 已记录的 Seed 多副本竞态风险 + Microsoft EF Core 官方文档不建议应用运行时执行 Migration；Owner picker 拍板确认。
+> **2026-07-09 errata（[ADR-024](./adr/ADR-024-database-migration-seed-standalone-job.md) 取代上方两条）**：上方「DataSeed」一条本身、以及 2026-07-06 errata 描述的「Migration 走 CI/CD 裸 CLI」，均已被 [ADR-024](./adr/ADR-024-database-migration-seed-standalone-job.md) 取代。新状态：Migration **与** Seed 合并进独立一次性 `PeonyAI.Migrator` 入口（dev Compose 一次性 service + `depends_on.condition: service_completed_successfully`；prod Helm `pre-install,pre-upgrade` hook Job），`PeonyAI.WebApi` 启动代码不再调用 `MigrationRunner` 的任何分支。触发原因：risk-analysis.md 已记录的 Seed 多副本竞态风险 + Microsoft EF Core 官方文档不建议应用运行时执行 Migration；Owner picker 拍板确认。
 
 ### 3.4 Builder DSL（[ADR-019](./adr/ADR-019-process-topology-webapi-worker-split.md) 双进程增量）
 
 ```csharp
-// Inkwell.WebApi/Program.cs
+// PeonyAI.WebApi/Program.cs
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddInkwell()
-    .UseSqlServer(builder.Configuration.GetConnectionString("Inkwell"))
-    .UseAzureBlob(opts => builder.Configuration.GetSection("Inkwell:FileStorage:Azure").Bind(opts))
+builder.Services.AddPeonyAI()
+    .UseSqlServer(builder.Configuration.GetConnectionString("PeonyAI"))
+    .UseAzureBlob(opts => builder.Configuration.GetSection("PeonyAI:FileStorage:Azure").Bind(opts))
     .UseRedis(builder.Configuration.GetConnectionString("Redis"))
     .UseRedisQueue(builder.Configuration.GetConnectionString("RedisQueue")) // enqueue side
     .Build();
 var app = builder.Build();
-app.MapInkwellEndpoints();
+app.MapPeonyAIEndpoints();
 app.Run();
 
-// Inkwell.Worker/Program.cs
+// PeonyAI.Worker/Program.cs
 var builder = Host.CreateApplicationBuilder(args);
-builder.Services.AddInkwell()
+builder.Services.AddPeonyAI()
     .UseSqlServer(...)
     .UseAzureBlob(...)
     .UseRedis(...)
     .UseRedisQueue(...)         // consume side
     .Build();
-builder.Services.AddInkwellWorker(); // BackgroundService 注册集
+builder.Services.AddPeonyAIWorker(); // BackgroundService 注册集
 var host = builder.Build();
 host.Run();
 ```
@@ -182,15 +182,15 @@ host.Run();
 
 > **2026-05-10 errata（F1 + F9）**——源 [`design-review-report.md` §6.4](../04-detailed-design/design-review-report.md)
 >
-> - 本节中 `appsettings.json` 配置键 `Inkwell:DataStore:Provider` 字面量已被精化：H3 [HD-002 §3.5](../04-detailed-design/Inkwell.Abstractions/HD-002-Inkwell.Abstractions-persistence-port.md) 首先改名为 `Inkwell:Persistence:Provider`；
-> - 2026-05-10 InkwellOptions 形态 C 拍板（[`design-review-report.md` §6.4.1 F9](../04-detailed-design/design-review-report.md)）进一步把 Provider 选择器**集中**到顶层 `Inkwell:Providers` 段——最终配置键为 `Inkwell:Providers:Persistence`，由 [`InkwellProvidersOptions`](../04-detailed-design/Inkwell.Abstractions/HD-001-Inkwell.Abstractions-foundation.md) 承载，与 `Queue` / `Cache` / `FileStorage` / `VectorStore` / `AgentRuntime` 同段集中；
-> - `Inkwell:Persistence:*` 仍承载 ConnectionString / 超时 / Seed / SensitiveLogging 等详细配置不变；
-> - Builder DSL `.UseSqlServer(...)` / `.UsePostgres(...)` 装配期会与 `Inkwell:Providers:Persistence` 取值交叉校验，不一致或重复注册抛 `INK-CORE-006 ProviderRegistrationConflict`（[HD-001 §3.13](../04-detailed-design/Inkwell.Abstractions/HD-001-Inkwell.Abstractions-foundation.md)）。
+> - 本节中 `appsettings.json` 配置键 `PeonyAI:DataStore:Provider` 字面量已被精化：H3 [HD-002 §3.5](../04-detailed-design/PeonyAI.Abstractions/HD-002-PeonyAI.Abstractions-persistence-port.md) 首先改名为 `PeonyAI:Persistence:Provider`；
+> - 2026-05-10 PeonyAIOptions 形态 C 拍板（[`design-review-report.md` §6.4.1 F9](../04-detailed-design/design-review-report.md)）进一步把 Provider 选择器**集中**到顶层 `PeonyAI:Providers` 段——最终配置键为 `PeonyAI:Providers:Persistence`，由 [`PeonyAIProvidersOptions`](../04-detailed-design/PeonyAI.Abstractions/HD-001-PeonyAI.Abstractions-foundation.md) 承载，与 `Queue` / `Cache` / `FileStorage` / `VectorStore` / `AgentRuntime` 同段集中；
+> - `PeonyAI:Persistence:*` 仍承载 ConnectionString / 超时 / Seed / SensitiveLogging 等详细配置不变；
+> - Builder DSL `.UseSqlServer(...)` / `.UsePostgres(...)` 装配期会与 `PeonyAI:Providers:Persistence` 取值交叉校验，不一致或重复注册抛 `INK-CORE-006 ProviderRegistrationConflict`（[HD-001 §3.13](../04-detailed-design/PeonyAI.Abstractions/HD-001-PeonyAI.Abstractions-foundation.md)）。
 >
 > H2 主决策（EF Core 10 + 三 Provider 切换 + Code First + Migration）不变；本 errata 仅声明配置键命名精化，便于 H3 / H5 引用时不踩字面量陷阱。
 
-- **关系数据**：EF Core 10（与 .NET 10 同步发布）+ Provider 切换（SQL Server 2025 / PostgreSQL 18），通过 `appsettings.json` 的 `Inkwell:Providers:Persistence` 字段选择（精化历史见上方 errata）。
-- **向量数据**：[Qdrant 1.x](https://qdrant.tech/)，gRPC SDK，封装在 `Inkwell.DataAccess.VectorStore`。
+- **关系数据**：EF Core 10（与 .NET 10 同步发布）+ Provider 切换（SQL Server 2025 / PostgreSQL 18），通过 `appsettings.json` 的 `PeonyAI:Providers:Persistence` 字段选择（精化历史见上方 errata）。
+- **向量数据**：[Qdrant 1.x](https://qdrant.tech/)，gRPC SDK，封装在 `PeonyAI.DataAccess.VectorStore`。
 - **关键表**：
   - `agents` / `agent_versions`（[REQ-002](../01-requirements/requirements.md)）
   - `skills`（[ADR-010](./adr/ADR-010-skill-loading-static-only-v1.md)）
@@ -206,8 +206,8 @@ host.Run();
 
 详见 [ADR-016 ICacheProvider + Redis](./adr/ADR-016-cache-provider-redis.md)。
 
-- **抽象**：后端业务代码仅依赖 [`Inkwell.Cache.ICacheProvider`](../01-requirements/repo-impact-map.md)（Get / Set / Remove / Exists / Increment / TryAcquireLock）；不直接 `using StackExchange.Redis`。
-- **实现**：v1 仅 `RedisCacheProvider`（[StackExchange.Redis](https://stackexchange.github.io/StackExchange.Redis/)，`providers/Cache/Inkwell.Cache.Redis/`）；`InMemoryCacheProvider`（`providers/Cache/Inkwell.Cache.InMemory/`）仅用于 dev / 单元测试。
+- **抽象**：后端业务代码仅依赖 [`PeonyAI.Cache.ICacheProvider`](../01-requirements/repo-impact-map.md)（Get / Set / Remove / Exists / Increment / TryAcquireLock）；不直接 `using StackExchange.Redis`。
+- **实现**：v1 仅 `RedisCacheProvider`（[StackExchange.Redis](https://stackexchange.github.io/StackExchange.Redis/)，`providers/Cache/PeonyAI.Cache.Redis/`）；`InMemoryCacheProvider`（`providers/Cache/PeonyAI.Cache.InMemory/`）仅用于 dev / 单元测试。
 - **部署**：dev = 本机 [redis:8](https://hub.docker.com/_/redis) 容器 / prod = [Azure Cache for Redis](https://learn.microsoft.com/azure/azure-cache-for-redis/) Standard 或 Premium tier / 自建场景 = `redis` StatefulSet + PVC。
 - **使用场景**：
   - **Public API rate limit**（[ADR-007](./adr/ADR-007-public-api-token-auth.md)）：[`Microsoft.AspNetCore.RateLimiting`](https://learn.microsoft.com/aspnet/core/performance/rate-limit) middleware 后端接 Redis token bucket，在 HPA min 2 副本场景下仍保证“租户 60 req/min”语义一致。
@@ -221,11 +221,11 @@ host.Run();
 ## 6. 消息机制
 
 - **客户端↔后端**：REST + AG-UI Protocol over SSE（[ADR-012](./adr/ADR-012-client-server-protocol-rest-agui.md)）；不持久化 AG-UI 事件流，跨锁屏体验由客户端主进程长 SSE 保证（[ADR-011](./adr/ADR-011-auto-lock-with-inflight-task-survival.md)）。
-- **后端内队列抽象**：[`IQueueProvider`](./adr/ADR-018-queue-abstraction-channels-default.md) 接口位于 `Inkwell.Abstractions`。环境对称双 Provider（与 [`IPersistenceProvider`](./adr/ADR-004-data-store-provider-switchable-ef-core.md) / [`ICacheProvider`](./adr/ADR-016-cache-provider-redis.md) / [`IFileStorageProvider`](./adr/ADR-015-object-storage-provider-switchable.md) 拓扑对齐）：
-  - **dev / unit test**：`ChannelsQueueProvider`（基于 [`System.Threading.Channels`](https://learn.microsoft.com/dotnet/core/extensions/channels)，in-process、不持久）位于 `Inkwell.Core`，`AddInkwell()` 默认注入。
-  - **integration test / prod**：`RedisStreamQueueProvider`（基于 [Redis 8 Streams](https://redis.io/docs/latest/develop/data-types/streams/) consumer group）位于 `providers/Queue/Inkwell.Queue.Redis`（[ADR-017](./adr/ADR-017-backend-module-topology-ports-and-adapters.md) / [OQ-A008 closed §B](./open-questions-arch.md)）。**Consumer 跑在 `Inkwell.Worker` 进程**（[ADR-019](./adr/ADR-019-process-topology-webapi-worker-split.md)）：`Inkwell.WebApi` 仅注册 enqueue 侧，Worker Pod 独立扩缩（HPA 基于 `queue_depth`）。锁定设计：DLQ N=3 + 24h 保留；fairness / crash recovery / retry 依赖 Redis Streams 内置语义（[`XREADGROUP`](https://redis.io/docs/latest/commands/xreadgroup/) consumer group + [`XCLAIM`](https://redis.io/docs/latest/commands/xclaim/) visibility timeout = 5 min + 指数退避 1s/max 60s）；observability v1 必发 `queue_depth`，其余五项进 [RISK-014](./risk-analysis.md) “prod 上线前补齐”残余风险。
-  - **DI 切换**：`AddInkwell().UseRedisQueue(connectionString)` 插入后覆盖 Channels。业务代码仅认 `IQueueProvider`，不直接依赖 `System.Threading.Channels` / `StackExchange.Redis`。
-- **分布式队列实现**：`providers/Queue/Inkwell.Queue.Redis/` v1 同期出 csproj（[OQ-A008 closed §B](./open-questions-arch.md) + [ADR-018](./adr/ADR-018-queue-abstraction-channels-default.md)），环境对称原则：dev = `ChannelsQueueProvider`（in-process） / integration test + prod = `RedisStreamQueueProvider`（跨副本、DLQ N=3 + 24h、Redis Streams 内置 fairness / crash recovery / retry 语义）。与 [Inkwell.Cache.Redis](./adr/ADR-016-cache-provider-redis.md) Redis 实例是复用还是独立部署，由 H3 [Inkwell.Queue.Redis](./adr/ADR-017-backend-module-topology-ports-and-adapters.md) HD 决（建议独立）。
+- **后端内队列抽象**：[`IQueueProvider`](./adr/ADR-018-queue-abstraction-channels-default.md) 接口位于 `PeonyAI.Abstractions`。环境对称双 Provider（与 [`IPersistenceProvider`](./adr/ADR-004-data-store-provider-switchable-ef-core.md) / [`ICacheProvider`](./adr/ADR-016-cache-provider-redis.md) / [`IFileStorageProvider`](./adr/ADR-015-object-storage-provider-switchable.md) 拓扑对齐）：
+  - **dev / unit test**：`ChannelsQueueProvider`（基于 [`System.Threading.Channels`](https://learn.microsoft.com/dotnet/core/extensions/channels)，in-process、不持久）位于 `PeonyAI.Core`，`AddPeonyAI()` 默认注入。
+  - **integration test / prod**：`RedisStreamQueueProvider`（基于 [Redis 8 Streams](https://redis.io/docs/latest/develop/data-types/streams/) consumer group）位于 `providers/Queue/PeonyAI.Queue.Redis`（[ADR-017](./adr/ADR-017-backend-module-topology-ports-and-adapters.md) / [OQ-A008 closed §B](./open-questions-arch.md)）。**Consumer 跑在 `PeonyAI.Worker` 进程**（[ADR-019](./adr/ADR-019-process-topology-webapi-worker-split.md)）：`PeonyAI.WebApi` 仅注册 enqueue 侧，Worker Pod 独立扩缩（HPA 基于 `queue_depth`）。锁定设计：DLQ N=3 + 24h 保留；fairness / crash recovery / retry 依赖 Redis Streams 内置语义（[`XREADGROUP`](https://redis.io/docs/latest/commands/xreadgroup/) consumer group + [`XCLAIM`](https://redis.io/docs/latest/commands/xclaim/) visibility timeout = 5 min + 指数退避 1s/max 60s）；observability v1 必发 `queue_depth`，其余五项进 [RISK-014](./risk-analysis.md) “prod 上线前补齐”残余风险。
+  - **DI 切换**：`AddPeonyAI().UseRedisQueue(connectionString)` 插入后覆盖 Channels。业务代码仅认 `IQueueProvider`，不直接依赖 `System.Threading.Channels` / `StackExchange.Redis`。
+- **分布式队列实现**：`providers/Queue/PeonyAI.Queue.Redis/` v1 同期出 csproj（[OQ-A008 closed §B](./open-questions-arch.md) + [ADR-018](./adr/ADR-018-queue-abstraction-channels-default.md)），环境对称原则：dev = `ChannelsQueueProvider`（in-process） / integration test + prod = `RedisStreamQueueProvider`（跨副本、DLQ N=3 + 24h、Redis Streams 内置 fairness / crash recovery / retry 语义）。与 [PeonyAI.Cache.Redis](./adr/ADR-016-cache-provider-redis.md) Redis 实例是复用还是独立部署，由 H3 [PeonyAI.Queue.Redis](./adr/ADR-017-backend-module-topology-ports-and-adapters.md) HD 决（建议独立）。
 - **后端持久工作流**：[`Microsoft.Agents.AI.DurableTask`](../../../microsoft/agent-framework/dotnet/src/Microsoft.Agents.AI.DurableTask/)（[ADR-003](./adr/ADR-003-agent-engine-microsoft-agent-framework.md)）；跨 Pod 重启续作。覆盖 KB ingest（[REQ-009](../01-requirements/requirements.md)） / 后台慢任务两大主异步场景，**与 `IQueueProvider` 协同非互斥**（原"Trigger fan-out"场景随 REQ-011 于 2026-07-09 推迟至 v2，详见 [requirements.md §13 第 28 条](../01-requirements/requirements.md)；[ADR-006](./adr/ADR-006-orchestration-canvas-react-flow.md) 编排 DAG 执行同样推迟）。
 - **v1 不引入消息队列外部中间件**（RabbitMQ / Azure Service Bus）：`IQueueProvider` 接口 + `ChannelsQueueProvider`（dev） + `RedisStreamQueueProvider`（integration / prod）是与三 Provider 家族同构的环境对称 Provider，不被视为“外部中间件”（详见 [ADR-018](./adr/ADR-018-queue-abstraction-channels-default.md)）。
 
@@ -245,7 +245,7 @@ host.Run();
   - **`LocalFileSystem`**：写本地磁盘（`./data/objects/`），预签名由后端中转模拟。适用：单元测试 / 单体部署 / 离线场景。
   - **`AzureBlob`**：[Azure Blob Storage](https://learn.microsoft.com/azure/storage/blobs/) + [SAS URL](https://learn.microsoft.com/azure/storage/common/storage-sas-overview)。适用：Azure 客户的 prod 环境；dev 可选接 [Azurite emulator](https://learn.microsoft.com/azure/storage/common/storage-use-azurite)。
   - **`MinIO`**：[MinIO](https://min.io/)（S3 兼容） + S3 预签名 URL。适用：dev 默认 / 自建 K8s prod / 不入 Azure 的客户。
-- **启动选择**：`appsettings.json` 的 `Inkwell:FileStorage:Provider` 字段（`LocalFileSystem` / `AzureBlob` / `MinIO`）；Helm values 在 prod 切换。
+- **启动选择**：`appsettings.json` 的 `PeonyAI:FileStorage:Provider` 字段（`LocalFileSystem` / `AzureBlob` / `MinIO`）；Helm values 在 prod 切换。
 - **容器命名**：`uploads/` / `kb-source/` / `kb-extracted/`。在 `MinIO` 上映射为 bucket；在 `LocalFileSystem` 上为子目录。
 - **客户端上传**：三 Provider 都是"后端发预签名 URL → 客户端直传"模式，客户端代码零差异。
 - **多模态文件**（[ADR-009](./adr/ADR-009-multimodal-azure-speech.md)）：上传后后端生成预签名下载 URL 作为多模态消息的 image_url / file 元素传给 Azure OpenAI（仅当模型支持 vision）。
@@ -257,7 +257,7 @@ host.Run();
 ### 9.1 dev 部署（Aspire AppHost）
 
 ```text
-dotnet run --project src/core/Inkwell.AppHost
+dotnet run --project src/core/PeonyAI.AppHost
   ├─ visual-design                       (Vite 视觉设计原型，独立启动，默认端口 6800)
   ├─ desktop                             (Electron 原生客户端，等待 WebApi)
   ├─ postgres / postgres-database       (PostgreSQL 18，当前业务主库)
@@ -276,10 +276,10 @@ Redis、Qdrant 与 MinIO 尚未加入首批 AppHost；当前 WebApi / Worker 分
 ### 9.2 prod 部署（AKS + Helm）
 
 ```text
-helm install inkwell ./charts/inkwell --namespace inkwell-prod
-  ├─ Deployment: inkwell-webapi (HPA: CPU 70%, min 2, max 10)
-  ├─ Deployment: inkwell-worker (HPA: queue_depth≥100, min 1, max 5；ADR-019)
-  ├─ Job (hook: pre-install,pre-upgrade): inkwell-migrator (一次性 Migration + Seed；ADR-024)
+helm install peonyai ./charts/peonyai --namespace peonyai-prod
+  ├─ Deployment: peonyai-webapi (HPA: CPU 70%, min 2, max 10)
+  ├─ Deployment: peonyai-worker (HPA: queue_depth≥100, min 1, max 5；ADR-019)
+  ├─ Job (hook: pre-install,pre-upgrade): peonyai-migrator (一次性 Migration + Seed；ADR-024)
   ├─ StatefulSet: postgres (Azure Disk Premium, 100GiB)
   ├─ StatefulSet: qdrant (Azure Disk Premium, 50GiB)
   ├─ Cache: Azure Cache for Redis Standard (默认) 或 StatefulSet: redis (自建场景, ADR-016)
@@ -291,7 +291,7 @@ helm install inkwell ./charts/inkwell --namespace inkwell-prod
   └─ Secrets: Kubernetes Secret + RBAC + at-rest 加密（OQ-A006 §B，未引入 Key Vault，残余风险 RISK-013）
 ```
 
-> webapi 、 worker 与 migrator **必须使用同一 image tag**，单 Helm release 同时滚（[ADR-019](./adr/ADR-019-process-topology-webapi-worker-split.md) / [ADR-024](./adr/ADR-024-database-migration-seed-standalone-job.md) / [RISK-015](./risk-analysis.md)）。`entrypoint`：image 内置三份，Helm 通过 `command:` / `args:` 区分（`dotnet Inkwell.WebApi.dll` vs `dotnet Inkwell.Worker.dll` vs `dotnet Inkwell.Migrator.dll`）。migrator 以 hook Job 形态跑完即退，不常驻。
+> webapi 、 worker 与 migrator **必须使用同一 image tag**，单 Helm release 同时滚（[ADR-019](./adr/ADR-019-process-topology-webapi-worker-split.md) / [ADR-024](./adr/ADR-024-database-migration-seed-standalone-job.md) / [RISK-015](./risk-analysis.md)）。`entrypoint`：image 内置三份，Helm 通过 `command:` / `args:` 区分（`dotnet PeonyAI.WebApi.dll` vs `dotnet PeonyAI.Worker.dll` vs `dotnet PeonyAI.Migrator.dll`）。migrator 以 hook Job 形态跑完即退，不常驻。
 
 - **CI/CD**：GitHub Actions（[OQ-A007 closed §A](./open-questions-arch.md)）→ build → ACR push → Helm deploy。后端仓库走 [MSTest.Sdk 4.x](https://github.com/microsoft/testfx)（最新稳定 4.2.2，默认使用 [Microsoft.Testing.Platform](https://learn.microsoft.com/dotnet/core/testing/unit-testing-platform-intro) / MTP runner）；前端 Vitest；E2E Playwright。
 - **region**：v1 单 region；多 region 列入 v2（[RISK-004](./risk-analysis.md)）。
@@ -303,10 +303,10 @@ helm install inkwell ./charts/inkwell --namespace inkwell-prod
 - **三件套**：Trace (Tempo) / Log (Loki) / Metric (Prometheus) → Grafana 统一 UI。
 - **应用 instrumentation**：[OpenTelemetry .NET SDK](https://opentelemetry.io/docs/languages/dotnet/) + MAF 内置 instrumentation（覆盖 LLM / 工具调用 / Skill / Workflow 节点）。
 - **关键指标**：
-  - `inkwell_runs_total` / `_errors_total`（Run 数与错误率）
-  - `inkwell_run_duration_seconds`（P50 / P95 / P99）
-  - `inkwell_tool_calls_total`（按 tool_id label）
-  - `inkwell_skill_activations_total`（按 skill_id label）
+  - `peonyai_runs_total` / `_errors_total`（Run 数与错误率）
+  - `peonyai_run_duration_seconds`（P50 / P95 / P99）
+  - `peonyai_tool_calls_total`（按 tool_id label）
+  - `peonyai_skill_activations_total`（按 skill_id label）
 - **告警**：Grafana Alerting → SMTP（v1 唯一通道）；月度调用量阈值告警（[RISK-005](./risk-analysis.md)）。
 - **业务 trace UI**：[UI-007 调试页](../01-requirements/ui-spec.md) 直接查 Tempo（自建 UI），与 Grafana ops Dashboard 分离。
 
@@ -330,7 +330,7 @@ helm install inkwell ./charts/inkwell --namespace inkwell-prod
 - **可观测性扩展**：OTel Collector 可水平扩展；Loki / Tempo / Prometheus 启用 [Object Storage backend](https://grafana.com/docs/loki/latest/operations/storage/)（[RISK-006](./risk-analysis.md) 缓解 #2）。
 - **文件存储扩展**（[ADR-015](./adr/ADR-015-object-storage-provider-switchable.md)）：`AzureBlob` 天然水平扩展；`MinIO` v2 可平滑升级为 [分布式部署](https://min.io/docs/minio/linux/operations/install-deploy-manage/deploy-minio-multi-node-multi-drive.html)；`LocalFileSystem` 仅推荐单实例 / 测试场景。
 - **缓存扩展**（[ADR-016](./adr/ADR-016-cache-provider-redis.md)）：prod 走 Azure Cache for Redis Standard 两节点复制 / Premium cluster；自建场景 v1 单节点 + PVC，v2 评估 Redis Sentinel / Cluster。
-- **模型扩展**（[REQ-005](../01-requirements/requirements.md) / [ADR-026](./adr/ADR-026-model-gateway-litellm.md)）：当前部署注册一个 `ILLMProvider`，v1 使用 `LiteLLMProvider` 实时发现模型并创建 OpenAI-compatible 客户端。Agent 只保存 `ModelId`；Inkwell 不复制模型目录、路由、Endpoint、Deployment 或厂商凭据。未来通过整体替换 Provider 接入 Azure OpenAI、Anthropic 或 Qwen。
+- **模型扩展**（[REQ-005](../01-requirements/requirements.md) / [ADR-026](./adr/ADR-026-model-gateway-litellm.md)）：当前部署注册一个 `ILLMProvider`，v1 使用 `LiteLLMProvider` 实时发现模型并创建 OpenAI-compatible 客户端。Agent 只保存 `ModelId`；Peony AI 不复制模型目录、路由、Endpoint、Deployment 或厂商凭据。未来通过整体替换 Provider 接入 Azure OpenAI、Anthropic 或 Qwen。
 
 ## 13. 安全设计
 
@@ -361,7 +361,7 @@ helm install inkwell ./charts/inkwell --namespace inkwell-prod
 - [RISK-012](./risk-analysis.md#risk-012-redis-单点与缓存-invalidation-一致性) Redis 单点与缓存 invalidation 一致性
 - [RISK-013](./risk-analysis.md#risk-013-v1-未引入-key-vault-的凭据轮换与隔离弱化) v1 未引入 Key Vault 的凭据轮换与隔离弱化
 - RISK-014（已激活，随 [OQ-A008 closed §B](./open-questions-arch.md) v1 同期交付 `RedisStreamQueueProvider`） `RedisStreamQueueProvider` 运维代价：observability 五项指标补齐 / Redis 实例双职能 / DLQ 人工处理 UI v2 backlog
-- RISK-015（随 [ADR-019 进程拓扑](./adr/ADR-019-process-topology-webapi-worker-split.md) 新增，2026-07-09 随 [ADR-024 Migrator](./adr/ADR-024-database-migration-seed-standalone-job.md) 扩展） `Inkwell.WebApi` / `Inkwell.Worker` / `Inkwell.Migrator` 三产物版本漂移与 OTel 双 source
+- RISK-015（随 [ADR-019 进程拓扑](./adr/ADR-019-process-topology-webapi-worker-split.md) 新增，2026-07-09 随 [ADR-024 Migrator](./adr/ADR-024-database-migration-seed-standalone-job.md) 扩展） `PeonyAI.WebApi` / `PeonyAI.Worker` / `PeonyAI.Migrator` 三产物版本漂移与 OTel 双 source
 
 ## 15. 替代方案比较
 
@@ -379,6 +379,6 @@ helm install inkwell ./charts/inkwell --namespace inkwell-prod
 
 ## 16. 自检
 
-- 必填章节（[stages.md §5.4](../../../.he/docs/stages.md)）：总体架构图 ✅ / 前端 ✅ / 后端 ✅ / 数据库 ✅ / 缓存 ✅ / 消息 ✅ / 鉴权 ✅ / 文件存储 ✅ / 部署 ✅ / 可观测性 ✅ / 性能目标 ✅ / 扩展性 ✅ / 安全 ✅ / 主要技术风险 ✅ / 替代方案比较 ✅ — 15/15 完整。
+- 章节复核：总体架构图 ✅ / 前端 ✅ / 后端 ✅ / 数据库 ✅ / 缓存 ✅ / 消息 ✅ / 鉴权 ✅ / 文件存储 ✅ / 部署 ✅ / 可观测性 ✅ / 性能目标 ✅ / 扩展性 ✅ / 安全 ✅ / 主要技术风险 ✅ / 替代方案比较 ✅ — 15/15 完整。
 - 与 [tech-selection.md](./tech-selection.md) 16 选型 + [risk-analysis.md](./risk-analysis.md) 13 风险全部交叉引用。
 - 引用 16 ADR + 7 OQ + REQ / NFR / UI / UF / EX 多条，可向上游追溯。

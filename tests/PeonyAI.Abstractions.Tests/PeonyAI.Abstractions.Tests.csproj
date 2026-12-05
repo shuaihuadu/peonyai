@@ -1,0 +1,11 @@
+<Project Sdk="MSTest.Sdk/4.3.2">
+
+    <PropertyGroup>
+        <RootNamespace>PeonyAI.Abstractions.Tests</RootNamespace>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\src\core\PeonyAI.Abstractions\PeonyAI.Abstractions.csproj" />
+    </ItemGroup>
+
+</Project>

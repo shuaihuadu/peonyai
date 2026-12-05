@@ -69,7 +69,7 @@ downstream: []
 
 ### 正面
 
-- v1 实现路径最短。不需 RunEventStore / cursor 抽象，[Inkwell.AGUI.Hosting](../../01-requirements/repo-impact-map.md) 只负责 SSE 报发。
+- v1 实现路径最短。不需 RunEventStore / cursor 抽象，[PeonyAI.AGUI.Hosting](../../01-requirements/repo-impact-map.md) 只负责 SSE 报发。
 - 与 [microsoft/agent-framework](../../../../../microsoft/agent-framework/) hosting 包原生能力一致，[Microsoft.Agents.AI.Hosting.AGUI.AspNetCore](../../../../../microsoft/agent-framework/dotnet/src/Microsoft.Agents.AI.Hosting.AGUI.AspNetCore/) 一行注册即可。
 - 锁屏期间 Run 在 DurableTask 上继续推进 → AKS Pod 替换 / 重启不丢任务。
 - UI 体感“无缝”：解锁后聊天面板从主进程拉取环缓重渲染。

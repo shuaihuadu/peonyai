@@ -28,25 +28,25 @@ downstream:
 
 # H5-005 · Agent 会话范围
 
-> 本文件按照 `docs/_templates/implementation-scope.template.md` 编写，用于拆分工程单元，不可直接交给 `h5-coding-executor`。`status` / `reviewers` 由 Owner 人工维护。
+> 本文件按照 `docs/_templates/implementation-scope.template.md` 编写，用于拆分工程单元，不可直接交给 实施人员。`status` / `reviewers` 由 Owner 人工维护。
 
 ## 1. 目标
 
 以后端 MAF AG-UI 为第一优先级，实现 UI-005 的真实会话、消息流和官方 TypeScript AG-UI 客户端，并使用 Ant Design X 渲染协议事件；不把原型 mock 回放逻辑带入产品。
 
-> **当前契约**：H5-005 必须按 [HD-017 §0](../../04-detailed-design/Inkwell.Core/HD-017-Inkwell.Core.Conversations.md#0-2026-07-15-当前契约替代下方冲突章节) 实施：产品 `AgentConversation` 与 MAF `AgentSession` 分离，Conversation 创建时永久锁定 `AgentVersionId`。Run 租约与 fencing 已从当前设计移除，不得从旧任务简报恢复。
+> **当前契约**：H5-005 必须按 [HD-017 §0](../../04-detailed-design/PeonyAI.Core/HD-017-PeonyAI.Core.Conversations.md#0-2026-07-15-当前契约替代下方冲突章节) 实施：产品 `AgentConversation` 与 MAF `AgentSession` 分离，Conversation 创建时永久锁定 `AgentVersionId`。Run 租约与 fencing 已从当前设计移除，不得从旧任务简报恢复。
 >
-> **2026-07-20 Session 当前契约（已被 2026-07-26 契约取代）**：正式 Conversation 按已锁定的 `AgentVersionId` 构建 Agent，每轮创建新的 MAF `AgentSession`。`InkwellChatHistoryProvider` 从 `AgentChatMessage` 唯一事实源恢复跨轮历史并幂等提交本轮消息；不持久化 Session checkpoint，不实现 `AgentSessionStore`。
+> **2026-07-20 Session 当前契约（已被 2026-07-26 契约取代）**：正式 Conversation 按已锁定的 `AgentVersionId` 构建 Agent，每轮创建新的 MAF `AgentSession`。`PeonyAIChatHistoryProvider` 从 `AgentChatMessage` 唯一事实源恢复跨轮历史并幂等提交本轮消息；不持久化 Session checkpoint，不实现 `AgentSessionStore`。
 >
-> **2026-07-26 Session 当前契约**：Session checkpoint 持久化重新引入，取代上一条契约。`agent_session_states` 表以 `session_key`（`AgentConversation.SessionKey`，`Guid` 的 `"N"` 格式）为唯一键，外键指向 `agent_conversations.session_key` 并级联删除。`InkwellAgentSessionStateStore`（继承 MAF `AgentSessionStore`）独占该表行生命周期：首次保存时建行、清空会话时删行，调用方不预建空行。跨轮历史仍由 `InkwellChatHistoryProvider` 从 `AgentChatMessage` 恢复，两者并存互不替代。该 Store 以**非 keyed** 方式注册且必须保持非 keyed：MAF Hosting 通过 `GetKeyedService<AgentSessionStore>(agent.Name)` 解析并强制包裹 `IsolationKeyScopedAgentSessionStore`，后者把 id 改写为 `"{isolationKey}::{sessionStoreId}"`，会同时违反 `session_key` 的 32 字符长度上限与外键约束。
+> **2026-07-26 Session 当前契约**：Session checkpoint 持久化重新引入，取代上一条契约。`agent_session_states` 表以 `session_key`（`AgentConversation.SessionKey`，`Guid` 的 `"N"` 格式）为唯一键，外键指向 `agent_conversations.session_key` 并级联删除。`PeonyAIAgentSessionStateStore`（继承 MAF `AgentSessionStore`）独占该表行生命周期：首次保存时建行、清空会话时删行，调用方不预建空行。跨轮历史仍由 `PeonyAIChatHistoryProvider` 从 `AgentChatMessage` 恢复，两者并存互不替代。该 Store 以**非 keyed** 方式注册且必须保持非 keyed：MAF Hosting 通过 `GetKeyedService<AgentSessionStore>(agent.Name)` 解析并强制包裹 `IsolationKeyScopedAgentSessionStore`，后者把 id 改写为 `"{isolationKey}::{sessionStoreId}"`，会同时违反 `session_key` 的 32 字符长度上限与外键约束。
 >
-> **2026-08-03 Session 当前契约**：`SessionKey` 整体移除，取代上一条契约中涉及该列与 Store 基类的部分。`agent_session_states` 以 `conversation_id`（`Guid`）为唯一键，外键直接指向 `agent_conversations.id` 主键并级联删除。`InkwellAgentSessionStateStore` **不再继承** MAF `AgentSessionStore`，按具体类型注册为 Scoped 服务，直接以 `Guid conversationId` 读写；因类型不再是 `AgentSessionStore`，MAF Hosting 已不可能解析并包裹它，上一条契约中「必须保持非 keyed」的防御性约束不再适用。行生命周期独占与「跨轮历史仍由 `InkwellChatHistoryProvider` 从 `AgentChatMessage` 恢复」两项保持不变。
+> **2026-08-03 Session 当前契约**：`SessionKey` 整体移除，取代上一条契约中涉及该列与 Store 基类的部分。`agent_session_states` 以 `conversation_id`（`Guid`）为唯一键，外键直接指向 `agent_conversations.id` 主键并级联删除。`PeonyAIAgentSessionStateStore` **不再继承** MAF `AgentSessionStore`，按具体类型注册为 Scoped 服务，直接以 `Guid conversationId` 读写；因类型不再是 `AgentSessionStore`，MAF Hosting 已不可能解析并包裹它，上一条契约中「必须保持非 keyed」的防御性约束不再适用。行生命周期独占与「跨轮历史仍由 `PeonyAIChatHistoryProvider` 从 `AgentChatMessage` 恢复」两项保持不变。
 >
-> **技术方向**：AG-UI 直接使用 MAF `MapAGUIServer`；不实现 Inkwell 自建 Run DTO、协议状态机或 SSE 编码器。具体挂载路径仍待 ADR-012 errata 或 Owner 拍板；认证与授权必须在 MAF handler 前完成，`threadId` 只用于定位产品 Conversation，不作为授权凭证。
+> **技术方向**：AG-UI 直接使用 MAF `MapAGUIServer`；不实现 Peony AI 自建 Run DTO、协议状态机或 SSE 编码器。具体挂载路径仍待 ADR-012 errata 或 Owner 拍板；认证与授权必须在 MAF handler 前完成，`threadId` 只用于定位产品 Conversation，不作为授权凭证。
 >
 > **2026-07-16 协议核验修正**：`@ag-ui/client@0.0.57` 的 `HttpAgent` 对标准 `RunAgentInput` 直接 `JSON.stringify`，发送 `threadId`、`runId`、`state`、完整 `messages` 快照、`tools`、`context`、`forwardedProps` 与可选 `parentRunId` / `resume`。后端直接绑定 MAF/`AGUI.Abstractions` 的标准 Model，不自建接收 DTO；撤销 `AsyncLocal` Run Context accessor 和“客户端只发送本轮新增消息”的设计。
 >
-> **DTO / AgentRun 结论**：AG-UI 入口 DTO 使用实际 MAF 版本提供的 `AGUI.Abstractions.RunAgentInput`，输出为 AG-UI 标准 SSE 事件；Inkwell 不新增产品 `AgentRun` Model / Entity / REST 资源。服务端 `ExecutionId` 只关联消息幂等和 trace，执行结束后不形成独立产品聚合。
+> **DTO / AgentRun 结论**：AG-UI 入口 DTO 使用实际 MAF 版本提供的 `AGUI.Abstractions.RunAgentInput`，输出为 AG-UI 标准 SSE 事件；Peony AI 不新增产品 `AgentRun` Model / Entity / REST 资源。服务端 `ExecutionId` 只关联消息幂等和 trace，执行结束后不形成独立产品聚合。
 
 ## 2. 上游依据
 
@@ -60,7 +60,7 @@ downstream:
 
 - **已有**：单 Agent 内存消息列表和 main process Chat Completions SSE 文本增量。
 - **已有**：WebApi 通过 MAF `MapAGUIServer("/agent/{agentId}", agent)` 挂载 AG-UI。
-- **已有**：正式 Conversation 每轮新建 Session，并由 `InkwellChatHistoryProvider` 从服务端消息恢复跨轮历史。
+- **已有**：正式 Conversation 每轮新建 Session，并由 `PeonyAIChatHistoryProvider` 从服务端消息恢复跨轮历史。
 - **已有**：Conversation REST、Electron IPC、聊天页和跨设备消息恢复链路。
 - **已有**：取消、结构化错误与重试、主进程内有界请求快照和锁屏恢复闭环。
 - **缺失**：工具/Activity，以及系统 suspend/resume 后需要独立协议设计的断线重连。
@@ -89,8 +89,8 @@ downstream:
 - 使用直接 `MapAGUIServer` 技术方向消除协议实现漂移，并通过 ADR errata 流程拍板具体路径、同步 ADR-012；H5 不新增自建 Run DTO 或 SSE 编码器。
 - 补齐 Conversations REST API；当前 WebApi 只有协议端点，没有产品会话 Controller。
 - Conversation 持久化包含 `agent_conversations` / `agent_chat_messages` / `agent_session_states` 三表及对应 Model、Repository 与 EFCore Mapping；不得恢复旧 `AgentSessionDefinition` 模型。
-- 不新增 `agent_run` 表或 Inkwell `AgentRun` Model。完成消息归 `AgentChatMessage`，可观测事件归后续 `Inkwell.Core.Traces`。
-- `InkwellChatHistoryProvider` 负责跨轮历史；`InkwellAgentSessionStateStore` 负责 Session checkpoint。两者职责不重叠：前者以 `AgentChatMessage` 为唯一事实源重建对话历史，后者只存取 MAF 序列化的 Session 状态。
+- 不新增 `agent_run` 表或 Peony AI `AgentRun` Model。完成消息归 `AgentChatMessage`，可观测事件归后续 `PeonyAI.Core.Traces`。
+- `PeonyAIChatHistoryProvider` 负责跨轮历史；`PeonyAIAgentSessionStateStore` 负责 Session checkpoint。两者职责不重叠：前者以 `AgentChatMessage` 为唯一事实源重建对话历史，后者只存取 MAF 序列化的 Session 状态。
 - H5-005-B 必须先用真实 `@ag-ui/client` `HttpAgent` 发包验证 ASP.NET Core 对标准 `RunAgentInput` 的绑定，固定 camelCase 九字段、可选字段、Bearer Header、完整消息快照及 SSE Accept Header；禁止先按后端假设手写请求 JSON 再声称兼容 SDK。
 - 消息批次用 `(ConversationId, RunId, RunMessageIndex)` 幂等，并在成功批次提交时同步更新 `LastCommittedRunId` 与 `LastActivityTime`；下一轮从持久消息恢复历史。
 - H5-005-A 已删除或替换旧 `AgentSessionDefinition` 链路，并已生成双 Provider Initial Migration；后续不得把旧单表 Session 语义恢复进产品。

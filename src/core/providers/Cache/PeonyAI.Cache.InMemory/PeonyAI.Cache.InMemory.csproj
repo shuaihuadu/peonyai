@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>PeonyAI.Cache.InMemory</RootNamespace>
+    <AssemblyName>PeonyAI.Cache.InMemory</AssemblyName>
+    <!--
+      dev / unit test 默认 ICacheProvider 实现，进程内 ConcurrentDictionary，零外部依赖（ADR-016）。
+    -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\PeonyAI.Abstractions\PeonyAI.Abstractions.csproj" />
+  </ItemGroup>
+
+</Project>

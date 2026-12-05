@@ -46,7 +46,7 @@ downstream:
 - `docs/01-requirements/ui-spec.md` §0.2。
 - `docs/01-requirements/requirements.md` §13 第 29、31 条。
 - `docs/06-implementation/H5-002-app-shell/scope.md`。
-- `prototypes/inkwell-visual-design/src/pages/AppShellExplorer.tsx`：参考最新导航结构和交互语义，不复制 mock 状态。
+- `prototypes/peonyai-visual-design/src/pages/AppShellExplorer.tsx`：参考最新导航结构和交互语义，不复制 mock 状态。
 
 ## 4. 测试引用
 

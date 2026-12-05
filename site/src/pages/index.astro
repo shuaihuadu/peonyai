@@ -9,10 +9,10 @@ const basePath = base.endsWith('/') ? base : `${base}/`;
 const isEnglish = Astro.props.locale === 'en';
 const copy = isEnglish ? {
 	lang: 'en',
-	title: 'Inkwell · Agent Workspace',
-	description: 'Inkwell is an open-source agent workspace built on Microsoft Agent Framework.',
+	title: 'Peony AI · Agent Workspace',
+	description: 'Peony AI is an open-source agent workspace built on Microsoft Agent Framework.',
 	ogDescription: 'An open-source workspace for authoring, running, sharing, and governing LLM agents.',
-	brandHome: 'Inkwell home',
+	brandHome: 'Peony AI home',
 	navLabel: 'Main navigation',
 	nav: ['Capabilities', 'Experience', 'Architecture', 'Roadmap'],
 	languageLabel: '中文',
@@ -20,7 +20,7 @@ const copy = isEnglish ? {
 	languageLang: 'zh-CN',
 	eyebrow: 'Open source · Active development',
 	heroTitle: ['From agent ideas', 'to real work'],
-	heroLead: 'Built on Microsoft Agent Framework, Inkwell brings LLM agent authoring, execution, sharing, and governance into one focused workspace.',
+	heroLead: 'Built on Microsoft Agent Framework, Peony AI brings LLM agent authoring, execution, sharing, and governance into one focused workspace.',
 	viewGitHub: 'View on GitHub',
 	localStart: 'Get started',
 	preview: 'Interactive preview',
@@ -37,14 +37,14 @@ const copy = isEnglish ? {
 	],
 	experienceTitle: 'One context from draft to chat',
 	experienceLead: 'Published agents use persistent conversations while drafts run directly in trial mode. The desktop app can stop active generation and retry failed requests, with history bound to its agent version.',
-	chatAlt: 'Inkwell persistent agent conversation',
+	chatAlt: 'Peony AI persistent agent conversation',
 	chatCaption: 'Tool arguments, successful results, and failures stay in the message context',
-	modelAlt: 'Inkwell LiteLLM model management',
+	modelAlt: 'Peony AI LiteLLM model management',
 	modelCaption: 'Live LiteLLM catalog, capabilities, and connectivity tests',
 	previewNote: 'Screenshots come from the interactive visual prototype and use simulated data. Capability descriptions reflect the current product source.',
 	resourcesTitle: ['Attach resources', 'when needed'],
 	resourcesLead: 'The tool catalog exposes JSON Schema and validates required bindings. Skills store Markdown and packaged files while loading static content at runtime. LiteLLM supplies the model catalog live.',
-	toolAlt: 'Inkwell tool catalog',
+	toolAlt: 'Peony AI tool catalog',
 	resourcePoints: [
 		['Tools', 'System registration, read-only discovery, schema inspection, and required-parameter validation.'],
 		['Skills', 'Upload, edit, packaged-file storage, and static content loading.'],
@@ -66,7 +66,7 @@ const copy = isEnglish ? {
 		['Providers', 'Adapters exist for PostgreSQL / SQL Server, Redis, MinIO / Azure Blob, and Qdrant; local development defaults to lightweight providers.'],
 	],
 	roadmapTitle: ['What works now', 'What comes next'],
-	roadmapLead: 'Inkwell is still in alpha. Features, configuration, database schemas, and public APIs may introduce breaking changes.',
+	roadmapLead: 'Peony AI is still in alpha. Features, configuration, database schemas, and public APIs may introduce breaking changes.',
 	roadmap: [
 		['Complete', 'Agent authoring, version management, and team sharing', true],
 		['Complete', 'Persistent conversations, protocol endpoints, and desktop stop / retry', true],
@@ -76,15 +76,15 @@ const copy = isEnglish ? {
 		['Planned', 'Kubernetes / Helm production deployment and business observability', false],
 	],
 	closingKicker: 'OPEN SOURCE · SELF-HOSTED · BUILT WITH MAF',
-	closingTitle: ['Bring your agents', 'into Inkwell'],
+	closingTitle: ['Bring your agents', 'into Peony AI'],
 	closingAction: 'Explore on GitHub',
 	footer: 'Built on Microsoft Agent Framework',
 } : {
 	lang: 'zh-CN',
-	title: 'Inkwell · 智能体工作空间',
-	description: 'Inkwell 是基于 Microsoft Agent Framework 构建的开源智能体工作空间。',
+	title: 'Peony AI · 智能体工作空间',
+	description: 'Peony AI 是基于 Microsoft Agent Framework 构建的开源智能体工作空间。',
 	ogDescription: '创作、运行、共享和治理 LLM Agent 的开源工作空间。',
-	brandHome: 'Inkwell 首页',
+	brandHome: 'Peony AI 首页',
 	navLabel: '主导航',
 	nav: ['能力', '体验', '架构', 'Roadmap'],
 	languageLabel: 'EN',
@@ -92,7 +92,7 @@ const copy = isEnglish ? {
 	languageLang: 'en',
 	eyebrow: '开源 · 活跃开发中',
 	heroTitle: ['让 Agent 从想法', '走进工作现场'],
-	heroLead: 'Inkwell 是基于 Microsoft Agent Framework 构建的智能体工作空间，集中承载 LLM Agent 的创作、运行、共享与治理。',
+	heroLead: 'Peony AI 是基于 Microsoft Agent Framework 构建的智能体工作空间，集中承载 LLM Agent 的创作、运行、共享与治理。',
 	viewGitHub: '查看 GitHub',
 	localStart: '本地启动',
 	preview: '交互界面预览',
@@ -109,14 +109,14 @@ const copy = isEnglish ? {
 	],
 	experienceTitle: '从创作到对话，保持同一条上下文',
 	experienceLead: '已发布 Agent 进入持久化会话，草稿可直接试运行。桌面端可停止当前生成并重试失败请求，历史记录绑定对应版本。',
-	chatAlt: 'Inkwell Agent 持久化对话界面',
+	chatAlt: 'Peony AI Agent 持久化对话界面',
 	chatCaption: '工具参数、成功结果与失败状态都留在消息上下文中',
-	modelAlt: 'Inkwell LiteLLM 模型管理界面',
+	modelAlt: 'Peony AI LiteLLM 模型管理界面',
 	modelCaption: 'LiteLLM 实时模型目录、能力与连通性测试',
 	previewNote: '界面截图来自可交互视觉原型，展示数据为模拟内容；能力描述以当前产品源码为准。',
 	resourcesTitle: ['能力以资源组织，', '按需装配到 Agent'],
 	resourcesLead: '工具目录公开 JSON Schema 并校验绑定必填项；Skills 支持 Markdown 与随包文件入库，运行时加载静态内容；模型目录由 LiteLLM 实时提供。',
-	toolAlt: 'Inkwell 工具目录界面',
+	toolAlt: 'Peony AI 工具目录界面',
 	resourcePoints: [
 		['Tools', '系统注册、只读发现、Schema 展示与必填参数校验。'],
 		['Skills', '上传、编辑、随包文件入库与静态内容加载。'],
@@ -148,7 +148,7 @@ const copy = isEnglish ? {
 		['规划中', 'Kubernetes / Helm 生产部署与业务可观测性', false],
 	],
 	closingKicker: 'OPEN SOURCE · SELF-HOSTED · BUILT WITH MAF',
-	closingTitle: ['把你的 Agent', '带进 Inkwell'],
+	closingTitle: ['把你的 Agent', '带进 Peony AI'],
 	closingAction: '在 GitHub 上查看',
 	footer: '基于 Microsoft Agent Framework 构建',
 };
@@ -158,8 +158,8 @@ const canonicalHref = new URL(isEnglish ? `${basePath}en/` : basePath, Astro.sit
 const chineseHref = new URL(basePath, Astro.site);
 const englishHref = new URL(`${basePath}en/`, Astro.site);
 const startHref = isEnglish
-	? 'https://github.com/shuaihuadu/inkwell#local-development'
-	: 'https://github.com/shuaihuadu/inkwell/blob/main/README.zh-CN.md#本地启动';
+	? 'https://github.com/shuaihuadu/peonyai#local-development'
+	: 'https://github.com/shuaihuadu/peonyai/blob/main/README.zh-CN.md#本地启动';
 const sectionIds = ['capabilities', 'experience', 'architecture', 'roadmap'];
 ---
 
@@ -190,14 +190,14 @@ const sectionIds = ['capabilities', 'experience', 'architecture', 'roadmap'];
 					<circle cx="16" cy="16" r="9" fill="none" stroke="currentColor" stroke-width="2.5" opacity=".65"></circle>
 					<circle cx="16" cy="16" r="4" fill="currentColor"></circle>
 				</svg>
-				<span>Inkwell</span>
+				<span>Peony AI</span>
 			</a>
 			<nav aria-label={copy.navLabel}>
 				{copy.nav.map((label, index) => <a href={`#${sectionIds[index]}`}>{label}</a>)}
 			</nav>
 			<div class="header-actions">
 				<a class="language-switch" href={languageHref} hreflang={copy.languageLang} aria-label={copy.languageAria}>{copy.languageLabel}</a>
-				<a class="header-action" href="https://github.com/shuaihuadu/inkwell">GitHub <span aria-hidden="true">↗</span></a>
+				<a class="header-action" href="https://github.com/shuaihuadu/peonyai">GitHub <span aria-hidden="true">↗</span></a>
 			</div>
 		</header>
 
@@ -208,13 +208,13 @@ const sectionIds = ['capabilities', 'experience', 'architecture', 'roadmap'];
 					<h1 id="hero-title">{copy.heroTitle[0]}<br />{copy.heroTitle[1]}</h1>
 					<p class="hero-lead">{copy.heroLead}</p>
 					<div class="hero-actions">
-						<a class="button button-primary" href="https://github.com/shuaihuadu/inkwell">{copy.viewGitHub} <span aria-hidden="true">↗</span></a>
+						<a class="button button-primary" href="https://github.com/shuaihuadu/peonyai">{copy.viewGitHub} <span aria-hidden="true">↗</span></a>
 						<a class="button button-secondary" href={startHref}>{copy.localStart} <span aria-hidden="true">→</span></a>
 					</div>
 				</div>
 				<figure class="hero-visual">
 					<div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><span>Agent Space</span></div>
-					<img src={heroImage.src} alt="Inkwell Agent Space" width={1440} height={900} fetchpriority="high" />
+					<img src={heroImage.src} alt="Peony AI Agent Space" width={1440} height={900} fetchpriority="high" />
 					<figcaption><span>{copy.preview}</span><span>Desktop / 2026</span></figcaption>
 				</figure>
 			</section>
@@ -315,7 +315,7 @@ const sectionIds = ['capabilities', 'experience', 'architecture', 'roadmap'];
 			<section class="closing">
 				<p>{copy.closingKicker}</p>
 				<h2>{copy.closingTitle[0]}<br />{copy.closingTitle[1]}</h2>
-				<a class="button button-light" href="https://github.com/shuaihuadu/inkwell">{copy.closingAction} <span aria-hidden="true">↗</span></a>
+				<a class="button button-light" href="https://github.com/shuaihuadu/peonyai">{copy.closingAction} <span aria-hidden="true">↗</span></a>
 			</section>
 		</main>
 
@@ -326,10 +326,10 @@ const sectionIds = ['capabilities', 'experience', 'architecture', 'roadmap'];
 					<circle cx="16" cy="16" r="9" fill="none" stroke="currentColor" stroke-width="2.5" opacity=".65"></circle>
 					<circle cx="16" cy="16" r="4" fill="currentColor"></circle>
 				</svg>
-				<span>Inkwell</span>
+				<span>Peony AI</span>
 			</a>
 			<p>{copy.footer}</p>
-			<div><a href="https://github.com/shuaihuadu/inkwell">GitHub</a><a href="https://github.com/shuaihuadu/inkwell/blob/main/LICENSE">MIT License</a></div>
+			<div><a href="https://github.com/shuaihuadu/peonyai">GitHub</a><a href="https://github.com/shuaihuadu/peonyai/blob/main/LICENSE">MIT License</a></div>
 		</footer>
 	</body>
 </html>
@@ -569,7 +569,7 @@ const sectionIds = ['capabilities', 'experience', 'architecture', 'roadmap'];
 	.roadmap-list strong { font-size: 16px; font-weight: 560; }
 
 	.closing { min-height: 560px; padding: 95px 7vw; background: var(--purple-deep); color: white; position: relative; overflow: hidden; }
-	.closing::after { content: "Inkwell"; position: absolute; right: 3vw; bottom: 18px; color: rgba(255,255,255,.06); font-size: clamp(108px, 14vw, 196px); font-weight: 800; line-height: 1; white-space: nowrap; }
+	.closing::after { content: "Peony AI"; position: absolute; right: 3vw; bottom: 18px; color: rgba(255,255,255,.06); font-size: clamp(108px, 14vw, 196px); font-weight: 800; line-height: 1; white-space: nowrap; }
 	.closing p { color: #d2c1e6; font: 11px ui-monospace, monospace; }
 	.closing h2 { margin: 70px 0 44px; position: relative; z-index: 1; }
 	.button-light { border-color: white; color: white; position: relative; z-index: 1; }

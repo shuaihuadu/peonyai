@@ -15,7 +15,7 @@ upstream:
 downstream: []
 ---
 
-# Inkwell Agent 平台 · 验收标准（v1）
+# Peony AI Agent 平台 · 验收标准（v1）
 
 > 本文件把 [`requirements.md`](./requirements.md) 每条 `REQ-NNN` / `NFR-NNN` 在 UI 维度落实为可"是 / 否"判定的 `AC-NNN`。每条 AC 必须显式引用具体 UI-NNN（来自 [`ui-spec.md`](./ui-spec.md)）；与流程相关的判定引用 UF-NNN（来自 [`user-flow.md`](./user-flow.md)）。
 >

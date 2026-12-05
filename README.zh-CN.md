@@ -1,11 +1,11 @@
-# Inkwell
+# Peony AI
 
 [English](README.md) | 简体中文
 
 > [!WARNING]
-> Inkwell 当前处于活跃开发阶段，尚未发布稳定版本。功能、配置、数据库结构和公开接口都可能发生 Breaking Change，请勿将 `main` 分支视为稳定兼容基线。
+> Peony AI 当前处于活跃开发阶段，尚未发布稳定版本。功能、配置、数据库结构和公开接口都可能发生 Breaking Change，请勿将 `main` 分支视为稳定兼容基线。
 
-Inkwell 是一个基于 [Microsoft Agent Framework](https://github.com/microsoft/agent-framework) 打造的智能体工作空间。团队可以把它部署给内部成员协作使用，个人及 OPC（One Person Company，单人公司）也可以独立部署给自己使用。
+Peony AI 是一个基于 [Microsoft Agent Framework](https://github.com/microsoft/agent-framework) 打造的智能体工作空间。团队可以把它部署给内部成员协作使用，个人及 OPC（One Person Company，单人公司）也可以独立部署给自己使用。
 
 ## 核心能力
 
@@ -33,22 +33,22 @@ Inkwell 是一个基于 [Microsoft Agent Framework](https://github.com/microsoft
 本机需安装 [.NET 10 SDK](global.json)、Node.js（含 npm）和 Docker Desktop。克隆仓库后，按 lockfile 安装 Desktop 与视觉原型依赖，然后启动 Aspire AppHost：
 
 ```bash
-git clone https://github.com/shuaihuadu/inkwell.git
-cd inkwell
+git clone https://github.com/shuaihuadu/peonyai.git
+cd peonyai
 npm --prefix src/app/desktop ci
-npm --prefix prototypes/inkwell-visual-design ci
-dotnet run --project src/core/Inkwell.AppHost
+npm --prefix prototypes/peonyai-visual-design ci
+dotnet run --project src/core/PeonyAI.AppHost
 ```
 
 Aspire 会启动数据库、Migration、LiteLLM、可观测性服务、WebApi、Desktop 和视觉原型。LiteLLM 本地默认 master key 为 `sk-local`。如需在不修改已跟踪配置的情况下覆盖它，请在启动 Aspire 前写入 AppHost User Secrets：
 
 ```bash
-dotnet user-secrets --project src/core/Inkwell.AppHost set "Parameters:litellm-master-key" "<local-litellm-key>"
+dotnet user-secrets --project src/core/PeonyAI.AppHost set "Parameters:litellm-master-key" "<local-litellm-key>"
 ```
 
-打开 LiteLLM Portal（<http://localhost:6804/ui>），使用用户名 `admin` 和 LiteLLM master key 登录，然后添加模型和供应商凭据。Inkwell 会自动发现这些模型。AppHost 也可以根据 `src/core/Inkwell.AppHost/appsettings.json` 中的 `LiteLLM:BootstrapModels` 生成 LiteLLM bootstrap 配置；示例模型默认不启用。
+打开 LiteLLM Portal（<http://localhost:6804/ui>），使用用户名 `admin` 和 LiteLLM master key 登录，然后添加模型和供应商凭据。Peony AI 会自动发现这些模型。AppHost 也可以根据 `src/core/PeonyAI.AppHost/appsettings.json` 中的 `LiteLLM:BootstrapModels` 生成 LiteLLM bootstrap 配置；示例模型默认不启用。
 
-Inkwell 默认管理员账号和密码为 `admin` / `admin`，首次登录后必须修改密码。
+Peony AI 默认管理员账号和密码为 `admin` / `admin`，首次登录后必须修改密码。
 
 常用本地地址：
 
@@ -61,7 +61,13 @@ Inkwell 默认管理员账号和密码为 `admin` / `admin`，首次登录后必
 - Tempo：<http://localhost:6807>
 - Loki：<http://localhost:6808>
 
-端口配置位于 `src/core/Inkwell.AppHost/appsettings.json`。
+端口配置位于 `src/core/PeonyAI.AppHost/appsettings.json`。
+
+### 从 Inkwell 升级
+
+本地设置和 .NET User Secrets 中，将 `Inkwell` 配置段和 `ConnectionStrings:Inkwell` 键分别改为 `PeonyAI` 和 `ConnectionStrings:PeonyAI`。环境变量中的 `Inkwell__`、`ConnectionStrings__Inkwell` 和 `INKWELL_` 分别改为 `PeonyAI__`、`ConnectionStrings__PeonyAI` 和 `PEONYAI_`。保留现有值，包括连接字符串里的数据库名。
+
+为保持兼容，Aspire 的数据库名和卷名、默认本地上传目录、Redis 消费组、.NET User Secrets ID、桌面安装 ID 和本地数据键，以及 HTTP 和 AG-UI 协议标识继续使用原值。
 
 ## Desktop 发布
 
@@ -77,7 +83,7 @@ Desktop 当前基础版本为 `0.0.1-alpha`。`alpha` 表示功能、配置、�
 
 About 窗口和安装包文件名使用自动生成的完整发布版本；构建号来自 GitHub Actions run number 与 run attempt，提交号来自发布工作流对应的 Git commit。安装包内部使用纯数字平台构建版本 `0.0.<run_number>.<run_attempt>`，满足 macOS `CFBundleVersion` 与 Windows `FileVersion` 的格式要求。
 
-当前安装包尚未接入 Windows 代码签名和 macOS notarization，仅用于 alpha 阶段测试；Desktop 仍需连接可用的 Inkwell WebApi。
+当前安装包尚未接入 Windows 代码签名和 macOS notarization，仅用于 alpha 阶段测试；Desktop 仍需连接可用的 Peony AI WebApi。
 
 ## Roadmap
 

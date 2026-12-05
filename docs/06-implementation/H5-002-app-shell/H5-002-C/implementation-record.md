@@ -37,7 +37,7 @@ downstream: []
 - `docs/01-requirements/ui-spec.md` §0.2、§10.1、§11。
 - `docs/01-requirements/acceptance-criteria.md` AC-071、AC-072。
 - `docs/06-implementation/H5-002-app-shell/H5-002-C/ai-task-brief.md`。
-- `prototypes/inkwell-visual-design/src/pages/AppShellExplorer.tsx`。
+- `prototypes/peonyai-visual-design/src/pages/AppShellExplorer.tsx`。
 
 ## 3. 已实现内容
 
@@ -60,7 +60,7 @@ downstream: []
 | ESLint            | `npm --prefix src/app/desktop run lint`     | 通过，0 error / 0 warning                  | 2026-08-25 |
 | Desktop 构建      | `npm --prefix src/app/desktop run build`    | TypeScript 与 Electron Vite 构建通过       | 2026-08-25 |
 | Electron E2E      | `npm --prefix src/app/desktop run test:e2e` | 5 passed                                   | 2026-08-25 |
-| .NET 解决方案构建 | `dotnet build Inkwell.slnx`                 | 23 projects succeeded，0 warning / 0 error | 2026-08-25 |
+| .NET 解决方案构建 | `dotnet build PeonyAI.slnx`                 | 23 projects succeeded，0 warning / 0 error | 2026-08-25 |
 
 ## 5. 行为边界
 

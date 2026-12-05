@@ -3,6 +3,7 @@ import {
     CameraOutlined,
     CloudUploadOutlined,
     CopyOutlined,
+    DatabaseOutlined,
     DeleteOutlined,
     DiffOutlined,
     HistoryOutlined,
@@ -66,6 +67,7 @@ type AgentEditorSection =
     | "model"
     | "tools"
     | "skills"
+    | "knowledge"
     | "version";
 
 interface AgentEditorProps {
@@ -107,6 +109,11 @@ const Sections: Array<{
     { key: "model", translationKey: "model", icon: <SlidersOutlined /> },
     { key: "tools", translationKey: "tools", icon: <ToolOutlined /> },
     { key: "skills", translationKey: "skills", icon: <ReadOutlined /> },
+    {
+        key: "knowledge",
+        translationKey: "knowledge",
+        icon: <DatabaseOutlined />,
+    },
     { key: "version", translationKey: "version", icon: <HistoryOutlined /> },
 ];
 
@@ -625,6 +632,13 @@ export function AgentEditor({
                             )}
                         </div>
                         <div className="agent-editor-content-scroll">
+                            {section === "knowledge" && (
+                                <Empty
+                                    description={t(
+                                        "agents.editor.knowledge.referencePending",
+                                    )}
+                                />
+                            )}
                             <Form<AgentFormValues>
                                 form={form}
                                 layout="vertical"
@@ -635,48 +649,59 @@ export function AgentEditor({
                                 {sections.map((item) => (
                                     <div
                                         key={item.key}
-                                        hidden={section !== item.key}
+                                        hidden={
+                                            section !== item.key ||
+                                            item.key === "knowledge"
+                                        }
                                     >
-                                        <AgentSection
-                                            section={item.key}
-                                            agent={currentAgent}
-                                            agentName={agentName}
-                                            avatarUri={effectiveAvatarUri}
-                                            readonly={!isOwner}
-                                            avatarUploading={
-                                                avatarMutation.isPending
-                                            }
-                                            onAvatarUpload={(file) =>
-                                                avatarMutation.mutate(file)
-                                            }
-                                            chatModels={chatModels}
-                                            modelsLoading={
-                                                modelsQuery.isLoading
-                                            }
-                                            tools={toolsQuery.data ?? []}
-                                            toolsLoading={toolsQuery.isLoading}
-                                            skills={skillsQuery.data ?? []}
-                                            skillsLoading={
-                                                skillsQuery.isLoading
-                                            }
-                                            versions={versionsQuery.data ?? []}
-                                            versionsLoading={
-                                                versionsQuery.isLoading
-                                            }
-                                            onRollback={(
-                                                versionId,
-                                                rollbackChangeSummary,
-                                            ) =>
-                                                rollbackMutation.mutateAsync({
+                                        {item.key !== "knowledge" && (
+                                            <AgentSection
+                                                section={item.key}
+                                                agent={currentAgent}
+                                                agentName={agentName}
+                                                avatarUri={effectiveAvatarUri}
+                                                readonly={!isOwner}
+                                                avatarUploading={
+                                                    avatarMutation.isPending
+                                                }
+                                                onAvatarUpload={(file) =>
+                                                    avatarMutation.mutate(file)
+                                                }
+                                                chatModels={chatModels}
+                                                modelsLoading={
+                                                    modelsQuery.isLoading
+                                                }
+                                                tools={toolsQuery.data ?? []}
+                                                toolsLoading={
+                                                    toolsQuery.isLoading
+                                                }
+                                                skills={skillsQuery.data ?? []}
+                                                skillsLoading={
+                                                    skillsQuery.isLoading
+                                                }
+                                                versions={
+                                                    versionsQuery.data ?? []
+                                                }
+                                                versionsLoading={
+                                                    versionsQuery.isLoading
+                                                }
+                                                onRollback={(
                                                     versionId,
-                                                    changeSummary:
-                                                        rollbackChangeSummary,
-                                                })
-                                            }
-                                            rollbackPending={
-                                                rollbackMutation.isPending
-                                            }
-                                        />
+                                                    rollbackChangeSummary,
+                                                ) =>
+                                                    rollbackMutation.mutateAsync(
+                                                        {
+                                                            versionId,
+                                                            changeSummary:
+                                                                rollbackChangeSummary,
+                                                        },
+                                                    )
+                                                }
+                                                rollbackPending={
+                                                    rollbackMutation.isPending
+                                                }
+                                            />
+                                        )}
                                     </div>
                                 ))}
                             </Form>
@@ -961,6 +986,9 @@ function AgentSection({
                 />
             </>
         );
+    }
+    if (section === "knowledge") {
+        return null;
     }
     if (versionsLoading) return <Skeleton active paragraph={{ rows: 4 }} />;
     return (

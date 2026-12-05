@@ -22,9 +22,9 @@ downstream:
 <!-- markdownlint-disable MD060 -->
 <!-- 中文 + 英文混排长表格在 markdownlint 列宽计算下字面对齐 ≠ 视觉对齐（详 /memories/markdown-lint.md），表格仍按 docs-style §3 视觉对齐维护，机械 MD060 不予执行。 -->
 
-# Inkwell Agent 平台 · 风险分析
+# Peony AI Agent 平台 · 风险分析
 
-> 本文档对应 [stages.md §5.4](../../../.he/docs/stages.md) "主要技术风险" 与 [agents/architect-advisor/AGENT.md §4.3](../../../.he/agents/architect-advisor/AGENT.md) 的字段要求：风险编号 / 类别 / 触发条件 / 影响范围 / 缓解方案 / 残余风险。每条 RISK-NNN 至少要有一条可执行的缓解动作。
+> 每条 `RISK-NNN` 记录编号、类别、触发条件、影响范围、缓解方案和残余风险，至少包含一条可执行的缓解动作。
 
 ## 0. 风险摘要
 
@@ -55,24 +55,24 @@ downstream:
 
 - **类别**：依赖成熟度
 - **触发条件**：MAF 在 v1 开发周期内发布 breaking change（接口签名变更 / NuGet 包重组）；或 MAF 中关键能力（Workflows / DurableTask / AGUI）在生产场景出现稳定性问题。
-- **影响范围**：[ADR-003](./adr/ADR-003-agent-engine-microsoft-agent-framework.md) 引入的全部业务模块（[ADR-017](./adr/ADR-017-backend-module-topology-ports-and-adapters.md) 下 `Inkwell.Core.*` 业务命名空间）。
+- **影响范围**：[ADR-003](./adr/ADR-003-agent-engine-microsoft-agent-framework.md) 引入的全部业务模块（[ADR-017](./adr/ADR-017-backend-module-topology-ports-and-adapters.md) 下 `PeonyAI.Core.*` 业务命名空间）。
 - **缓解方案（可执行）**：
   1. 锁定具体 NuGet 版本（pin 到 patch level）在 `Directory.Packages.props` — 不使用 `*` 通配符。
   2. 升级 MAF 之前必须跑全量 H4 用例 + 集成测试，通过后再合并。
-  3. **接口收敛 + lint 软边界**（[ADR-017](./adr/ADR-017-backend-module-topology-ports-and-adapters.md) 后代替原“独立 csproj 硬边界”）：对外只暴露 `IAgentRuntime` 接口（在 `Inkwell.Abstractions`）；MAF API 调用集中在 `Inkwell.Core.AgentRuntime` 命名空间；CI 静态分析质保其他业务命名空间不 `using Microsoft.Agents.AI.*`（[Roslyn analyzer / EditorConfig restrict_namespace](https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/) 或 `BannedSymbols.txt`）。
+  3. **接口收敛 + lint 软边界**（[ADR-017](./adr/ADR-017-backend-module-topology-ports-and-adapters.md) 后代替原“独立 csproj 硬边界”）：对外只暴露 `IAgentRuntime` 接口（在 `PeonyAI.Abstractions`）；MAF API 调用集中在 `PeonyAI.Core.AgentRuntime` 命名空间；CI 静态分析质保其他业务命名空间不 `using Microsoft.Agents.AI.*`（[Roslyn analyzer / EditorConfig restrict_namespace](https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/) 或 `BannedSymbols.txt`）。
   4. 监控 [microsoft/agent-framework releases](https://github.com/microsoft/agent-framework/releases) 与 ADR-003 配套的“已知 incompat 清单”在 H6 release-notes 中定期回写。
-- **残余风险**（1）MAF 在 v1 周期内出现严重设计变更（如把 `IChatClient` 拆分），将不得不进行较大规模重构；（2）**软边界漂洗风险**：ADR-017 以 lint 代替 csproj 隔离后，若 `Inkwell.Core` 内部规模膨胀、代码评审纪律下降，lint 规则可能被“临时纵容”突破，导致 MAF 依赖渗透到业务命名空间。需在 [tech-debt-tracker](../../../.he/docs/tech-debt-gc.md) 登记定期扫描任务。
+- **残余风险**（1）MAF 在 v1 周期内出现严重设计变更（如把 `IChatClient` 拆分），将不得不进行较大规模重构；（2）**软边界漂洗风险**：ADR-017 以 lint 代替 csproj 隔离后，若 `PeonyAI.Core` 内部规模膨胀、代码评审纪律下降，lint 规则可能被“临时纵容”突破，导致 MAF 依赖渗透到业务命名空间。需登记并定期复查这类依赖。
 
 ## RISK-002 IPersistenceProvider 切换抽象漏出
 
 - **类别**：数据层
 - **触发条件**：业务查询需要 Provider-specific 特性（如 PostgreSQL `JSONB` 操作符 / SQL Server `OUTPUT` 子句 / `FILTER WHERE`），跨 Provider 实现性能差距数量级。
-- **影响范围**：[ADR-004 IPersistenceProvider](./adr/ADR-004-data-store-provider-switchable-ef-core.md) 涉及的所有 Repository（`Inkwell.Identity` / `Inkwell.Agents` / `Inkwell.Conversations` 等 6 个模块）。
+- **影响范围**：[ADR-004 IPersistenceProvider](./adr/ADR-004-data-store-provider-switchable-ef-core.md) 涉及的所有 Repository（`PeonyAI.Identity` / `PeonyAI.Agents` / `PeonyAI.Conversations` 等 6 个模块）。
 - **缓解方案（可执行）**：
   1. CI 加 [matrix job](https://docs.github.com/actions/using-jobs/using-a-matrix-for-your-jobs)：每个 PR 跑两套 Provider（SqlServer / Postgres，Testcontainers 真实实例）集成测试。
   2. Repository 层引入"Provider-specific Strategy"模式：`IUserRepository` 接口 + `PostgresUserRepository` / `SqlServerUserRepository` 两实现，应用代码只引用接口。
   3. H3 详细设计阶段绘制"查询性能矩阵"：列出每个关键查询在两种 Provider 下的预期 P95，作为验收门禁。
-  4. 在 [tech-debt-tracker](../../../.he/docs/tech-debt-gc.md) 登记本风险，每个 sprint review。
+  4. 登记本风险，在每轮迭代评审时复核。
 - **残余风险**：v1 范围内可能仍有未发现的 Provider-specific 边界，需要 H4 + H5 持续暴露。
 
 ## RISK-003 NFR-003 字面与 OQ-017 文字差异 W-003
@@ -84,7 +84,7 @@ downstream:
   1. H1↔H4 追溯矩阵中显式连线：`NFR-003 ← OQ-017 closed §A: 5 min` → `TC-XXX`。
   2. [requirements.md NFR-003](../01-requirements/requirements.md) 在下次 review 时把"5 分钟"作为具体值写进 NFR 主表（落实 W-003 闭环）。
   3. H3 详细设计的"客户端自动锁定"章节直接引用 OQ-017 而非 NFR-003 字面。
-- **残余风险**：文档同步存在滞后；通过 [hx-doc-gardener](../../../.he/docs/tech-debt-gc.md) 周期性扫描发现。
+- **残余风险**：文档同步可能滞后；定期比较需求、设计和验收标准，检查是否存在遗漏。
 
 ## RISK-004 AKS 单 region 可用性
 
@@ -133,7 +133,7 @@ downstream:
   3. [Microsoft.Agents.AI.DurableTask](../../../microsoft/agent-framework/dotnet/src/Microsoft.Agents.AI.DurableTask/) 保证后端 Run 不丢，即使主进程被 OS suspend Run 仍走到终。
   4. 有 in-flight Run 时启用 [`powerSaveBlocker('prevent-app-suspension')`](https://www.electronjs.org/docs/latest/api/power-save-blocker) ，运行结束后释放；Run 列表为空时不阻止节能。
   5. H4 加性能 / 恢复性用例：macOS / Windows 锁屏 30 min × 多次 sleep/resume 后 Run 状态与后端一致。
-  6. Renderer 重启（极端休眠后主进程被 kill）走 [`Inkwell.Conversations`](../01-requirements/repo-impact-map.md) 表重建快照作为最后防线。
+  6. Renderer 重启（极端休眠后主进程被 kill）走 [`PeonyAI.Conversations`](../01-requirements/repo-impact-map.md) 表重建快照作为最后防线。
 - **残余风险**：极端节能场景下主进程仍可能被 OS suspend；仅能依赖 DurableTask + Conversation 表快照补上上下文，实时的 token 流丢失不可避免。
 
 ## RISK-008 v1 范围裁剪压力
@@ -142,11 +142,11 @@ downstream:
 - **触发条件**：[OQ-006 closed §A](../01-requirements/open-questions.md) 已签字接受 v1 范围风险；但实际开发中可能出现"看起来很小其实很大"的隐藏工作（如 Provider 切换抽象、Helm Chart values、运维 runbook）。
 - **影响范围**：v1 整体交付节奏；[OQ-002](../01-requirements/open-questions.md) 性能软目标。
 - **缓解方案（可执行）**：
-  1. H3 详细设计阶段做一次"任务工作量估算"，与 [task-board.md](../../../.he/templates/task-board.md) 对齐。
-  2. 每个 sprint 的 [phase-gate-checklist](../../../.he/templates/phase-gate-checklist.md) 复核范围。
+  1. 在详细设计阶段估算工作量，并与当前任务范围对齐。
+  2. 在每轮迭代评审时重新核对交付范围。
   3. 触发"工作量预估超出 30%"时，立即与 Owner 同步是否再裁剪。
   4. v1 不允许新增 REQ；新需求一律进 v2 backlog。
-- **残余风险**：v1 仍可能延期；通过透明的 task-board + phase gate 让"延期"可见而非掩盖。
+- **残余风险**：v1 仍可能延期；在迭代评审和相关[实施记录](../06-implementation/README.md)中记录延期及其影响。
 
 ## RISK-009 Skill 加载错误传播到对话
 
@@ -175,9 +175,9 @@ downstream:
 
 - **类别**：数据层 / 测试覆盖
 - **触发条件**：[ADR-015 IFileStorageProvider](./adr/ADR-015-object-storage-provider-switchable.md) 三 Provider（LocalFileSystem / AzureBlob / MinIO）在预签名 URL 有效期 / 大文件分片上传 / 列表分页与续传标记 / 元数据与 ContentType / 并发覆写 等语义上存在实现差异；三者 contract test 覆盖不全时，dev 在 LocalFileSystem 上运行正常但 prod 在 AzureBlob / MinIO 上出现运行时错误。
-- **影响范围**：所有依赖 `IFileStorageProvider` 的模块：`Inkwell.Multimodal`（[ADR-009](./adr/ADR-009-multimodal-azure-speech.md) 多模态预签名 URL） / `Inkwell.KnowledgeBase`（知识库原始件 + 抽取后 Markdown）。
+- **影响范围**：所有依赖 `IFileStorageProvider` 的模块：`PeonyAI.Multimodal`（[ADR-009](./adr/ADR-009-multimodal-azure-speech.md) 多模态预签名 URL） / `PeonyAI.KnowledgeBase`（知识库原始件 + 抽取后 Markdown）。
 - **缓解方案（可执行）**：
-  1. 建立公共 contract test 包 `Inkwell.FileStorage.Tests.Contract`，覆盖上述 5 个语义点，三 Provider 公用同一套用例。
+  1. 建立公共 contract test 包 `PeonyAI.FileStorage.Tests.Contract`，覆盖上述 5 个语义点，三 Provider 公用同一套用例。
   2. CI [matrix job](https://docs.github.com/actions/using-jobs/using-a-matrix-for-your-jobs) 跑三 Provider：LocalFileSystem（本地临时目录） / Azurite（本地 AzureBlob 模拟） / MinIO（本地容器）。
   3. `LocalFileSystem` 预签名 URL 为本机路由模拟，在接口文档中明确标注“仅 dev / 单测使用，不能作为 prod 预签名语义参考”。
   4. Helm post-install hook 跑 MinIO bucket 创建与探测测试，安装即验证。
@@ -188,7 +188,7 @@ downstream:
 
 - **类别**：数据层 / 一致性
 - **触发条件**：业务写 DB 后忘记 invalidate 缓存键 / Redis 节点故障导致 cache miss 击穿 / 多副本同时刷新缓存导致 [stampede](https://en.wikipedia.org/wiki/Cache_stampede) / 自建 Redis StatefulSet 单实例重启导致 rate limit 窗口丢失。
-- **影响范围**：[ADR-016 ICacheProvider](./adr/ADR-016-cache-provider-redis.md) 涉及的 `Inkwell.PublicApi`（rate limit token bucket） / `Inkwell.Agents`（配置缓存） / `Inkwell.Skills`（registry 缓存） / `Inkwell.AgentRuntime`（AgentThread 短期状态）。
+- **影响范围**：[ADR-016 ICacheProvider](./adr/ADR-016-cache-provider-redis.md) 涉及的 `PeonyAI.PublicApi`（rate limit token bucket） / `PeonyAI.Agents`（配置缓存） / `PeonyAI.Skills`（registry 缓存） / `PeonyAI.AgentRuntime`（AgentThread 短期状态）。
 - **缓解方案（可执行）**：
   1. H3 详细设计为每个缓存键定义 invalidation 触发点（写表事件 → 调用 `_cache.RemoveAsync(key)`），以列表形式入 detailed-design 表格。
   2. `RedisCacheProvider` 加 stampede 防护：single-flight（同进程同键仅一个请求回源） + jitter（下游 TTL 加随机抽击）。
@@ -217,80 +217,80 @@ downstream:
 - **触发条件**：[OQ-A008 closed §B](./open-questions-arch.md) 决议 v1 同期交付 `RedisStreamQueueProvider` csproj（环境对称原则：dev = `ChannelsQueueProvider` / integration + prod = `RedisStreamQueueProvider`）。本风险在 [ADR-018](./adr/ADR-018-queue-abstraction-channels-default.md) accepted 同时激活。
 - **影响范围**：[ADR-018 IQueueProvider](./adr/ADR-018-queue-abstraction-channels-default.md) 的全部消费者（KB ingest / 后台慢任务等 DurableTask 之外的 fire-and-forget 场景；触发器 / 多 Agent 编排等 v2 候选消费者已于 2026-07-09 推迟，详见 [requirements.md §13 第 28 条](../01-requirements/requirements.md)）；AKS HPA 多副本部署下的 worker pool fairness；Redis 实例负载（缓存 + 队列双职能）。
 - **缓解方案（可执行）**：
-  1. **DLQ + 可靠性全局默认**：[ADR-018](./adr/ADR-018-queue-abstraction-channels-default.md) 锁 N=3 24h DLQ + Redis Streams 内置语义（[`XREADGROUP`](https://redis.io/docs/latest/commands/xreadgroup/) consumer group + [`XCLAIM`](https://redis.io/docs/latest/commands/xclaim/) visibility timeout = 5 min + 指数退避 1s/max 60s）；H3 [Inkwell.Queue.Redis](./adr/ADR-017-backend-module-topology-ports-and-adapters.md) HD 仅 thin wrapper 交付，不自建可靠性逻辑。
+  1. **DLQ + 可靠性全局默认**：[ADR-018](./adr/ADR-018-queue-abstraction-channels-default.md) 锁 N=3 24h DLQ + Redis Streams 内置语义（[`XREADGROUP`](https://redis.io/docs/latest/commands/xreadgroup/) consumer group + [`XCLAIM`](https://redis.io/docs/latest/commands/xclaim/) visibility timeout = 5 min + 指数退避 1s/max 60s）；H3 [PeonyAI.Queue.Redis](./adr/ADR-017-backend-module-topology-ports-and-adapters.md) HD 仅 thin wrapper 交付，不自建可靠性逻辑。
   2. **observability v1 必发**：`queue_depth`（[XLEN](https://redis.io/docs/latest/commands/xlen/)）；**prod 上线前补齐**五项：`queue_consume_latency_p95` / `queue_dlq_count` / `queue_consumer_lag`（[XPENDING](https://redis.io/docs/latest/commands/xpending/) summary） / `queue_redelivery_count` / `queue_consumer_active`——H6 release-notes 里指明未补齐者不得入 prod。
-  3. **与 [Inkwell.Cache.Redis](./adr/ADR-016-cache-provider-redis.md) Redis 实例复用或独立**：H3 HD 决：(a) 复用同一 Redis 实例 + 不同 db number（运维简单，但 cache eviction 与 queue persistence 策略冲突）；(b) 独立部署 Redis 实例（AKS StatefulSet 多加 1 PVC，运维代价 vs 质量隔离）。建议项 (b)，prod ProdReady checklist 锁 (b)。
+  3. **与 [PeonyAI.Cache.Redis](./adr/ADR-016-cache-provider-redis.md) Redis 实例复用或独立**：H3 HD 决：(a) 复用同一 Redis 实例 + 不同 db number（运维简单，但 cache eviction 与 queue persistence 策略冲突）；(b) 独立部署 Redis 实例（AKS StatefulSet 多加 1 PVC，运维代价 vs 质量隔离）。建议项 (b)，prod ProdReady checklist 锁 (b)。
   4. **H4 补鱼类用例**：(a) crash recovery——worker SIGKILL 后 PEL 中未 ack 的 message 在 visibility timeout=5 min 后被重插；(b) fairness——多副本 worker 并发抢同一 stream，跨副本 ack 顺序不得出现永久偏斜；(c) DLQ——连续 3 次失败后 message 进入 `<queueName>:dlq` stream，TTL 24h 后被 Redis trim。
-  5. **开发态零迁移代价**：dev 继续默认 `ChannelsQueueProvider`——零 Redis 依赖、零 docker compose 启动压力；只有 integration test + prod 才 `AddInkwell().UseRedisQueue(...)` 插入 `RedisStreamQueueProvider` 覆盖默认。
+  5. **开发态零迁移代价**：dev 继续默认 `ChannelsQueueProvider`——零 Redis 依赖、零 docker compose 启动压力；只有 integration test + prod 才 `AddPeonyAI().UseRedisQueue(...)` 插入 `RedisStreamQueueProvider` 覆盖默认。
 - **残余风险**：
-  1. **observability 指标补齐跨期**：v1 交付仅 `queue_depth`，五项补齐项有漂洗进 prod 未补之可能。需在 [tech-debt-tracker](../../../.he/docs/tech-debt-gc.md) 登记并在 H6 release-notes Pre-prod 检查表未勾选则拒升 prod。
+  1. **observability 指标补齐跨期**：v1 交付仅 `queue_depth`，五项补齐项可能在投产前被遗漏。记录在待交付事项中；生产发布前未核对完成，不得投产。
   2. **DLQ 人工处理接口 v1 不交付**：DLQ 被动退保、指标可报警，但 v1 不提供“DLQ 重发 / 检视”管理 UI——运维需 [`redis-cli XRANGE <queueName>:dlq`](https://redis.io/docs/latest/commands/xrange/) 手工检视。v2 backlog 补。
   3. **单 Redis 实例双职能**：若 H3 HD 选复用 Redis（(a)），cache eviction 与 queue 持久化冲突可能出现；建议项 (b) 独立部署。
-  4. **`ChannelsQueueProvider` 伪造 ID + DeliveryCount 与 Redis 实现语义差**：H4 contract test 必须覆盖两 Provider 同样接口使用代码下的行为一致性（[Inkwell.Providers.Contract](./adr/ADR-017-backend-module-topology-ports-and-adapters.md) 公共用例包补 Queue 部分）。
+  4. **`ChannelsQueueProvider` 伪造 ID + DeliveryCount 与 Redis 实现语义差**：H4 contract test 必须覆盖两 Provider 同样接口使用代码下的行为一致性（[PeonyAI.Providers.Contract](./adr/ADR-017-backend-module-topology-ports-and-adapters.md) 公共用例包补 Queue 部分）。
 
 ## RISK-015 WebApi / Worker / Migrator 三产物版本漂移与 OTel 双 source
 
 - **类别**：部署 / 可观测性
-- **触发条件**：[ADR-019](./adr/ADR-019-process-topology-webapi-worker-split.md) 锁定后端进程拓扑为 `Inkwell.WebApi` + `Inkwell.Worker` 双进程独立 Pod；[ADR-024](./adr/ADR-024-database-migration-seed-standalone-job.md) 新增 `Inkwell.Migrator` 一次性 Job，与前两者共用同一镜像 tag。运维若分次 Helm release（先滚 webapi 再滚 worker，或 Migrator Job 用了旧 tag）或镜像 tag 配置写错，三个产物可能跑不同 commit 的代码——enqueue 侧（webapi）写入新格式 message、consume 侧（worker）按旧 schema 解析会 silent data corruption / DLQ 堆积；Migrator 用旧 tag 执行迁移则可能漏掉最新的 schema 变更，导致 webapi/worker 启动后因 schema 不匹配报错。同时 OTel 由单 source 变双 source（`service.name` = `inkwell-webapi` / `inkwell-worker`；`Inkwell.Migrator` 是一次性 Job，不常驻，不计入 OTel 双 source 范畴，但仍应发 startup/exit 日志供 Helm hook 排障），dashboards 与 alert 规则需要双源覆盖，否则 worker 故障可能在仅看 webapi metric 时被忽略。
+- **触发条件**：[ADR-019](./adr/ADR-019-process-topology-webapi-worker-split.md) 锁定后端进程拓扑为 `PeonyAI.WebApi` + `PeonyAI.Worker` 双进程独立 Pod；[ADR-024](./adr/ADR-024-database-migration-seed-standalone-job.md) 新增 `PeonyAI.Migrator` 一次性 Job，与前两者共用同一镜像 tag。运维若分次 Helm release（先滚 webapi 再滚 worker，或 Migrator Job 用了旧 tag）或镜像 tag 配置写错，三个产物可能跑不同 commit 的代码——enqueue 侧（webapi）写入新格式 message、consume 侧（worker）按旧 schema 解析会 silent data corruption / DLQ 堆积；Migrator 用旧 tag 执行迁移则可能漏掉最新的 schema 变更，导致 webapi/worker 启动后因 schema 不匹配报错。同时 OTel 由单 source 变双 source（`service.name` = `peonyai-webapi` / `peonyai-worker`；`PeonyAI.Migrator` 是一次性 Job，不常驻，不计入 OTel 双 source 范畴，但仍应发 startup/exit 日志供 Helm hook 排障），dashboards 与 alert 规则需要双源覆盖，否则 worker 故障可能在仅看 webapi metric 时被忽略。
 - **影响范围**：[ADR-005 prod 部署](./adr/ADR-005-deployment-docker-compose-aks.md) Helm Chart；[ADR-013 OTel pipeline](./adr/ADR-013-observability-otel-self-hosted-grafana.md)；[ADR-018 IQueueProvider](./adr/ADR-018-queue-abstraction-channels-default.md) 跨进程 enqueue / consume 语义；DurableTask actor placement（[ADR-006](./adr/ADR-006-orchestration-canvas-react-flow.md)）；[ADR-024 Migrator](./adr/ADR-024-database-migration-seed-standalone-job.md) 与 webapi/worker 的镜像 tag 一致性。
 - **缓解方案（可执行）**：
-  1. **Helm Chart 单 image tag**：[`charts/inkwell/values.yaml`](./adr/ADR-005-deployment-docker-compose-aks.md) 用 `image.tag` 单值控制，`webapi` / `worker` Deployment 与 `migrator` hook Job 均引用 `{{ .Values.image.tag }}`；CI 失败拒绝进 prod 时若 tag 不一致即报错。
+  1. **Helm Chart 单 image tag**：[`charts/peonyai/values.yaml`](./adr/ADR-005-deployment-docker-compose-aks.md) 用 `image.tag` 单值控制，`webapi` / `worker` Deployment 与 `migrator` hook Job 均引用 `{{ .Values.image.tag }}`；CI 失败拒绝进 prod 时若 tag 不一致即报错。
   2. **单 release 同时滚**：`helm upgrade --atomic` 把 webapi + worker + migrator hook 视为同一 release 的子资源；Helm hook 原生保证 Migrator Job 跑完（成功）才继续滚动 webapi/worker，不允许绕过 hook 单独滚某一方——SOP 写进 [ADR-005 §部署](./adr/ADR-005-deployment-docker-compose-aks.md)。
-  3. **OTel `service.name` 双 source**：[ADR-013](./adr/ADR-013-observability-otel-self-hosted-grafana.md) Resource Builder 必须设 `service.name = inkwell-webapi` / `inkwell-worker`；Grafana 默认 Dashboard 增加「Worker 健康」面板（Pod restart count / `BackgroundService` exception rate / `queue_consumer_active`）；alert 规则按 `service.name` 维度切分。`Inkwell.Migrator` 的执行结果（成功/失败 + 耗时）走 Helm hook Job 的标准日志，不接入 OTel 常驻 pipeline。
+  3. **OTel `service.name` 双 source**：[ADR-013](./adr/ADR-013-observability-otel-self-hosted-grafana.md) Resource Builder 必须设 `service.name = peonyai-webapi` / `peonyai-worker`；Grafana 默认 Dashboard 增加「Worker 健康」面板（Pod restart count / `BackgroundService` exception rate / `queue_consumer_active`）；alert 规则按 `service.name` 维度切分。`PeonyAI.Migrator` 的执行结果（成功/失败 + 耗时）走 Helm hook Job 的标准日志，不接入 OTel 常驻 pipeline。
   4. **跨服务集成测试**：H4 必须有 enqueue (WebApi) → consume (Worker) → ack 全链路用例，覆盖 KB ingest [REQ-009](../01-requirements/requirements.md) / DurableTask 等典型异步场景（原触发器 REQ-011 场景已于 2026-07-09 推迟至 v2）。
-  5. **schema 兼容性 SOP**：H3 [Inkwell.Queue.Redis](./adr/ADR-017-backend-module-topology-ports-and-adapters.md) HD 锁定 message envelope schema 演进规则——新字段必须可选（向后兼容），废弃字段保留至少两个 release。
+  5. **schema 兼容性 SOP**：H3 [PeonyAI.Queue.Redis](./adr/ADR-017-backend-module-topology-ports-and-adapters.md) HD 锁定 message envelope schema 演进规则——新字段必须可选（向后兼容），废弃字段保留至少两个 release。
 - **残余风险**：
   1. **OTel collector 单点**：[ADR-013](./adr/ADR-013-observability-otel-self-hosted-grafana.md) v1 OTel collector 单 Deployment——双 source 后 collector 故障会同时丢 webapi + worker 信号；prod HPA 多副本是 [ADR-013](./adr/ADR-013-observability-otel-self-hosted-grafana.md) 后果·中性段已声明项，本风险不重复计。
-  2. **跨服务 trace correlation**：webapi enqueue → worker consume 的 trace span 需要靠 OTel context propagation 注入 message header；若 H3 [Inkwell.Queue.Redis](./adr/ADR-017-backend-module-topology-ports-and-adapters.md) HD 漏掉这一步，[REQ-014 trace 全链路](../01-requirements/requirements.md) 在异步场景下断链。补偿手段：`MessageEnvelope` 必含 `traceparent` 字段，由 H4 集成测试覆盖。
+  2. **跨服务 trace correlation**：webapi enqueue → worker consume 的 trace span 需要靠 OTel context propagation 注入 message header；若 H3 [PeonyAI.Queue.Redis](./adr/ADR-017-backend-module-topology-ports-and-adapters.md) HD 漏掉这一步，[REQ-014 trace 全链路](../01-requirements/requirements.md) 在异步场景下断链。补偿手段：`MessageEnvelope` 必含 `traceparent` 字段，由 H4 集成测试覆盖。
   3. **dev / prod 一致性**：dev Compose 三容器（webapi/worker/migrator）与 prod Helm 双 Deployment + 1 hook Job 都遵 [ADR-019 双进程](./adr/ADR-019-process-topology-webapi-worker-split.md) + [ADR-024 Migrator](./adr/ADR-024-database-migration-seed-standalone-job.md)；但 dev 单机资源紧（Worker 占 1 容器额外 200MB）可能让开发者改 Compose override 成单容器——会重新引入「环境偏移 bug」。在 [`docker-compose.azurite.override.yml`](../../../docker-compose.azurite.override.yml) 同级补 `docker-compose.single-process.override.yml` 警告 banner 说明仅限性能受限场景使用。
   4. **Migrator hook Job 失败无自动重试**：Helm hook 失败不会自动重跑，需要人工排查后重新触发 `helm upgrade`；这是有意为之（避免带故障重复跑迁移），但需要写进运维 runbook，避免值班人员不知道要手动重跑。
 
 ## RISK-016 InMemoryVectorStore 与 Qdrant 语义偏移 / Microsoft.Extensions.VectorData 上游变化
 
 - **类别**：环境差异 / 上游依赖
-- **触发条件**：[ADR-020](./adr/ADR-020-vector-store-microsoft-extensions-vectordata.md) 锁定 v1 = Qdrant + InMemory 双 Provider。[Microsoft.Extensions.VectorData InMemory connector](https://learn.microsoft.com/dotnet/ai/microsoft-extensions-vector-data) 不支持 Qdrant 的部分高级特性（hybrid search / geo filter / advanced HNSW 调优 / 名名字 vector 多向量 collection 等）。KB / Memory 开发者 unit test 在 InMemory 上跱试通过，prod 走 Qdrant 才发现依赖了 InMemory 不支持的高级特性 / 查询形状性能偏差。同时 [Microsoft.Extensions.VectorData.Abstractions](https://learn.microsoft.com/dotnet/ai/microsoft-extensions-vector-data) NuGet 是上游独立发布周期，未来版本可能带 breaking change（接口 default impl / attribute 面谁 / 查询 builder API）传导到 Inkwell consumer。
-- **影响范围**：[REQ-009 知识库](../01-requirements/requirements.md) / [REQ-010 长期记忆](../01-requirements/requirements.md)；Inkwell.Core.KnowledgeBase / Inkwell.Core.Memory Service 层查询代码；Inkwell.Abstractions Builder DSL（`UseQdrantVectorStore` / `UseInMemoryVectorStore`）。
+- **触发条件**：[ADR-020](./adr/ADR-020-vector-store-microsoft-extensions-vectordata.md) 锁定 v1 = Qdrant + InMemory 双 Provider。[Microsoft.Extensions.VectorData InMemory connector](https://learn.microsoft.com/dotnet/ai/microsoft-extensions-vector-data) 不支持 Qdrant 的部分高级特性（hybrid search / geo filter / advanced HNSW 调优 / 名名字 vector 多向量 collection 等）。KB / Memory 开发者 unit test 在 InMemory 上跱试通过，prod 走 Qdrant 才发现依赖了 InMemory 不支持的高级特性 / 查询形状性能偏差。同时 [Microsoft.Extensions.VectorData.Abstractions](https://learn.microsoft.com/dotnet/ai/microsoft-extensions-vector-data) NuGet 是上游独立发布周期，未来版本可能带 breaking change（接口 default impl / attribute 面谁 / 查询 builder API）传导到 Peony AI consumer。
+- **影响范围**：[REQ-009 知识库](../01-requirements/requirements.md) / [REQ-010 长期记忆](../01-requirements/requirements.md)；PeonyAI.Core.KnowledgeBase / PeonyAI.Core.Memory Service 层查询代码；PeonyAI.Abstractions Builder DSL（`UseQdrantVectorStore` / `UseInMemoryVectorStore`）。
 - **缓解方案（可执行）**：
-  1. **vector contract 用例包**：`tests/core/Inkwell.Providers.Contract/` （与 [RISK-011](#risk-011-文件存储三-provider-contract-漏出)同构）加 vector 章节——只覆盖 InMemory 与 Qdrant **均支持的子集语义**（基本 CRUD / 余弦相似 / metadata payload filter）；CI matrix 跑两 Provider 同一套用例，偏差即告警。
-  2. **Qdrant only feature 标注**：H3 [Inkwell.Core.KnowledgeBase / .Memory 详细设计](../04-detailed-design/) 中使用 hybrid search / geo filter 等高级特性的查询必须加 `[QdrantOnly]` 注释 + `// TODO(InMemoryFallback)` 说明；unit test 如跳过该条路径的必须告警“该测试需 integration test 补上”。
+  1. **vector contract 用例包**：`tests/core/PeonyAI.Providers.Contract/` （与 [RISK-011](#risk-011-文件存储三-provider-contract-漏出)同构）加 vector 章节——只覆盖 InMemory 与 Qdrant **均支持的子集语义**（基本 CRUD / 余弦相似 / metadata payload filter）；CI matrix 跑两 Provider 同一套用例，偏差即告警。
+  2. **Qdrant only feature 标注**：H3 [PeonyAI.Core.KnowledgeBase / .Memory 详细设计](../04-detailed-design/) 中使用 hybrid search / geo filter 等高级特性的查询必须加 `[QdrantOnly]` 注释 + `// TODO(InMemoryFallback)` 说明；unit test 如跳过该条路径的必须告警“该测试需 integration test 补上”。
   3. **NuGet 锁定 + 升级 SOP**：[Directory.Packages.props](../../../Directory.Packages.props) 锁定 `Microsoft.Extensions.VectorData.Abstractions` / `.InMemory` / `.Qdrant` 同 minor；升级上游前跑全量 vector contract 用例 + KB / Memory H4 用例，breaking change 走与 [ADR-003 MAF](./adr/ADR-003-agent-engine-microsoft-agent-framework.md) [RISK-001](#risk-001-microsoft-agent-framework-成熟度) 同一个 SOP。
   4. **向量维度 / metric 类型锁定**：H3 锁定 embedding 模型 = `text-embedding-3-large`（1536 维，cosine）；如未来换型号需同时以 ADR 记录并重建 collection。
   5. **embedding 生成点集中化**：KB / Memory Service 层不应重复调 [`Microsoft.Extensions.AI.IEmbeddingGenerator`](https://learn.microsoft.com/dotnet/api/microsoft.extensions.ai.iembeddinggenerator-2)；H3 抽公共 `EmbeddingProducer` 服务封装 retry / timeout，避免成本估算不一致。
 - **残余风险**：
   1. **InMemory 查询形状性能偏移仍可能逃逸**：unit test 跳过“高级特性”路径后仅走 happy path，prod 上 Qdrant 查询 latency 在某些 filter 组合下可能超预期。补偿手段：H4 integration test 油走完整 KB / Memory query 路径，并加 `qdrant_query_latency_p95` metric。
   2. **上游 NuGet breaking change 时间不可控**：[ADR-003 MAF](./adr/ADR-003-agent-engine-microsoft-agent-framework.md) 本身升级同期可能会拉高 M.E.VectorData 版本要求；v1 同一贴近发布期的两个升级窗口可能在一个 sprint 内叠加，赋资源压力。
-  3. **`[QdrantOnly]` 标注是软约束**：开发者可能忘加，造成在 InMemory 上退化出错误结果但测试跱试通过。补偿手段：H4 [TestCaseAuthor](../../.he/agents/test-case-author/) 起草时加 Roslyn analyzer（与 [RISK-001](#risk-001-microsoft-agent-framework-成熟度) 软边界同 SOP）检查常见 hybrid search API 调用点是否有标注。
+  3. **`[QdrantOnly]` 标注是软约束**：开发者可能忘加，导致 InMemory 测试通过但查询结果错误。测试设计应纳入 Roslyn analyzer 检查，核对常见 hybrid search API 调用点是否有标注。
 
 ## RISK-017 EFCore family 幂等 DataSeed / schema 最小公倍数 / family 例外蔓延
 
 - **类别**：数据层 / 依赖拓扑
-- **触发条件**：[ADR-021](./adr/ADR-021-efcore-persistence-shared-base-and-provider-csproj-layout.md) 锁定 EFCore family = 3 csproj（1 共享 base + 2 final adapter）后，三个风险同时插足：（1）`InkwellSeeder.SeedAsync()` 默认 startup 运行，若幂等判定错误（多副本 WebApi 同时启动 / pod restart 圈 / dev 环境多次重启）会造成 seed 重复插入、唯一索引冲突、或升级版本后 seed 与 Migration 版本错位；（2）Entity 在共享 base 集中后，`OnModelCreating` 需同时兼容 SqlServer 2025 与 PostgreSQL 18 两套列型 / 索引 / 并发控制，最小公倍数 schema 会让特定引擎能力（`rowversion` / `jsonb` / `tsvector` / `xmin`）被险隐；（3）[ADR-017 §3.2](./adr/ADR-017-backend-module-topology-ports-and-adapters.md) 依赖规则为 EFCore family 破例后，其他 family（FileStorage / Cache / Queue / VectorStore）可能提出同类诉求的 “shared base + final adapter” 软价 PR，如果没有明确准入机制会蔓延为“provider 互相引用的跳板”，最终压垮 [ADR-017](./adr/ADR-017-backend-module-topology-ports-and-adapters.md) Ports & Adapters 边界。
-- **影响范围**：[REQ-001](../01-requirements/requirements.md) ~ [REQ-017](../01-requirements/requirements.md) 全部依赖数据存储的模块（`Inkwell.Core.Auth` / `.Agents` / `.Conversations` / `.KnowledgeBase` / `.Memory` / `.Versioning` / `.Traces` 等）；`providers/Persistence/Inkwell.Persistence.EFCore/` 共享 base 代码以及 SqlServer / Postgres final adapter Migration 文件；H3 [Inkwell.Abstractions HD](../04-detailed-design/) 中 `IPersistenceProvider` 接口容量化程度。
+- **触发条件**：[ADR-021](./adr/ADR-021-efcore-persistence-shared-base-and-provider-csproj-layout.md) 锁定 EFCore family = 3 csproj（1 共享 base + 2 final adapter）后，三个风险同时插足：（1）`PeonyAISeeder.SeedAsync()` 默认 startup 运行，若幂等判定错误（多副本 WebApi 同时启动 / pod restart 圈 / dev 环境多次重启）会造成 seed 重复插入、唯一索引冲突、或升级版本后 seed 与 Migration 版本错位；（2）Entity 在共享 base 集中后，`OnModelCreating` 需同时兼容 SqlServer 2025 与 PostgreSQL 18 两套列型 / 索引 / 并发控制，最小公倍数 schema 会让特定引擎能力（`rowversion` / `jsonb` / `tsvector` / `xmin`）被险隐；（3）[ADR-017 §3.2](./adr/ADR-017-backend-module-topology-ports-and-adapters.md) 依赖规则为 EFCore family 破例后，其他 family（FileStorage / Cache / Queue / VectorStore）可能提出同类诉求的 “shared base + final adapter” 软价 PR，如果没有明确准入机制会蔓延为“provider 互相引用的跳板”，最终压垮 [ADR-017](./adr/ADR-017-backend-module-topology-ports-and-adapters.md) Ports & Adapters 边界。
+- **影响范围**：[REQ-001](../01-requirements/requirements.md) ~ [REQ-017](../01-requirements/requirements.md) 全部依赖数据存储的模块（`PeonyAI.Core.Auth` / `.Agents` / `.Conversations` / `.KnowledgeBase` / `.Memory` / `.Versioning` / `.Traces` 等）；`providers/Persistence/PeonyAI.Persistence.EFCore/` 共享 base 代码以及 SqlServer / Postgres final adapter Migration 文件；H3 [PeonyAI.Abstractions HD](../04-detailed-design/) 中 `IPersistenceProvider` 接口容量化程度。
 - **缓解方案（可执行）**：
-  1. **幂等详细设计位**：H3 `Inkwell.Core.Persistence.Bootstrap` HD 中为 `InkwellSeeder` 明列以下三点：（i）每条 seed 记录必须按**业务唯一键**（如 `User.Email` / `Agent.Name + Owner` / `Tool.PublicName + Version`）调用 [`UPSERT` 语义](https://learn.microsoft.com/ef/core/saving/transactions)，不重建 Id；（ii）seed 与 Migration 版本一体化，所有 `Migrations/` 下含初始数据的 Migration 只面向一个版本区间，跨版本增量走 [`HasData()`](https://learn.microsoft.com/ef/core/modeling/data-seeding) + Migration；（iii）[`MigrationRunner`](https://learn.microsoft.com/ef/core/managing-schemas/migrations/applying) 启动时使用 Postgres `pg_advisory_lock` / SqlServer `sp_getapplock` 互斥锁避免多副本同时 seed。
-  2. **EFCore-Conditional schema 设计公约**：H3 `InkwellDbContext.OnModelCreating` HD 中明列公约——默认只用两引擎都支持的能力（[`ConcurrencyToken`](https://learn.microsoft.com/ef/core/modeling/concurrency) / [`HasIndex().IsUnique()`](https://learn.microsoft.com/ef/core/modeling/indexes) / `nvarchar`）；如需引擎特定能力（`jsonb` / `tsvector` / `rowversion`）必须走 [`Database.IsSqlServer()` / `IsNpgsql()` 分支](https://learn.microsoft.com/ef/core/providers/) + Provider-specific extension method；该公约在 H3 [Inkwell.Core.Persistence HD](../04-detailed-design/) 中锁定，PR 走 [h3-detailed-design-reviewer](../../.he/agents/detailed-design-reviewer/) 机械化核查。
-  3. **EFCore family 例外锁定 + 其他 family 准入机制**：[ADR-017 §3.2](./adr/ADR-017-backend-module-topology-ports-and-adapters.md) 增补 EFCore family 例外后，同时错错明列“其他 family 不享受此例外”；如未来某 family（如 FileStorage 多云统一 metadata）要走同样拓扑，必须以独立 ADR 为入口（备选项打分 + 后果 + 迁移路径），判定不能仅凭 PR 试调。[h2-architect-advisor](../../.he/agents/architect-advisor/) 作为准入 gate。
-  4. **contract test 改造**：`tests/core/Inkwell.Providers.Contract/` Persistence 章节加 SqlServer × Postgres 双 Provider matrix，覆盖：seed 幂等（连跑三次 SeedAsync） / Migration 重入（同一 Migration 起点 vs 升级后 Migration） / `OnModelCreating` Provider-specific 分支调起 / DbContextPooling 与多线程 SeedAsync；CI matrix 跳过文件存储那三套、独立运行。
+  1. **幂等详细设计位**：H3 `PeonyAI.Core.Persistence.Bootstrap` HD 中为 `PeonyAISeeder` 明列以下三点：（i）每条 seed 记录必须按**业务唯一键**（如 `User.Email` / `Agent.Name + Owner` / `Tool.PublicName + Version`）调用 [`UPSERT` 语义](https://learn.microsoft.com/ef/core/saving/transactions)，不重建 Id；（ii）seed 与 Migration 版本一体化，所有 `Migrations/` 下含初始数据的 Migration 只面向一个版本区间，跨版本增量走 [`HasData()`](https://learn.microsoft.com/ef/core/modeling/data-seeding) + Migration；（iii）[`MigrationRunner`](https://learn.microsoft.com/ef/core/managing-schemas/migrations/applying) 启动时使用 Postgres `pg_advisory_lock` / SqlServer `sp_getapplock` 互斥锁避免多副本同时 seed。
+  2. **EFCore-Conditional schema 设计公约**：H3 `PeonyAIDbContext.OnModelCreating` HD 中明列公约——默认只用两引擎都支持的能力（[`ConcurrencyToken`](https://learn.microsoft.com/ef/core/modeling/concurrency) / [`HasIndex().IsUnique()`](https://learn.microsoft.com/ef/core/modeling/indexes) / `nvarchar`）；如需引擎特定能力（`jsonb` / `tsvector` / `rowversion`）必须走 [`Database.IsSqlServer()` / `IsNpgsql()` 分支](https://learn.microsoft.com/ef/core/providers/) + Provider-specific extension method；该公约在 H3 [PeonyAI.Core.Persistence HD](../04-detailed-design/) 中锁定，PR 评审时逐项核对。
+  3. **EFCore family 例外锁定 + 其他 family 准入机制**：[ADR-017 §3.2](./adr/ADR-017-backend-module-topology-ports-and-adapters.md) 明确其他 family 不享受此例外。如未来某 family（如 FileStorage 多云统一 metadata）要采用同样拓扑，必须先评审独立 ADR，记录备选方案、影响和迁移路径，不仅凭 PR 试调。
+  4. **contract test 改造**：`tests/core/PeonyAI.Providers.Contract/` Persistence 章节加 SqlServer × Postgres 双 Provider matrix，覆盖：seed 幂等（连跑三次 SeedAsync） / Migration 重入（同一 Migration 起点 vs 升级后 Migration） / `OnModelCreating` Provider-specific 分支调起 / DbContextPooling 与多线程 SeedAsync；CI matrix 跳过文件存储那三套、独立运行。
   5. **Migration drift detection**：CI 在 SqlServer × Postgres 两套上跑 [`dotnet ef migrations has-pending-model-changes`](https://learn.microsoft.com/ef/core/cli/dotnet)，防止 Entity 变更后仅为其中一套生成 Migration；[Directory.Build.props](../../../Directory.Build.props) 加 `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>` 让 Provider-specific tooling 警告不被吞。
 - **残余风险**：
   1. **dev / 测试环境启动成本上升**：2026-07-08 移除 InMemory 关系型 Provider 后，dev / unit test 改用 Testcontainers 起真实 SqlServer / Postgres 实例，相比原 InMemory 快速反馈失去了零依赖 / 秒级启动的优势，本地开发与 CI 均需容器运行时。补偿手段：Testcontainers 镜像预拉取 + 复用容器（`Testcontainers.Xunit` / `ryuk` 生命周期管理）降低单次启动开销。
-  2. **幂等未覆盖的跨版本路径**：seed 跨版本修改（如从 v1.0 升到 v1.1 后某条 seed 被修改）仍可能存在“老记录保留 vs 新记录覆盖”的决策质量问题。补偿手段：H6 [release-note-writer](../../.he/agents/release-note-writer/) 在发布说明中锅漆“seed 变更」独立章节、指向迁移脚本。
-  3. **其他 family PR 试加例外**：即使明文锁定，能不能压制依赖蔓延仍取决于 PR 评审人。补偿手段：[h3-detailed-design-reviewer](../../.he/agents/detailed-design-reviewer/) 与 [h5-commit-auditor](../../.he/agents/commit-auditor/) 机械化打击`providers/<X>` 不在 EFCore family 例外名单上、但出现跨 provider `using` 的 commit。
+  2. **幂等未覆盖的跨版本路径**：seed 跨版本修改仍可能面临保留还是覆盖旧记录的问题。在发布说明中单独记录 seed 变更并链接迁移脚本。
+  3. **其他 family PR 试加例外**：依赖边界仍需在设计与 PR 评审中核对；检查非 EFCore family 的 Provider 是否出现未获例外批准的跨 Provider 引用。
 
-> **2026-07-06 errata（同步 [ADR-021 2026-07-06 errata](./adr/ADR-021-efcore-persistence-shared-base-and-provider-csproj-layout.md)）**：上方触发条件 (1) 与缓解方案 1 中「`MigrationRunner` 启动时使用 Postgres `pg_advisory_lock` / SqlServer `sp_getapplock` 互斥锁避免多副本同时 seed」里隐含的「Migration 也在 `Inkwell.WebApi` 启动时跑」前提已变：Migration 改由 CI/CD pipeline 独立步骤在部署前执行，`Inkwell.WebApi` 启动时**不再**触发 Migration，多副本同时执行 Migration 的场景被结构性消除。该互斥锁机制**保留但缩小范围**——仅需防止多副本 `InkwellSeeder.SeedAsync()` 并发写入 seed 数据本身，不再需要协调 Migration 与 Seed 的先后顺序（Migration 完成时间点已由 CI/CD 保证早于应用启动）。触发条件 (1) 中「seed 与 Migration 版本错位」的残余风险相应降低——CI/CD 部署前置检查（[`dotnet ef migrations has-pending-model-changes`](https://learn.microsoft.com/ef/core/cli/dotnet)，见缓解方案 5）可在应用启动前拦截 schema 未就绪的情况。触发原因：H3 HD-011 起草期发现的生产安全考量，Owner 拍板；详见 [ADR-021 §「Migration / DataSeed 启动行为」](./adr/ADR-021-efcore-persistence-shared-base-and-provider-csproj-layout.md) errata。
+> **2026-07-06 errata（同步 [ADR-021 2026-07-06 errata](./adr/ADR-021-efcore-persistence-shared-base-and-provider-csproj-layout.md)）**：上方触发条件 (1) 与缓解方案 1 中「`MigrationRunner` 启动时使用 Postgres `pg_advisory_lock` / SqlServer `sp_getapplock` 互斥锁避免多副本同时 seed」里隐含的「Migration 也在 `PeonyAI.WebApi` 启动时跑」前提已变：Migration 改由 CI/CD pipeline 独立步骤在部署前执行，`PeonyAI.WebApi` 启动时**不再**触发 Migration，多副本同时执行 Migration 的场景被结构性消除。该互斥锁机制**保留但缩小范围**——仅需防止多副本 `PeonyAISeeder.SeedAsync()` 并发写入 seed 数据本身，不再需要协调 Migration 与 Seed 的先后顺序（Migration 完成时间点已由 CI/CD 保证早于应用启动）。触发条件 (1) 中「seed 与 Migration 版本错位」的残余风险相应降低——CI/CD 部署前置检查（[`dotnet ef migrations has-pending-model-changes`](https://learn.microsoft.com/ef/core/cli/dotnet)，见缓解方案 5）可在应用启动前拦截 schema 未就绪的情况。触发原因：H3 HD-011 起草期发现的生产安全考量，Owner 拍板；详见 [ADR-021 §「Migration / DataSeed 启动行为」](./adr/ADR-021-efcore-persistence-shared-base-and-provider-csproj-layout.md) errata。
 
 ## RISK-018 mixin 体系演进扫漏（手写 mapper 模式下）
 
 - **类别**：技术债 / 静态检查
 - **触发条件**：[ADR-022](./adr/ADR-022-entity-domain-mapper-selection.md) 锁定 Entity ↔ Model 手写 Extensions 映射后，mixin 与 mapping 文件间存在"实现某 mixin 但 mapping 未提及对应字段"的可能手误。v1 不强制落 Roslyn analyzer——未来若增加新 mixin（如 `IHasTenantId` 多租户）时，~18 个 mapper 文件需逐一 +字段 +测试——PR review 容易漏，造成运行期“某些 Entity 能存但 mapper 丢字段”隐藏错误。
-- **影响范围**：`providers/Persistence/Inkwell.Persistence.EFCore/Mapping/` 下全部 `<TypeName>MappingExtensions.cs`；上游 18 个业务命名空间的 Model / `IXxxRepository` 接口。
+- **影响范围**：`providers/Persistence/PeonyAI.Persistence.EFCore/Mapping/` 下全部 `<TypeName>MappingExtensions.cs`；上游 18 个业务命名空间的 Model / `IXxxRepository` 接口。
 - **缓解方案（可执行）**：
   1. **HD-009 锁定纯手动公约**：§3.9 mapping 模板明确要求每个 `<TypeName>MappingExtensions` 同时覆盖 `IHasTimestamps` / `IHasRowVersion` / `IHasOwner` 三 mixin 的全部字段；§10 C1/C2 grep 趋动化扫描 `ToModel` / `ToEntity` / `SelectAsModel` 三方法齐备。
   2. **占位 Roslyn analyzer**：`MissingMixinFieldAnalyzer`——扫描某 Entity 实现某 mixin 但 `<TypeName>MappingExtensions.ToModel` / `.ToEntity` 未提及对应字段时编译报警；analyzer 源码起 H5 任务落实，v1 不阻塞。
   3. **PR 模板**：双端 HD（业务块 + HD-009） 提供 PR template checklist 重心提醒“如动了 mixin 请同时检查全部 mapping 文件”。
   4. **跨版本扫漏**：首次获得 H6 release-notes 时加入 `mixin 体系演进` 独立章节，迁移脚本引入必要时。
 - **残余风险**：
-  1. **手动依赖**：v1 未启用 analyzer，仅靠评审 + grep 手动检查是有漏面的；进入 [tech-debt-tracker](../../../.he/docs/tech-debt-gc.md) 跳转任务。
+  1. **手动依赖**：v1 未启用 analyzer，仅凭评审和文本搜索可能漏检；将自动检查作为后续技术债跟踪。
   2. **未来 mixin 增量未锁 ADR**：若 v2 加新 mixin（如多租户）需同期起 ADR 锁增量路径。
 
 ## RISK-019 LiteLLM 关键依赖与模型目录路由漂移
@@ -308,15 +308,15 @@ downstream:
 
 ## 1. 自检
 
-- 风险数量：19 条 ≥ 10（[architect-advisor/AGENT.md §6](../../../.he/agents/architect-advisor/AGENT.md) 阈值通过）。
+- 风险数量：19 条。
 - 字段完整性：每条都填了 类别 / 触发条件 / 影响范围 / 缓解方案 / 残余风险。
 - 缓解方案均为可执行（不是"加强测试""提高质量"等空话）。
 - W-003 已通过 RISK-003 显式记录，闭环。
 - RISK-007 重写（从 RunEventStore 吞吐 → 主进程长 SSE 跨锁屏可靠性）与 [OQ-A002 closed §A](./open-questions-arch.md) 同步；RISK-012 / RISK-013 与 [OQ-A004 closed §B](./open-questions-arch.md) / [OQ-A006 closed §B](./open-questions-arch.md) 同步。
-- RISK-001 缓解方案 2026-05-10 重写：`Inkwell.AgentRuntime` 独立 csproj 硬边界 → [ADR-017](./adr/ADR-017-backend-module-topology-ports-and-adapters.md) `Inkwell.Core.AgentRuntime` 命名空间 + Roslyn analyzer / `BannedSymbols.txt` 软边界；新增残余风险"软边界漂洗"。
+- RISK-001 缓解方案 2026-05-10 重写：`PeonyAI.AgentRuntime` 独立 csproj 硬边界 → [ADR-017](./adr/ADR-017-backend-module-topology-ports-and-adapters.md) `PeonyAI.Core.AgentRuntime` 命名空间 + Roslyn analyzer / `BannedSymbols.txt` 软边界；新增残余风险"软边界漂洗"。
 - RISK-014 从占位激活：[OQ-A008 closed §B](./open-questions-arch.md) 决议 v1 同期出 `RedisStreamQueueProvider` csproj；DLQ N=3 24h + Redis Streams 内置语义锁定；observability v1 仅 `queue_depth`，其余五项进 prod ProdReady checklist。
-- RISK-015 新增：[ADR-019](./adr/ADR-019-process-topology-webapi-worker-split.md) 双进程拓扑落地后，Helm 单 image tag + 单 release 同时滚 + OTel `service.name` 双 source + 跨服务集成测试 + schema 兼容性 SOP 是 H3 / H4 / H6 的硬约束；2026-07-09 随 [ADR-024](./adr/ADR-024-database-migration-seed-standalone-job.md) 新增 `Inkwell.Migrator` 一次性 Job 后扩展为三产物同镜像 tag 同步。
+- RISK-015 新增：[ADR-019](./adr/ADR-019-process-topology-webapi-worker-split.md) 双进程拓扑落地后，Helm 单 image tag + 单 release 同时滚 + OTel `service.name` 双 source + 跨服务集成测试 + schema 兼容性 SOP 是 H3 / H4 / H6 的硬约束；2026-07-09 随 [ADR-024](./adr/ADR-024-database-migration-seed-standalone-job.md) 新增 `PeonyAI.Migrator` 一次性 Job 后扩展为三产物同镜像 tag 同步。
 - RISK-016 新增：[ADR-020](./adr/ADR-020-vector-store-microsoft-extensions-vectordata.md) 双 Provider 拓扑落地后，vector contract 用例包仅覆盖 InMemory × Qdrant 子集语义 + Qdrant-only feature 标注 + NuGet 锁定 + embedding 点集中化 + 向量维度锁定是 H3 / H4 的硬约束。
-- RISK-017 新增：[ADR-021](./adr/ADR-021-efcore-persistence-shared-base-and-provider-csproj-layout.md) EFCore family 4-csproj 布局落地后，`InkwellSeeder` 幂等详细设计位 + `OnModelCreating` Provider-specific 分支公约 + 其他 family 不享受 `providers/* 依赖` 例外 + Migration drift CI + SqlServer × Postgres 双 Provider contract test matrix 是 H3 / H4 / H5 的硬约束。
+- RISK-017 新增：[ADR-021](./adr/ADR-021-efcore-persistence-shared-base-and-provider-csproj-layout.md) EFCore family 4-csproj 布局落地后，`PeonyAISeeder` 幂等详细设计位 + `OnModelCreating` Provider-specific 分支公约 + 其他 family 不享受 `providers/* 依赖` 例外 + Migration drift CI + SqlServer × Postgres 双 Provider contract test matrix 是 H3 / H4 / H5 的硬约束。
 - RISK-018 新增：[ADR-022](./adr/ADR-022-entity-domain-mapper-selection.md) 手写 Extensions 映射锁定后，`MissingMixinFieldAnalyzer` 未激活为 v1 可接受占位（靠 HD-009 §3.9 mapping 公约 + §10 grep C1/C2 + PR template + tech-debt-tracker 跨 sprint review）；v2 增量 mixin 时需同期起 ADR + 激活 analyzer。
 - RISK-019 新增：[ADR-026](./adr/ADR-026-model-gateway-litellm.md) 引入 LiteLLM 后，以部署前目录/路由一致性检查 + OpenAI-compatible 协议契约矩阵 + 配置版本控制 + trace 路由字段缓解网关单点与双配置漂移。

@@ -1,10 +1,10 @@
 import { contextBridge, ipcRenderer } from "electron";
-import type { InkwellDesktopApi } from "../src/shared/network/contracts.js";
+import type { PeonyAIDesktopApi } from "../src/shared/network/contracts.js";
 
-const api: InkwellDesktopApi = {
+const api: PeonyAIDesktopApi = {
     platform: process.platform,
-    getAppMetadata: () => ipcRenderer.invoke("inkwell:app-metadata"),
-    getConnectionState: () => ipcRenderer.invoke("inkwell:connection-state"),
+    getAppMetadata: () => ipcRenderer.invoke("peonyai:app-metadata"),
+    getConnectionState: () => ipcRenderer.invoke("peonyai:connection-state"),
     onConnectionStateChanged: (listener) => {
         const handler = (
             _event: Electron.IpcRendererEvent,
@@ -12,10 +12,10 @@ const api: InkwellDesktopApi = {
         ): void => {
             listener(snapshot);
         };
-        ipcRenderer.on("inkwell:connection-state-changed", handler);
+        ipcRenderer.on("peonyai:connection-state-changed", handler);
         return () =>
             ipcRenderer.removeListener(
-                "inkwell:connection-state-changed",
+                "peonyai:connection-state-changed",
                 handler,
             );
     },
@@ -26,17 +26,17 @@ const api: InkwellDesktopApi = {
         ): void => {
             listener(error);
         };
-        ipcRenderer.on("inkwell:global-api-error", handler);
+        ipcRenderer.on("peonyai:global-api-error", handler);
         return () =>
-            ipcRenderer.removeListener("inkwell:global-api-error", handler);
+            ipcRenderer.removeListener("peonyai:global-api-error", handler);
     },
-    restoreAuth: () => ipcRenderer.invoke("inkwell:restore-auth"),
-    login: (request) => ipcRenderer.invoke("inkwell:login", request),
-    unlock: (password) => ipcRenderer.invoke("inkwell:unlock", password),
+    restoreAuth: () => ipcRenderer.invoke("peonyai:restore-auth"),
+    login: (request) => ipcRenderer.invoke("peonyai:login", request),
+    unlock: (password) => ipcRenderer.invoke("peonyai:unlock", password),
     changePassword: (request) =>
-        ipcRenderer.invoke("inkwell:change-password", request),
-    logout: () => ipcRenderer.invoke("inkwell:logout"),
-    reportActivity: () => ipcRenderer.send("inkwell:activity"),
+        ipcRenderer.invoke("peonyai:change-password", request),
+    logout: () => ipcRenderer.invoke("peonyai:logout"),
+    reportActivity: () => ipcRenderer.send("peonyai:activity"),
     onAuthStateChanged: (listener) => {
         const handler = (
             _event: Electron.IpcRendererEvent,
@@ -44,96 +44,127 @@ const api: InkwellDesktopApi = {
         ): void => {
             listener(snapshot);
         };
-        ipcRenderer.on("inkwell:auth-state-changed", handler);
+        ipcRenderer.on("peonyai:auth-state-changed", handler);
         return () =>
-            ipcRenderer.removeListener("inkwell:auth-state-changed", handler);
+            ipcRenderer.removeListener("peonyai:auth-state-changed", handler);
     },
-    listMyAgents: () => ipcRenderer.invoke("inkwell:list-my-agents"),
-    listSharedAgents: () => ipcRenderer.invoke("inkwell:list-shared-agents"),
+    listMyAgents: () => ipcRenderer.invoke("peonyai:list-my-agents"),
+    listSharedAgents: () => ipcRenderer.invoke("peonyai:list-shared-agents"),
     deleteAgent: (agentId) =>
-        ipcRenderer.invoke("inkwell:delete-agent", agentId),
-    shareAgent: (agentId) => ipcRenderer.invoke("inkwell:share-agent", agentId),
+        ipcRenderer.invoke("peonyai:delete-agent", agentId),
+    shareAgent: (agentId) => ipcRenderer.invoke("peonyai:share-agent", agentId),
     unshareAgent: (agentId) =>
-        ipcRenderer.invoke("inkwell:unshare-agent", agentId),
+        ipcRenderer.invoke("peonyai:unshare-agent", agentId),
     revokeAgentShare: (agentId) =>
-        ipcRenderer.invoke("inkwell:revoke-agent-share", agentId),
-    listTools: () => ipcRenderer.invoke("inkwell:list-tools"),
-    listSkills: () => ipcRenderer.invoke("inkwell:list-skills"),
-    uploadSkill: (file) => ipcRenderer.invoke("inkwell:upload-skill", file),
+        ipcRenderer.invoke("peonyai:revoke-agent-share", agentId),
+    listTools: () => ipcRenderer.invoke("peonyai:list-tools"),
+    listSkills: () => ipcRenderer.invoke("peonyai:list-skills"),
+    uploadSkill: (file) => ipcRenderer.invoke("peonyai:upload-skill", file),
     updateSkill: (skillId, request) =>
-        ipcRenderer.invoke("inkwell:update-skill", skillId, request),
+        ipcRenderer.invoke("peonyai:update-skill", skillId, request),
     deleteSkill: (skillId) =>
-        ipcRenderer.invoke("inkwell:delete-skill", skillId),
-    listModels: () => ipcRenderer.invoke("inkwell:list-models"),
+        ipcRenderer.invoke("peonyai:delete-skill", skillId),
+    listModels: () => ipcRenderer.invoke("peonyai:list-models"),
     getModelManagementInfo: () =>
-        ipcRenderer.invoke("inkwell:model-management-info"),
-    testModel: (modelId) => ipcRenderer.invoke("inkwell:test-model", modelId),
-    openExternal: (url) => ipcRenderer.invoke("inkwell:open-external", url),
-    listAccounts: () => ipcRenderer.invoke("inkwell:list-accounts"),
+        ipcRenderer.invoke("peonyai:model-management-info"),
+    testModel: (modelId) => ipcRenderer.invoke("peonyai:test-model", modelId),
+    openExternal: (url) => ipcRenderer.invoke("peonyai:open-external", url),
+    listAccounts: () => ipcRenderer.invoke("peonyai:list-accounts"),
     createAccount: (request) =>
-        ipcRenderer.invoke("inkwell:create-account", request),
+        ipcRenderer.invoke("peonyai:create-account", request),
     unlockAccount: (userId) =>
-        ipcRenderer.invoke("inkwell:unlock-account", userId),
+        ipcRenderer.invoke("peonyai:unlock-account", userId),
     disableAccount: (userId) =>
-        ipcRenderer.invoke("inkwell:disable-account", userId),
+        ipcRenderer.invoke("peonyai:disable-account", userId),
     enableAccount: (userId) =>
-        ipcRenderer.invoke("inkwell:enable-account", userId),
+        ipcRenderer.invoke("peonyai:enable-account", userId),
     resetAccountPassword: (userId) =>
-        ipcRenderer.invoke("inkwell:reset-account-password", userId),
-    getAgent: (agentId) => ipcRenderer.invoke("inkwell:get-agent", agentId),
+        ipcRenderer.invoke("peonyai:reset-account-password", userId),
+    getAgent: (agentId) => ipcRenderer.invoke("peonyai:get-agent", agentId),
     createAgent: (request) =>
-        ipcRenderer.invoke("inkwell:create-agent", request),
+        ipcRenderer.invoke("peonyai:create-agent", request),
     updateAgent: (agentId, request) =>
-        ipcRenderer.invoke("inkwell:update-agent", agentId, request),
-    cloneAgent: (agentId) => ipcRenderer.invoke("inkwell:clone-agent", agentId),
+        ipcRenderer.invoke("peonyai:update-agent", agentId, request),
+    cloneAgent: (agentId) => ipcRenderer.invoke("peonyai:clone-agent", agentId),
     uploadAgentAvatar: (file) =>
-        ipcRenderer.invoke("inkwell:upload-agent-avatar", file),
+        ipcRenderer.invoke("peonyai:upload-agent-avatar", file),
+    listKnowledgeBases: () =>
+        ipcRenderer.invoke("peonyai:list-knowledge-bases"),
+    getKnowledgeBase: (knowledgeBaseId) =>
+        ipcRenderer.invoke("peonyai:get-knowledge-base", knowledgeBaseId),
+    createKnowledgeBase: (request) =>
+        ipcRenderer.invoke("peonyai:create-knowledge-base", request),
+    updateKnowledgeBase: (knowledgeBaseId, request) =>
+        ipcRenderer.invoke(
+            "peonyai:update-knowledge-base",
+            knowledgeBaseId,
+            request,
+        ),
+    deleteKnowledgeBase: (knowledgeBaseId) =>
+        ipcRenderer.invoke("peonyai:delete-knowledge-base", knowledgeBaseId),
+    listKnowledgeBaseDocuments: (knowledgeBaseId) =>
+        ipcRenderer.invoke(
+            "peonyai:list-knowledge-base-documents",
+            knowledgeBaseId,
+        ),
+    uploadKnowledgeBaseDocument: (knowledgeBaseId, file) =>
+        ipcRenderer.invoke(
+            "peonyai:upload-knowledge-base-document",
+            knowledgeBaseId,
+            file,
+        ),
+    deleteKnowledgeBaseDocument: (knowledgeBaseId, documentId) =>
+        ipcRenderer.invoke(
+            "peonyai:delete-knowledge-base-document",
+            knowledgeBaseId,
+            documentId,
+        ),
     publishAgent: (agentId, changeSummary) =>
-        ipcRenderer.invoke("inkwell:publish-agent", agentId, changeSummary),
+        ipcRenderer.invoke("peonyai:publish-agent", agentId, changeSummary),
     listAgentVersions: (agentId) =>
-        ipcRenderer.invoke("inkwell:list-agent-versions", agentId),
+        ipcRenderer.invoke("peonyai:list-agent-versions", agentId),
     rollbackAgentVersion: (agentId, versionId, changeSummary) =>
         ipcRenderer.invoke(
-            "inkwell:rollback-agent-version",
+            "peonyai:rollback-agent-version",
             agentId,
             versionId,
             changeSummary,
         ),
     createAgentConversation: (agentId) =>
-        ipcRenderer.invoke("inkwell:create-agent-conversation", agentId),
+        ipcRenderer.invoke("peonyai:create-agent-conversation", agentId),
     listAgentConversations: (agentId) =>
-        ipcRenderer.invoke("inkwell:list-agent-conversations", agentId),
+        ipcRenderer.invoke("peonyai:list-agent-conversations", agentId),
     getAgentConversationMessages: (agentId, conversationId) =>
         ipcRenderer.invoke(
-            "inkwell:get-agent-conversation-messages",
+            "peonyai:get-agent-conversation-messages",
             agentId,
             conversationId,
         ),
     deleteAgentConversationMessage: (agentId, conversationId, messageId) =>
         ipcRenderer.invoke(
-            "inkwell:delete-agent-conversation-message",
+            "peonyai:delete-agent-conversation-message",
             agentId,
             conversationId,
             messageId,
         ),
     clearAgentConversation: (agentId, conversationId) =>
         ipcRenderer.invoke(
-            "inkwell:clear-agent-conversation",
+            "peonyai:clear-agent-conversation",
             agentId,
             conversationId,
         ),
     deleteAgentConversation: (agentId, conversationId) =>
         ipcRenderer.invoke(
-            "inkwell:delete-agent-conversation",
+            "peonyai:delete-agent-conversation",
             agentId,
             conversationId,
         ),
-    chat: (request) => ipcRenderer.invoke("inkwell:chat", request),
+    chat: (request) => ipcRenderer.invoke("peonyai:chat", request),
     getChatRun: (requestId) =>
-        ipcRenderer.invoke("inkwell:get-chat-run", requestId),
+        ipcRenderer.invoke("peonyai:get-chat-run", requestId),
     getActiveAgentChatRun: (agentId) =>
-        ipcRenderer.invoke("inkwell:get-active-agent-chat-run", agentId),
-    stopChat: (requestId) => ipcRenderer.invoke("inkwell:stop-chat", requestId),
+        ipcRenderer.invoke("peonyai:get-active-agent-chat-run", agentId),
+    stopChat: (requestId) => ipcRenderer.invoke("peonyai:stop-chat", requestId),
     onChatRunChanged: (listener) => {
         const handler = (
             _event: Electron.IpcRendererEvent,
@@ -141,10 +172,10 @@ const api: InkwellDesktopApi = {
         ): void => {
             listener(snapshot);
         };
-        ipcRenderer.on("inkwell:chat-run-changed", handler);
+        ipcRenderer.on("peonyai:chat-run-changed", handler);
         return () =>
-            ipcRenderer.removeListener("inkwell:chat-run-changed", handler);
+            ipcRenderer.removeListener("peonyai:chat-run-changed", handler);
     },
 };
 
-contextBridge.exposeInMainWorld("inkwell", api);
+contextBridge.exposeInMainWorld("peonyai", api);

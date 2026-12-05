@@ -16,7 +16,7 @@ upstream:
 downstream: []
 ---
 
-# Inkwell Agent 平台 · 待澄清清单（Open Questions）
+# Peony AI Agent 平台 · 待澄清清单（Open Questions）
 
 > **本文件谁动手 / 在哪填**：
 >
@@ -58,7 +58,7 @@ downstream: []
 ## OQ-002 v1 是否给出最低性能 / 可用性底线
 
 - **问题**：项目负责人声明"非功能要求先不考虑，先把功能实现了"。但**完全不给底线**会导致 H2 / H3 没有任何"何时算实现完成"的客观判据；H4 测试用例也无法判断成败。是否同意给出**最低**底线（"低于该底线即视为不可用"，仅为兜底，非 SLA 承诺）？
-- **为什么需要答**：H4 起草时若没有性能基线，会直接被 H4-TestCaseAuthor 阻塞。
+- **为什么需要答**：H4 起草时若没有性能基线，会直接被 测试设计 阻塞。
 - **影响范围**：REQ-016 多模态、REQ-009 RAG、REQ-013 公开 API、§6 NFR（REQ-011/REQ-012 已于 2026-07-09 推迟至 v2，不再受本条影响，详见 requirements.md §13 第 28 条）。
 - **候选答**：
   - **A**. 同意给出最低兜底（建议：首 token ≤ 10 秒、单工具调用 ≤ 30 秒超时、单编排步数 ≤ 50 步、单编排执行 ≤ 5 分钟、文件上传 ≤ 50 MB / 文件、并发 ≤ 50 在线用户）。后果：H4 有据可测；超出兜底则视为缺陷。
@@ -273,7 +273,7 @@ downstream: []
 ## OQ-010 v1 是否需要"团队共享 Agent 库"独立于"我的 Agent"
 
 - **问题**：用户故事里"显示已经配置的 Agent 列表"——指**我自己的 Agent**，还是**我自己的 + 团队共享的**混在一起？是否需要区分 tab / 视图？
-- **为什么需要答**：决定 H1-UISpecAuthor 起草页面布局时第一屏长什么样。
+- **为什么需要答**：决定 UI 规格作者 起草页面布局时第一屏长什么样。
 - **影响范围**：REQ-002、ui-spec 主界面布局。
 - **候选答**：
   - **A**. 一个混合列表，按 Owner 列与"是否团队共享"标签区分。后果：UI 简单；列表可能拥挤。
@@ -293,7 +293,7 @@ downstream: []
   > Inkwell / Owner
 
 - **卡点等级**：closed 2026-05-08
-- **回写**：requirements.md §4.1 场景 S1 改为三档 tab 描述、§9 决策第 26 条；ui-spec.md / user-flow.md 后续由 `H1-UISpecAuthor` 展开。
+- **回写**：requirements.md §4.1 场景 S1 改为三档 tab 描述、§9 决策第 26 条；ui-spec.md / user-flow.md 后续由 UI 规格作者 展开。
 
 ---
 
@@ -511,7 +511,7 @@ downstream: []
   > Inkwell / Owner
 
 - **卡点等级**：closed 2026-05-08
-- **回写**：ui-spec.md §7 引言显式标注"trace 视觉形态由原型阶段决定，本节仅锁字段"；UI-004 §4.3.5 Skills 加载阶段可视化沿用"形式无关"描述；后续原型阶段产出后由 PrototypeReviewer 协助回写。
+- **回写**：[UI 规格](./ui-spec.md) §7 仅约定 trace 字段；UI-004 §4.3.5 的 Skills 加载状态不限定视觉形态。原型评审后按确认结果更新 UI 规格和验收标准。
 
 ---
 
@@ -626,9 +626,9 @@ downstream: []
 
 > **完成后下一步**：
 >
-> 1. **OQ-001 ~ OQ-010** 已 closed（H1 上半段需求 / 范围层）；**OQ-011 ~ OQ-022** 已 closed（H1 下半段 UI 维度，由 `H1-UISpecAuthor` 在 2026-05-08 整轮回写）。本文件 `status: closed`。
+> 1. **OQ-001 ~ OQ-010** 已 closed（H1 上半段需求 / 范围层）；**OQ-011 ~ OQ-022** 已 closed（H1 下半段 UI 维度，由 UI 规格作者 在 2026-05-08 整轮回写）。本文件 `status: closed`。
 > 2. 4 条原 `blocking`（OQ-013 / OQ-014 / OQ-015 / OQ-017）均已得到明确决策；OQ-018 选择"推迟到原型阶段"，按 OQ-008 同样的处理模式以 `closed` 落账，相关字段在 ui-spec.md §7 仍维持"形式无关"描述。
-> 3. `ui-spec.md` 现在已经满足从 `draft → reviewed` 的硬前提（按 `io-contracts.md` 第 5 节，所有 `blocking` 已关闭）。`status` 字段的实际翻转由人工评审（走 `/log-review` 落 `docs/07-reviews/YYYY-MM-DD-*.md`）后手动改，不由 Agent 改。
-> 4. 影响 H2 的关键决策已在各 OQ "回写" 行标注：OQ-011（沿用 Ant Design Pro 风格作 H2 候选）、OQ-013（React Flow 作图形化编辑组件候选）、OQ-015（v1 不引入 i18n）。`H2-ArchitectAdvisor` 启动时按这三条做 ADR 输入。
-> 5. OQ-017 的 NFR-003 "在途任务" 特例当前只在 ui-spec.md UI-002 / UI-005 落账。若希望 requirements.md NFR-003 字面上也补一句特例说明，可在下一轮由 `H1-RequirementsInterviewer` 在 §9 上游决策记录追加一条；当前不强制。
-> 6. OQ-018 一旦原型出来，由 `PrototypeReviewer` 协助把决定回写到 ui-spec.md §7.1 / §7.2 / AC-052，再把本 OQ 的"回写"行升级为指向具体落点。
+> 3. `ui-spec.md` 的所有 `blocking` 项已关闭，具备人工评审条件。评审结果归档到 `docs/07-reviews/` 后，由 Owner 手动更新 `status`。
+> 4. OQ-011、OQ-013、OQ-015 是当时的 H2 输入；现行架构决策以对应 [ADR](../03-architecture/adr/) 为准。
+> 5. OQ-017 对 NFR-003 的在途任务特例见 [ADR-011](../03-architecture/adr/ADR-011-auto-lock-with-inflight-task-survival.md)。
+> 6. OQ-018 的原型结论确认后，更新 [UI 规格](./ui-spec.md) §7.1、§7.2 和 [AC-052](./acceptance-criteria.md)，并在本 OQ 链接更新的位置。

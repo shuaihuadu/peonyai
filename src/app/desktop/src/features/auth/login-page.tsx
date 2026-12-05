@@ -72,8 +72,8 @@ export function LoginPage({ initiallyOffline = false }: LoginPageProps) {
             theme={{ token: { colorPrimary: "#68469c", colorInfo: "#68469c" } }}
         >
             <main className="login-page">
-                <section className="login-brand" aria-label="Inkwell">
-                    <Typography.Title>Inkwell</Typography.Title>
+                <section className="login-brand" aria-label="Peony AI">
+                    <Typography.Title>Peony AI</Typography.Title>
                     <div className="login-brand-rings" aria-hidden="true" />
                 </section>
 
@@ -83,7 +83,7 @@ export function LoginPage({ initiallyOffline = false }: LoginPageProps) {
                         <header className="login-heading">
                             <img
                                 src="./logo.svg"
-                                alt="Inkwell"
+                                alt="Peony AI"
                                 width="64"
                                 height="64"
                             />

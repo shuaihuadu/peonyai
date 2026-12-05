@@ -1,11 +1,11 @@
-# Inkwell
+# Peony AI
 
 English | [简体中文](README.zh-CN.md)
 
 > [!WARNING]
-> Inkwell is under active development and has not reached a stable release. Features, configuration, database schemas, and public APIs may introduce breaking changes. Do not treat the `main` branch as a stable compatibility baseline.
+> Peony AI is under active development and has not reached a stable release. Features, configuration, database schemas, and public APIs may introduce breaking changes. Do not treat the `main` branch as a stable compatibility baseline.
 
-Inkwell is an agent workspace built on the [Microsoft Agent Framework](https://github.com/microsoft/agent-framework). Teams can deploy it for internal collaboration, while individuals and OPCs (One Person Companies) can self-host it for personal use.
+Peony AI is an agent workspace built on the [Microsoft Agent Framework](https://github.com/microsoft/agent-framework). Teams can deploy it for internal collaboration, while individuals and OPCs (One Person Companies) can self-host it for personal use.
 
 ## Features
 
@@ -33,22 +33,22 @@ Before contributing code, read the [development and branch workflow](CONTRIBUTIN
 Install the [.NET 10 SDK](global.json), Node.js with npm, and Docker Desktop. Then clone the repository, install the Desktop and visual prototype dependencies from their lockfiles, and start the Aspire AppHost:
 
 ```bash
-git clone https://github.com/shuaihuadu/inkwell.git
-cd inkwell
+git clone https://github.com/shuaihuadu/peonyai.git
+cd peonyai
 npm --prefix src/app/desktop ci
-npm --prefix prototypes/inkwell-visual-design ci
-dotnet run --project src/core/Inkwell.AppHost
+npm --prefix prototypes/peonyai-visual-design ci
+dotnet run --project src/core/PeonyAI.AppHost
 ```
 
 Aspire starts the databases, migrations, LiteLLM, observability services, WebApi, Desktop, and visual prototype. The default local LiteLLM master key is `sk-local`. To override it without modifying tracked configuration, use AppHost User Secrets before starting Aspire:
 
 ```bash
-dotnet user-secrets --project src/core/Inkwell.AppHost set "Parameters:litellm-master-key" "<local-litellm-key>"
+dotnet user-secrets --project src/core/PeonyAI.AppHost set "Parameters:litellm-master-key" "<local-litellm-key>"
 ```
 
-Open the LiteLLM Portal at <http://localhost:6804/ui> and sign in with username `admin` and the LiteLLM master key. You can add models and provider credentials in the Portal. Inkwell discovers those models automatically. The AppHost can also generate LiteLLM bootstrap configuration from `LiteLLM:BootstrapModels` in `src/core/Inkwell.AppHost/appsettings.json`; the sample models are disabled by default.
+Open the LiteLLM Portal at <http://localhost:6804/ui> and sign in with username `admin` and the LiteLLM master key. You can add models and provider credentials in the Portal. Peony AI discovers those models automatically. The AppHost can also generate LiteLLM bootstrap configuration from `LiteLLM:BootstrapModels` in `src/core/PeonyAI.AppHost/appsettings.json`; the sample models are disabled by default.
 
-The default Inkwell administrator credentials are `admin` / `admin`. You must change the password after the first sign-in.
+The default Peony AI administrator credentials are `admin` / `admin`. You must change the password after the first sign-in.
 
 Common local endpoints:
 
@@ -61,7 +61,13 @@ Common local endpoints:
 - Tempo: <http://localhost:6807>
 - Loki: <http://localhost:6808>
 
-Port configuration is available in `src/core/Inkwell.AppHost/appsettings.json`.
+Port configuration is available in `src/core/PeonyAI.AppHost/appsettings.json`.
+
+### Upgrading an Inkwell checkout
+
+In local settings and .NET user secrets, rename the `Inkwell` configuration section and `ConnectionStrings:Inkwell` key to `PeonyAI` and `ConnectionStrings:PeonyAI`. For environment variables, use `PeonyAI__`, `ConnectionStrings__PeonyAI`, and `PEONYAI_` in place of `Inkwell__`, `ConnectionStrings__Inkwell`, and `INKWELL_` respectively. Keep existing values, including the database name in connection strings.
+
+The existing Aspire database and volume names, default local upload directory, Redis consumer group, .NET user secret IDs, desktop app ID and local data keys, and HTTP and AG-UI protocol identifiers are retained for compatibility.
 
 ## Desktop Releases
 
@@ -77,7 +83,7 @@ Pull requests targeting `main` that change Desktop files run the same packaging 
 
 The version shown in the About window and installer filenames use the generated release version. The build number comes from the GitHub Actions run number and attempt, and the commit identifier comes from the release workflow commit. The packages use a numeric platform build version in the form `0.0.<run_number>.<run_attempt>` to satisfy macOS `CFBundleVersion` and Windows `FileVersion` requirements.
 
-Windows code signing and macOS notarization are not configured yet, so the packages are intended for alpha testing only. The Desktop application also requires access to a running Inkwell WebApi.
+Windows code signing and macOS notarization are not configured yet, so the packages are intended for alpha testing only. The Desktop application also requires access to a running Peony AI WebApi.
 
 ## Roadmap
 

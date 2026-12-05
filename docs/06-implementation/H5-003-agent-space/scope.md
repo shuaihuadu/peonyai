@@ -22,7 +22,7 @@ downstream:
 
 # H5-003 · Agent 空间与基础管理范围
 
-> 本文件按照 `docs/_templates/implementation-scope.template.md` 编写，用于拆分工程单元，不可直接交给 `h5-coding-executor`。`status` / `reviewers` 由 Owner 人工维护。
+> 本文件按照 `docs/_templates/implementation-scope.template.md` 编写，用于拆分工程单元，不可直接交给 实施人员。`status` / `reviewers` 由 Owner 人工维护。
 
 ## 1. 目标
 

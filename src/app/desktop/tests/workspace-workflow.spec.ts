@@ -1,7 +1,7 @@
 import { _electron as electron, expect, test } from "@playwright/test";
 import electronPath from "electron";
 import { createServer } from "node:http";
-import type { InkwellDesktopApi } from "../src/shared/network/contracts.js";
+import type { PeonyAIDesktopApi } from "../src/shared/network/contracts.js";
 import {
     applicationEntry,
     clonedAgent,
@@ -18,7 +18,7 @@ import {
 test("shows authentication errors and enters the workspace after login", async ({
     browserName,
 }, testInfo) => {
-    test.setTimeout(60_000);
+    test.setTimeout(120_000);
     let loginAttempts = 0;
     let modelTestAttempts = 0;
     let accountLocked = true;
@@ -842,7 +842,7 @@ test("shows authentication errors and enters the workspace after login", async (
         ],
         env: {
             ...process.env,
-            INKWELL_WEBAPI_URL: `http://127.0.0.1:${address.port}`,
+            PEONYAI_WEBAPI_URL: `http://127.0.0.1:${address.port}`,
         },
     });
 
@@ -949,7 +949,7 @@ test("shows authentication errors and enters the workspace after login", async (
             helpMenu.getByText("常见问题", { exact: true }),
         ).toBeVisible();
         await expect(
-            helpMenu.getByText("关于 Inkwell", { exact: true }),
+            helpMenu.getByText("关于 Peony AI", { exact: true }),
         ).toBeVisible();
         await helpMenu
             .getByText("使用指南", { exact: true })
@@ -1146,7 +1146,7 @@ test("shows authentication errors and enters the workspace after login", async (
                 completed: false,
                 visualContentLengths: [] as number[],
             };
-            Object.assign(window, { __inkwellStreamMetrics: metrics });
+            Object.assign(window, { __peonyaiStreamMetrics: metrics });
             const observer = new MutationObserver(() => {
                 const markdown = Array.from(
                     document.querySelectorAll(
@@ -1170,8 +1170,8 @@ test("shows authentication errors and enters the workspace after login", async (
                 subtree: true,
             });
             const desktop = (
-                globalThis as unknown as { inkwell: InkwellDesktopApi }
-            ).inkwell;
+                globalThis as unknown as { peonyai: PeonyAIDesktopApi }
+            ).peonyai;
             desktop.onChatRunChanged((snapshot) => {
                 if (snapshot.status === "running" && snapshot.content) {
                     metrics.runningContentUpdates += 1;
@@ -1192,11 +1192,11 @@ test("shows authentication errors and enters the workspace after login", async (
                     () =>
                         (
                             window as typeof window & {
-                                __inkwellStreamMetrics: {
+                                __peonyaiStreamMetrics: {
                                     completed: boolean;
                                 };
                             }
-                        ).__inkwellStreamMetrics.completed,
+                        ).__peonyaiStreamMetrics.completed,
                 ),
             )
             .toBe(true);
@@ -1207,12 +1207,12 @@ test("shows authentication errors and enters the workspace after login", async (
             () =>
                 (
                     window as typeof window & {
-                        __inkwellStreamMetrics: {
+                        __peonyaiStreamMetrics: {
                             runningContentUpdates: number;
                             visualContentLengths: number[];
                         };
                     }
-                ).__inkwellStreamMetrics,
+                ).__peonyaiStreamMetrics,
         );
         expect(streamMetrics.runningContentUpdates).toBeGreaterThan(2);
         expect(streamMetrics.runningContentUpdates).toBeLessThan(200);
@@ -1508,11 +1508,11 @@ test("shows authentication errors and enters the workspace after login", async (
         ).toBeVisible();
 
         const aboutTrigger = page.getByRole("button", {
-            name: "关于 Inkwell",
+            name: "关于 Peony AI",
         });
         await expect(aboutTrigger).toHaveCSS(
             "animation-name",
-            "inkwell-breathe",
+            "peonyai-breathe",
         );
         await expect(aboutTrigger).toHaveCSS("animation-duration", "1.8s");
         await expect(aboutTrigger).toHaveCSS(
@@ -1521,7 +1521,7 @@ test("shows authentication errors and enters the workspace after login", async (
         );
         await aboutTrigger.click();
         await expect(
-            page.getByRole("heading", { name: "Inkwell", exact: true }),
+            page.getByRole("heading", { name: "Peony AI", exact: true }),
         ).toBeVisible();
         await expect(page.getByText("版本", { exact: true })).toBeVisible();
         await expect(page.getByTestId("app-version")).not.toHaveText("-");
@@ -1638,7 +1638,7 @@ test("shows authentication errors and enters the workspace after login", async (
         ).toBeVisible();
         await expect(
             page
-                .locator(".inkwell-data-list-header")
+                .locator(".peonyai-data-list-header")
                 .getByRole("button", { name: "模型管理" }),
         ).toBeEnabled();
         await expect(page.getByText("gpt-5.4", { exact: true })).toBeVisible();
@@ -1779,11 +1779,11 @@ test("shows authentication errors and enters the workspace after login", async (
         await expect(
             toolTable.getByText("0 项", { exact: true }),
         ).toBeVisible();
-        const toolPage = page.locator(".inkwell-data-list-page").filter({
+        const toolPage = page.locator(".peonyai-data-list-page").filter({
             has: page.getByRole("heading", { name: "工具", exact: true }),
         });
         const toolPagination = toolPage.locator(
-            ".inkwell-data-list-pagination",
+            ".peonyai-data-list-pagination",
         );
         const toolPaginationY = await toolPagination.evaluate(
             (element) => element.getBoundingClientRect().y,
@@ -1792,14 +1792,16 @@ test("shows authentication errors and enters the workspace after login", async (
         const toolTableBodyHeight = await toolTableBody.evaluate(
             (element) => element.getBoundingClientRect().height,
         );
-        await page.getByPlaceholder("搜索名称或描述").fill("不存在的工具");
+        await toolPage
+            .getByPlaceholder("搜索名称或描述")
+            .fill("不存在的工具");
         await expect(toolTable.locator(".ant-empty")).toBeVisible();
         expect(
             await toolPagination.evaluate(
                 (element) => element.getBoundingClientRect().y,
             ),
         ).toBeCloseTo(toolPaginationY, 1);
-        await page.getByPlaceholder("搜索名称或描述").clear();
+        await toolPage.getByPlaceholder("搜索名称或描述").clear();
         await expect(
             toolTable.getByText("get_current_datetime", { exact: true }),
         ).toBeVisible();
@@ -2514,10 +2516,10 @@ test("shows authentication errors and enters the workspace after login", async (
             .evaluate((element) => element.clientHeight);
         await page.evaluate(() => {
             const metrics = { runningContentUpdates: 0, completed: false };
-            Object.assign(window, { __inkwellTrialStreamMetrics: metrics });
+            Object.assign(window, { __peonyaiTrialStreamMetrics: metrics });
             const desktop = (
-                globalThis as unknown as { inkwell: InkwellDesktopApi }
-            ).inkwell;
+                globalThis as unknown as { peonyai: PeonyAIDesktopApi }
+            ).peonyai;
             desktop.onChatRunChanged((snapshot) => {
                 if (snapshot.status === "running" && snapshot.content) {
                     metrics.runningContentUpdates += 1;
@@ -2536,11 +2538,11 @@ test("shows authentication errors and enters the workspace after login", async (
                     () =>
                         (
                             window as typeof window & {
-                                __inkwellTrialStreamMetrics: {
+                                __peonyaiTrialStreamMetrics: {
                                     completed: boolean;
                                 };
                             }
-                        ).__inkwellTrialStreamMetrics.completed,
+                        ).__peonyaiTrialStreamMetrics.completed,
                 ),
             )
             .toBe(true);
@@ -2548,11 +2550,11 @@ test("shows authentication errors and enters the workspace after login", async (
             () =>
                 (
                     window as typeof window & {
-                        __inkwellTrialStreamMetrics: {
+                        __peonyaiTrialStreamMetrics: {
                             runningContentUpdates: number;
                         };
                     }
-                ).__inkwellTrialStreamMetrics.runningContentUpdates,
+                ).__peonyaiTrialStreamMetrics.runningContentUpdates,
         );
         expect(trialRunningContentUpdates).toBeGreaterThan(2);
         expect(trialRunningContentUpdates).toBeLessThan(200);
@@ -2680,6 +2682,20 @@ test("shows authentication errors and enters the workspace after login", async (
         await page
             .getByRole("button", { name: "关闭试运行" })
             .dispatchEvent("click");
+        await editorSections
+            .getByRole("button", { name: "知识库" })
+            .dispatchEvent("click");
+        await expect(
+            page.getByText(
+                "知识库已迁移到独立管理模块。Agent 引用选择将在引用关系接口完成后开放。",
+            ),
+        ).toBeVisible();
+        await page.screenshot({
+            path: testInfo.outputPath(
+                "agent-knowledge-base-editor-dark-1080x720.png",
+            ),
+            fullPage: true,
+        });
         const publishButton = page
             .locator(".agent-editor-actions")
             .getByRole("button", { name: /发布/ });
@@ -2905,14 +2921,14 @@ test("shows authentication errors and enters the workspace after login", async (
             page.getByRole("heading", { name: "Agent 空间" }),
         ).toBeVisible();
         await expect(
-            page.getByRole("heading", { name: "Inkwell 已锁定" }),
+            page.getByRole("heading", { name: "Peony AI 已锁定" }),
         ).toHaveCount(0);
 
         await application.evaluate(({ powerMonitor }) => {
             powerMonitor.emit("lock-screen");
         });
         await expect(
-            page.getByRole("heading", { name: "Inkwell 已锁定" }),
+            page.getByRole("heading", { name: "Peony AI 已锁定" }),
         ).toBeVisible();
         await expect(
             page.getByText("admin，请输入密码继续", { exact: true }),

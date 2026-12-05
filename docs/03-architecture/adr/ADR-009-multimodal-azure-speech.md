@@ -33,7 +33,7 @@ downstream: []
 **语音转文本（ASR）走 Azure AI Speech；图像 / PDF / Office 文件理解走支持多模态的 LLM（Azure OpenAI GPT-4o / GPT-5 类模型）；前端只做"录音 → 后端"的传输，不在客户端做 ASR。**
 
 - 客户端：`MediaRecorder` API 采集 audio/webm；分块（每 200 ms）上传到后端；后端聚合后转 PCM 16 kHz 送 Azure Speech 流式接口。
-- 后端：[Azure.AI.Speech SDK](https://www.nuget.org/packages/Microsoft.CognitiveServices.Speech) 封装在 `Inkwell.Multimodal.Speech` 模块；中文为默认识别语言（[OQ-015](../../01-requirements/open-questions.md) 已锁 zh-CN）。
+- 后端：[Azure.AI.Speech SDK](https://www.nuget.org/packages/Microsoft.CognitiveServices.Speech) 封装在 `PeonyAI.Multimodal.Speech` 模块；中文为默认识别语言（[OQ-015](../../01-requirements/open-questions.md) 已锁 zh-CN）。
 - 文件输入：客户端上传到后端 [`IFileStorageProvider`](./ADR-015-object-storage-provider-switchable.md)（在当前部署下按配置路由到 LocalFileSystem / Azure Blob / MinIO 三 Provider 之一），得到预签名下载 URL；后端把该 URL 作为多模态消息的 image_url / file 元素传给 Azure OpenAI（仅当模型支持 vision 能力）。
 - 降级（[EX-004](../../01-requirements/requirements.md)）：
   - 麦克风权限拒：UI 把麦克风按钮置灰 + tooltip 提示原因

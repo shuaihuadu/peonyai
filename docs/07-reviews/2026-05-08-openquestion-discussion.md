@@ -21,7 +21,7 @@ downstream: []
 
 ## 1. 基本信息
 
-- 项目名称：Inkwell Agent Platform
+- 项目名称：Peony AI Agent Platform
 - 评审阶段：H1 需求层（含 H1 上半段需求/范围 + H1 下半段 UI 维度）
 - 评审对象：[`docs/01-requirements/open-questions.md`](../01-requirements/open-questions.md) 中 OQ-001 ~ OQ-022 共 22 条待澄清问题
 - 评审时间：2026-05-07（第一次会议，决议 OQ-001 / OQ-002）；2026-05-08（第二次会议，决议 OQ-003 ~ OQ-022）
@@ -53,7 +53,7 @@ downstream: []
 - [ ] Rejected：不通过，必须返工
 - [ ] Pending：信息不足，暂缓决策
 
-> 22 条 OQ 全部 closed；三份 H1 下游产物的回写已由 H1-UISpecAuthor 同日完成；H1 阶段满足"`blocking` 级 OQ 全部解答"的硬前提，可流向 H2。`status: draft → reviewed` 的 frontmatter 翻转由 Owner 在本归档落档后人工执行（参见 `.he/HANDBOOK.md` Q7）。
+> 22 条 OQ 全部 closed，三份 H1 下游产物也已于同日完成回写。H1 阶段满足「`blocking` 级 OQ 全部解答」的前提，可流向 H2。评审归档后由 Owner 手工更新 `status`。
 
 ## 4. 通过项
 
@@ -158,13 +158,13 @@ downstream: []
 | 切回 `H1-RequirementsInterviewer` 在 [`requirements.md`](../01-requirements/requirements.md) NFR-003 字面追加 OQ-017 特例（在途任务保留到完成 / 失败），并把该追加记入 §9 上游决策记录 | Inkwell / Owner | `<TBD-未指定>` | requirements.md NFR-003 文字含特例；§9 新增一条 |
 | 原型 reviewed 后由 `PrototypeReviewer` 回写 [`ui-spec.md`](../01-requirements/ui-spec.md) §7.1 / §7.2 / [`acceptance-criteria.md`](../01-requirements/acceptance-criteria.md) AC-052，并把 [`open-questions.md`](../01-requirements/open-questions.md) OQ-018 "回写"行升级为指向具体落点 | Inkwell / PrototypeReviewer | `<TBD-未指定>` | OQ-018 "回写"行不再是"原型阶段决定"占位 |
 
-> 上述 4 条动作建议由 Owner 同步登记到 [`docs/06-tasks/task-board.md`](../06-tasks/task-board.md)：可立即开工的进第 1 节"在跑任务"；需要人拍板的（如 H2 ADR 启动时机）进第 2 节"等待人工决策"。本归档不替代 task-board，两边脱钩 = 评审过了但没人推进。
+> 上表保留当时的后续动作。需要继续跟进的事项由 Owner 在相应产物的决策记录中确认；当前实施任务见[实施索引](../06-implementation/README.md)。
 
 ## 9. 备注
 
 - **原始素材边界声明**：本次评审的会议原始纪要保存在云端 Teams Meeting 录音 / 笔记，未在本归档内嵌；本归档基于 [`open-questions.md`](../01-requirements/open-questions.md) 中 OQ-001 ~ OQ-022 各条已书面化的 `回答 / 决策日期 / 决策人` 字段做事实抽取，不含逐条发言原话。如未来需要逐条发言审计，请回到云端原始纪要。
-- **`/log-review` 流程边界**：`/log-review` 模板第 3 节"关键发言（按时间序）"在本归档以"§4 通过项 + §7 决策记录"两节合并替代——因为本次评审的输出形态是结构化的 OQ 决议（每条 OQ 卡片本身就是发言人 → 内容引用的等价物），单独再做一遍逐条发言搬运会重复且不增加追溯价值。如未来评审形态是自由讨论而非 OQ 闭合，仍按 `/log-review` 第 3 节走逐条发言归档。
-- **未关联凭证**：本归档 frontmatter `downstream` 为空、§2 评审材料中"架构说明 / 详细设计 / 测试用例 / 代码提交"为 `<无>`——对齐当前 Inkwell 仓库尚未进入 H2 / H3 / H4 / H5 的真实状态；后续阶段产物出现后由 `hx-doc-gardener` 在周期性梳理时回填本归档 §2 与 frontmatter `downstream`。
+- **纪要组织**：本次评审采用结构化 OQ 决议；关键发言及决定分见 §4 通过项和 §7 决策记录，不重复逐条转录。
+- **评审时尚无下游凭证**：本归档的 `downstream` 与第 2 节反映会议当时的材料。后续架构和实施进度分别见[架构总览](../03-architecture/architecture.md)和[实施索引](../06-implementation/README.md)。
 
 ## 10. 待澄清
 

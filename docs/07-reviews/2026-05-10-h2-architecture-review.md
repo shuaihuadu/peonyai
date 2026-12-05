@@ -25,7 +25,7 @@ downstream: []
 
 ## 1. 基本信息
 
-- 项目名称：Inkwell Agent Platform
+- 项目名称：Peony AI Agent Platform
 - 评审阶段：H2 架构层
 - 评审对象：[`docs/03-architecture/`](../03-architecture/) 4 主文档 + 16 ADR
 - 评审时间：2026-05-10（评审时长 ≈ 4 小时，TBD-A03 已补全 2026-05-10）
@@ -101,40 +101,40 @@ downstream: []
 
 - **DEC-A01** — 接受 H2 全部产物为 reviewed；理由：整体核查后无返工 / 无修改 / 无延后。
 - **DEC-A02** — 不在本次评审追加新 OQ / ADR / RISK；理由：现有 7 OQ + 16 ADR + 13 RISK 已覆盖 v1 范围决策。
-- **DEC-A03** — 进入 H3 前补建 [`inkwell/AGENTS.md`](../../) 的"模块边界 / 禁区"；理由：run-gate H2 非阻塞建议；H3 / H5 隐性输入。
+- **DEC-A03** — 进入 H3 前补建 [`peonyai/AGENTS.md`](../../) 的"模块边界 / 禁区"；理由：run-gate H2 非阻塞建议；H3 / H5 隐性输入。
 
 替代方案 / 选型放弃理由 已在 [tech-selection.md §1~§18 六字段表](../03-architecture/tech-selection.md) 与各 ADR §备选项 中逐条列出，本节不重复。
 
 ## 8. 下一步动作
 
-- **N-A01** 复核 `/run-gate H2` 至全 PASS
+- **N-A01** 复核 H2 的 12 项架构检查
   - 负责人：Inkwell / Owner
   - 截止：`<TBD-未指定>`
-  - 验收：`/run-gate H2` 输出无 FAIL
-  - 状态：✅ 已完成 2026-05-10（`/run-gate H2` 12/12 PASS，无 FAIL / 无 UNKNOWN）
+  - 验收：所有检查项通过，无 FAIL 或 UNKNOWN
+  - 状态：✅ 已完成 2026-05-10（12/12 PASS，无 FAIL / 无 UNKNOWN）
 - **N-A02** 选定首个 H3 feature 启动 `H3-DetailedDesignReviewer`
   - 负责人：Inkwell / Owner
   - 截止：`<TBD-未指定>`
   - 验收：`docs/04-detailed-design/<feature>/HD-NNN.md` 出现 draft
-- **N-A03** 补建 `inkwell/AGENTS.md` §4 模块边界 / 禁区
+- **N-A03** 补建 `peonyai/AGENTS.md` §4 模块边界 / 禁区
   - 负责人：Inkwell / Owner
   - 截止：`<TBD-未指定>`
   - 验收：文件存在 + 反写 H2 决策
   - 状态：✅ 已完成 2026-05-10（实际落在 [AGENTS.md §3 模块边界 / 禁区](../../AGENTS.md)，与原文 "§4" 仅章节号偏移；反写 21 ADR + 8 OQ-A 满足验收）
 
-> 上述 3 条 owner / due 在本次评审中未明确指定，按 `/log-review` 第 3 条规则标 `<TBD-未指定>` 并同步到 §9 待澄清；正式开工前需要在 [`docs/06-tasks/task-board.md`](../06-tasks/) 登记并补 due。**2026-05-10 进度更新**：N-A01 / N-A03 已就地完成（见各条 "状态" 行），N-A02 仍 pending，待 H3 启动时由 `h3-detailed-design-author` 起首卡时一并落 [`task-board.md`](../06-tasks/)。
+> 上述 3 条的负责人和截止日期在本次评审中未明确指定，列入 §9 待澄清。**2026-05-10 进度更新**：N-A01 / N-A03 已完成，N-A02 仍 pending，待 H3 启动时登记。
 
 ## 9. 备注 / 待澄清
 
-本次原始记录仅一句话："项目 Owner 对整体架构进行评审，并且聘请第三方专家一起，架构评审通过"。以下信息缺失，按 `/log-review` 第 3、4 条规则不替用户编，统一进待澄清：
+本次原始记录仅一句话："项目 Owner 对整体架构进行评审，并且聘请第三方专家一起，架构评审通过"。以下缺失信息留待澄清：
 
 - **TBD-A01** 第三方专家姓名 / 公司 / 公开身份 · 影响：出席人字段精度 · 责任人：Inkwell / Owner · **→ resolved 2026-05-10**：“Inkwell”（Owner 口述原文；如需补充公司 / 公开身份可走后续 errata）
 - **TBD-A02** 评审地点（线上 / 现场 / 异步） · 影响：§1 评审地点字段精度 · 责任人：Inkwell / Owner · **→ resolved 2026-05-10**：线上
 - **TBD-A03** 评审时长 + 关键发言原话 · 影响：原始发言无法落档，本归档不写§"关键发言" · 责任人：Inkwell / Owner · **→ resolved 2026-05-10**：评审时长 ≈ 4 小时；原话内容概要（Owner 口述转述）—“使用 Provider 模式，支持存储、队列、缓存”；该概要与 [ADR-004](../03-architecture/adr/ADR-004-data-store-provider-switchable-ef-core.md) / [ADR-015](../03-architecture/adr/ADR-015-object-storage-provider-switchable.md) / [ADR-016](../03-architecture/adr/ADR-016-cache-provider-redis.md) / [ADR-017](../03-architecture/adr/ADR-017-backend-module-topology-ports-and-adapters.md) / [ADR-018](../03-architecture/adr/ADR-018-queue-abstraction-channels-default.md) / [ADR-021](../03-architecture/adr/ADR-021-efcore-persistence-shared-base-and-provider-csproj-layout.md) 锁定的 Ports & Adapters + 多 Provider 拓扑一致。
 - **TBD-A04** 是否有未决争议（即便结论 Approved） · 影响：是否补"争议未决"小节 · 责任人：Inkwell / Owner + Inkwell（第三方专家） · **→ resolved 2026-05-10**：无未决争议（与 §3 评审结论一致 — Owner + Inkwell（第三方专家）整体接受、无修改 / 无返工 / 无延后；不补"争议未决"小节）
-- **TBD-A05** §8 下一步动作的具体 owner / due · 影响：task-board 登记前必须补 · 责任人：Inkwell / Owner · **→ resolved 2026-05-10**：N-A01 ✅ 已完成（`/run-gate H2` 12/12 PASS）；N-A03 ✅ 已完成（[AGENTS.md §3 模块边界 / 禁区](../../AGENTS.md) 已就绪，原文 "§4" 章节号小偏移已记入各条状态行）；N-A02 仍 pending（owner = Inkwell / Owner，due = 进入 H3 起步任务时由 `h3-detailed-design-author` 在 [`task-board.md`](../06-tasks/) 登记并补 due）
+- **TBD-A05** §8 下一步动作的具体负责人和截止日期 · 责任人：Inkwell / Owner · **→ resolved 2026-05-10**：N-A01 ✅ 已完成（12/12 PASS）；N-A03 ✅ 已完成（[AGENTS.md §3 模块边界 / 禁区](../../AGENTS.md) 已就绪）；N-A02 仍 pending，由 Owner 在 H3 起步时登记并补截止日期。
 
-上述任意一项被补全后，可由 `hx-doc-gardener` 或 Owner 手工对本归档做 in-place 修订，并在 frontmatter 加 `updated:` 字段。
+上述任意一项补全后，可经 Owner 确认更新本归档，并记录更新日期。
 
 ## 10. Errata（不修改 §4 历史快照）
 
@@ -155,7 +155,7 @@ downstream: []
 - **ADR 入口**：[ADR-022](../03-architecture/adr/ADR-022-entity-domain-mapper-selection.md)
 - **status 翻转**：`proposed` → `accepted`，2026-05-11
 - **reviewers**：`[ Inkwell ]`（与 architecture.md / risk-analysis.md / tech-selection.md 一致）
-- **决策一句话**：业务命名空间通过手写扩展方法（`Entity.ToModel()` / `Model.ToEntity()` / `IQueryable<Entity>.SelectAsModel()`）在 `providers/Persistence/Inkwell.Persistence.EFCore/Mapping/` 集中维护映射，禁外部映射库（AutoMapper / Mapperly / Mapster）。
+- **决策一句话**：业务命名空间通过手写扩展方法（`Entity.ToModel()` / `Model.ToEntity()` / `IQueryable<Entity>.SelectAsModel()`）在 `providers/Persistence/PeonyAI.Persistence.EFCore/Mapping/` 集中维护映射，禁外部映射库（AutoMapper / Mapperly / Mapster）。
 - **4 条核心边界**：
   1. 业务接口（`IXxxRepository` / Service 方法）只见 Model，不见 Entity
   2. 必须三方法齐备（`ToModel` / `ToEntity` / `SelectAsModel`，后者下推为 SQL 列投影）
@@ -165,7 +165,7 @@ downstream: []
   1. [`adr/README.md`](../03-architecture/adr/README.md) — 索引行 status: `proposed` → `accepted`；依赖树 ADR-021 子节点 +ADR-022
   2. [`tech-selection.md`](../03-architecture/tech-selection.md) — §0 摘要表 +"Entity ↔ Model mapper" 行；§22 自检 ADR 数 21 → 22
   3. [`risk-analysis.md`](../03-architecture/risk-analysis.md) — §0 摘要表 +RISK-018（新 mixin 扫漏占位）；§1 自检 17 → 18
-  4. [`AGENTS.md`](../../AGENTS.md) — 顶部 callout 第五轮；§3.1 ADR 数 21 → 22 + `Inkwell.Persistence.EFCore/` 描述加 `Mapping/` + `Repositories/` 子目录；§4 ADR 总数 20 → 22
+  4. [`AGENTS.md`](../../AGENTS.md) — 顶部 callout 第五轮；§3.1 ADR 数 21 → 22 + `PeonyAI.Persistence.EFCore/` 描述加 `Mapping/` + `Repositories/` 子目录；§4 ADR 总数 20 → 22
 - **下游待落（draft @ H3）**：HD-002 §3.2 / §4.1 / §11、HD-009 §3.9 / §3.3、`database-design.md`、`file-structure.md`
 - **新增风险**：[RISK-018](../03-architecture/risk-analysis.md) — `MissingMixinFieldAnalyzer` 未激活占位（v1 不阻塞，HD-009 §3.9 mapping 公约 + §10 grep C1/C2 + PR template + tech-debt-tracker 跨 sprint review 兜底；v2 增量 mixin 时需同期起 ADR + 激活 analyzer）
 - **授权依据**：Owner 在本次增量评审中显式确认"ADR-022 已经审核通过"；reviewers + 同步策略走 picker 拍板，跟 ADR-017~021 "Owner 一次性授权 / callout 声明 / 评审记录复核" 先例一致。

@@ -23,13 +23,13 @@ downstream:
 
 ## 上下文
 
-Inkwell 的模型管理页、Agent 设计页和 Agent 执行都需要使用同一份实时模型信息。模型的 Endpoint、Deployment、API Key、路由、重试、fallback 和预算由 LiteLLM Portal 管理；Inkwell 不应再保存一份模型目录或上游连接配置。
+Peony AI 的模型管理页、Agent 设计页和 Agent 执行都需要使用同一份实时模型信息。模型的 Endpoint、Deployment、API Key、路由、重试、fallback 和预算由 LiteLLM Portal 管理；Peony AI 不应再保存一份模型目录或上游连接配置。
 
 同时，未来可能需要不经过 LiteLLM，直接接入 Azure OpenAI、Anthropic 或 Qwen。业务代码不能依赖某个厂商 SDK，也不能把 Chat、Embedding、图片生成和视频生成强塞进一个只有 Chat 语义的接口。
 
 ## 决策
 
-**在 `Inkwell.Abstractions` 定义 `ILLMProvider` 模型发现端口，并按执行能力拆分 `IChatLLMProvider`、`IEmbeddingLLMProvider`、`IImageGenerationLLMProvider` 和 `IVideoGenerationLLMProvider`。v1 只注册 `LiteLLMProvider`；模型列表实时读取 LiteLLM，Agent 仅持久化 `modelId`。**
+**在 `PeonyAI.Abstractions` 定义 `ILLMProvider` 模型发现端口，并按执行能力拆分 `IChatLLMProvider`、`IEmbeddingLLMProvider`、`IImageGenerationLLMProvider` 和 `IVideoGenerationLLMProvider`。v1 只注册 `LiteLLMProvider`；模型列表实时读取 LiteLLM，Agent 仅持久化 `modelId`。**
 
 ```mermaid
 flowchart LR
@@ -53,8 +53,8 @@ flowchart LR
 ### 事实源和持久化
 
 - LiteLLM Portal/数据库是 v1 唯一模型与路由事实源。
-- Inkwell 不持久化模型目录、能力、Provider、Endpoint、Deployment 或 API Key。
-- Agent 草稿和版本只保存 `AgentModelOptions.ModelId` 与调用参数。`modelId` 是对外部模型的引用，不是 Inkwell 模型实体主键。
+- Peony AI 不持久化模型目录、能力、Provider、Endpoint、Deployment 或 API Key。
+- Agent 草稿和版本只保存 `AgentModelOptions.ModelId` 与调用参数。`modelId` 是对外部模型的引用，不是 Peony AI 模型实体主键。
 - 模型被删除或改名后，旧 Agent 执行由 Provider 返回明确错误；不自动切换到其他模型。
 
 ### Provider 端口
@@ -71,13 +71,13 @@ flowchart LR
 
 公共 `LLMModel` 同时包含：
 
-- `Category`：Inkwell 归一化产品分类，首期支持 `Unknown`、`Chat`、`Embedding`、`ImageGeneration`、`VideoGeneration`。
+- `Category`：Peony AI 归一化产品分类，首期支持 `Unknown`、`Chat`、`Embedding`、`ImageGeneration`、`VideoGeneration`。
 - `ProviderMode`：Provider 返回的原始开放字符串，未知值不得丢失。
 - token 上限和工具、视觉、结构化输出、推理能力；无法确定时使用 `null`，不得误报为 `false`。
 
 LiteLLM mode 映射：
 
-| LiteLLM mode | Inkwell category |
+| LiteLLM mode | Peony AI category |
 | --- | --- |
 | `chat`、`responses`、`completion` | `Chat` |
 | `embedding` | `Embedding` |
@@ -109,7 +109,7 @@ Vision 是 Chat 模型的输入能力，不等于图片生成类别。Chat Compl
 
 ### 正面
 
-- LiteLLM Portal 添加模型后，模型管理页和 Agent 设计页立即看到同一模型，不需要 Inkwell 二次配置。
+- LiteLLM Portal 添加模型后，模型管理页和 Agent 设计页立即看到同一模型，不需要 Peony AI 二次配置。
 - 业务层只依赖稳定端口和 `Microsoft.Extensions.AI` 抽象。
 - 删除多来源 Registry、metadata 覆盖、`RuntimeId` 路由和原生连接旁路，降低状态不一致风险。
 - 模型类别可以服务 Chat Agent、Embedding、图片和视频等不同产品入口。
@@ -130,7 +130,7 @@ Vision 是 Chat 模型的输入能力，不等于图片生成类别。Chat Compl
 
 不采用。Chat、Embedding、图片和视频的同步/异步语义不同，巨型接口会迫使部分 Provider 对不支持的方法抛异常。
 
-### Inkwell 保存 LiteLLM 配置副本
+### Peony AI 保存 LiteLLM 配置副本
 
 不采用。它会产生双事实源并扩大凭据暴露面。
 

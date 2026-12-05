@@ -34,10 +34,10 @@ downstream: []
 
 | 路径 / 符号 | 当前职责 | 对应目标 |
 | --- | --- | --- |
-| `Inkwell.Abstractions/LLM` | `ILLMProvider`、`IChatLLMProvider`、公共模型、分类、测试结果和管理元数据 | 可替换 Provider 端口 |
-| `providers/LLM/Inkwell.LLM.LiteLLM` | 实时合并模型与 group 信息、归一化分类、创建 `IChatClient`、连通性测试 | LiteLLM 事实源 |
-| `Inkwell.Core/AgentRuntime` | 校验 Chat 分类并构建 MAF `AIAgent` | Agent 执行 |
-| `Inkwell.WebApi/Controllers/ModelsController` | 已认证列表/详情/管理元数据和按用户限流的 Member 连通性测试 | 模型管理 API |
+| `PeonyAI.Abstractions/LLM` | `ILLMProvider`、`IChatLLMProvider`、公共模型、分类、测试结果和管理元数据 | 可替换 Provider 端口 |
+| `providers/LLM/PeonyAI.LLM.LiteLLM` | 实时合并模型与 group 信息、归一化分类、创建 `IChatClient`、连通性测试 | LiteLLM 事实源 |
+| `PeonyAI.Core/AgentRuntime` | 校验 Chat 分类并构建 MAF `AIAgent` | Agent 执行 |
+| `PeonyAI.WebApi/Controllers/ModelsController` | 已认证列表/详情/管理元数据和按用户限流的 Member 连通性测试 | 模型管理 API |
 | `src/app/desktop/src/features/models` | 搜索、分类筛选、能力展示、详情、Dashboard 外链与 Member 测试 | 模型管理界面 |
 | `agent-workspace.tsx` | Agent 设计仅展示 Chat 类模型 | Agent 设计 |
 
@@ -47,11 +47,11 @@ downstream: []
 
 | 验证项 | 命令或范围 | 结果 |
 | --- | --- | --- |
-| Solution build | `dotnet build Inkwell.slnx --no-restore` | 成功 |
+| Solution build | `dotnet build PeonyAI.slnx --no-restore` | 成功 |
 | LiteLLM Provider | `LiteLLMProviderTests` | 8/8 通过 |
 | ModelsController | `ModelsControllerTests` | 5/5 通过 |
-| Core 完整回归 | `dotnet test tests/Inkwell.Core.Tests/Inkwell.Core.Tests.csproj --no-restore` | 24/24 通过 |
-| WebApi 完整回归 | `dotnet test tests/Inkwell.WebApi.Tests/Inkwell.WebApi.Tests.csproj --no-restore` | 18/18 通过 |
+| Core 完整回归 | `dotnet test tests/PeonyAI.Core.Tests/PeonyAI.Core.Tests.csproj --no-restore` | 24/24 通过 |
+| WebApi 完整回归 | `dotnet test tests/PeonyAI.WebApi.Tests/PeonyAI.WebApi.Tests.csproj --no-restore` | 18/18 通过 |
 | Desktop lint | `npm run lint` | 通过 |
 | Desktop production build | `npm run build` | 通过 |
 | Electron E2E | `npm run test:e2e` | 3/3 通过；覆盖模型详情、Super/Member 测试入口和 1080x720 无页面级横向溢出 |

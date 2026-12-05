@@ -2,10 +2,10 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Inkwell: Aspire AppHost",
+      "name": "PeonyAI: Aspire AppHost",
       "type": "dotnet",
       "request": "launch",
-      "projectPath": "${workspaceFolder}/src/core/Inkwell.AppHost/Inkwell.AppHost.csproj"
+      "projectPath": "${workspaceFolder}/src/core/PeonyAI.AppHost/PeonyAI.AppHost.csproj"
     }
   ]
 }

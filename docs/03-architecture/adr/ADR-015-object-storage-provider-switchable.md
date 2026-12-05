@@ -32,15 +32,15 @@ Owner 在 H2 阶段提出新决议：文件存储应与关系层同构，提供�
 
 **文件存储采用 `IFileStorageProvider` 抽象 + 三 Provider 切换实现：**
 
-- **`LocalFileSystem`**：写入本地磁盘（默认路径 `./data/objects/`，可通过 `Inkwell:FileStorage:Local:RootPath` 配置）。用于单元测试 / 单体部署 / 完全离线场景；类比 [ADR-004](./ADR-004-data-store-provider-switchable-ef-core.md) 的 InMemory Provider。
+- **`LocalFileSystem`**：写入本地磁盘（默认路径 `./data/objects/`，可通过 `PeonyAI:FileStorage:Local:RootPath` 配置）。用于单元测试 / 单体部署 / 完全离线场景；类比 [ADR-004](./ADR-004-data-store-provider-switchable-ef-core.md) 的 InMemory Provider。
 - **`AzureBlob`**：[Azure Blob Storage](https://learn.microsoft.com/azure/storage/blobs/)，prod 锁 Azure 客户使用；dev 也可对接 [Azurite emulator](https://learn.microsoft.com/azure/storage/common/storage-use-azurite)。
 - **`MinIO`**：[MinIO](https://min.io/)（S3 兼容），dev 默认跑在 Compose；prod 给“自建 K8s / 不出 Azure”的客户使用。
 
-切换由 `appsettings.json` 的 `Inkwell:FileStorage:Provider` 字段（值域 `LocalFileSystem` / `AzureBlob` / `MinIO`）控制。
+切换由 `appsettings.json` 的 `PeonyAI:FileStorage:Provider` 字段（值域 `LocalFileSystem` / `AzureBlob` / `MinIO`）控制。
 
 ### 抽象接口（最小必要面）
 
-> **2026-05-11 errata**（[HD-003 §1.4 偏离表](../../04-detailed-design/Inkwell.Abstractions/HD-003-Inkwell.Abstractions-file-storage-port.md) + [design-review-report §7.3 B4](../../04-detailed-design/design-review-report.md#7-hd-003-filestorage-port-增量评审2026-05-11)）：下方代码块为 H2 示意骨架。H3 [HD-003 §3.1](../../04-detailed-design/Inkwell.Abstractions/HD-003-Inkwell.Abstractions-file-storage-port.md) 以 ABI 锁定为准，在本骨架上作三处精化（不动本 ADR 主决策及状态）：(1) 参数名 `meta` → `metadata`（避 MAF `Microsoft.Agents.AI.Metadata` 同名冲突 + 源代码可读性）；(2) 参数名 `prefix` → `keyPrefix`（表达 key prefix 语义）；(3) `UploadAsync` 返回类型 `Task<FileUploadResult>` → `Task<Result<FileUploadResult>>` + `DownloadAsync` `Task<Stream>` → `Task<Result<FileDownloadResponse>>`（按 [HD-001 §5.2](../../04-detailed-design/Inkwell.Abstractions/HD-001-Inkwell.Abstractions-foundation.md) 重负荷锁 `Result<T>` + picker Q2 含元数据避免二次 HEAD）。三 Provider 实现及下游 HD 均以 [HD-003 §3.1](../../04-detailed-design/Inkwell.Abstractions/HD-003-Inkwell.Abstractions-file-storage-port.md) ABI 为准。
+> **2026-05-11 errata**（[HD-003 §1.4 偏离表](../../04-detailed-design/PeonyAI.Abstractions/HD-003-PeonyAI.Abstractions-file-storage-port.md) + [design-review-report §7.3 B4](../../04-detailed-design/design-review-report.md#7-hd-003-filestorage-port-增量评审2026-05-11)）：下方代码块为 H2 示意骨架。H3 [HD-003 §3.1](../../04-detailed-design/PeonyAI.Abstractions/HD-003-PeonyAI.Abstractions-file-storage-port.md) 以 ABI 锁定为准，在本骨架上作三处精化（不动本 ADR 主决策及状态）：(1) 参数名 `meta` → `metadata`（避 MAF `Microsoft.Agents.AI.Metadata` 同名冲突 + 源代码可读性）；(2) 参数名 `prefix` → `keyPrefix`（表达 key prefix 语义）；(3) `UploadAsync` 返回类型 `Task<FileUploadResult>` → `Task<Result<FileUploadResult>>` + `DownloadAsync` `Task<Stream>` → `Task<Result<FileDownloadResponse>>`（按 [HD-001 §5.2](../../04-detailed-design/PeonyAI.Abstractions/HD-001-PeonyAI.Abstractions-foundation.md) 重负荷锁 `Result<T>` + picker Q2 含元数据避免二次 HEAD）。三 Provider 实现及下游 HD 均以 [HD-003 §3.1](../../04-detailed-design/PeonyAI.Abstractions/HD-003-PeonyAI.Abstractions-file-storage-port.md) ABI 为准。
 
 ```csharp
 public interface IFileStorageProvider
@@ -115,7 +115,7 @@ public interface IFileStorageProvider
 
 ### 负面
 
-- 三 Provider 实现 + 集成测试 matrix 是真实工作量；通过把“预签名 URL + Stream 上传 + 列表分页”等公共契约写死在 [`Inkwell.FileStorage.Tests.Contract`](../../01-requirements/repo-impact-map.md) 包里、所有 Provider 都跑相同 contract test 来缓解。详见 [RISK-011](../risk-analysis.md)。
+- 三 Provider 实现 + 集成测试 matrix 是真实工作量；通过把“预签名 URL + Stream 上传 + 列表分页”等公共契约写死在 [`PeonyAI.FileStorage.Tests.Contract`](../../01-requirements/repo-impact-map.md) 包里、所有 Provider 都跑相同 contract test 来缓解。详见 [RISK-011](../risk-analysis.md)。
 - `LocalFileSystem` 的"预签名 URL"是模拟实现（短期签名 Token + 后端中转）— 性能弱于真正的对象存储直传；该 Provider 仅推荐单实例 / 测试场景。
 - Helm Chart 需要支持三 Provider 的 values 模板（凭据来源 / 持久化 / Bucket 初始化）；H3 详细设计要把这部分作为独立任务交付。
 

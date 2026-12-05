@@ -39,6 +39,10 @@ import type {
     CreateAccountRequest,
     GlobalApiError,
     IssuedCredential,
+    KnowledgeBase,
+    KnowledgeBaseDocument,
+    KnowledgeBaseDocumentUploadFile,
+    KnowledgeBaseUpsertRequest,
     LLMModel,
     LLMModelTestResult,
     LLMProviderManagementInfo,
@@ -48,18 +52,12 @@ import type {
     UnlockResult,
     UserListItem,
 } from "../src/shared/network/contracts.js";
-import {
-    addAguiTokenUsage,
-    type AguiTokenUsage,
-} from "./chat-token-usage.js";
+import { addAguiTokenUsage, type AguiTokenUsage } from "./chat-token-usage.js";
 import { toToolRunActivity } from "./chat-tool-activity.js";
-import {
-    nextConnectionSnapshot,
-    toGlobalApiError,
-} from "./network-status.js";
+import { nextConnectionSnapshot, toGlobalApiError } from "./network-status.js";
 
-declare const __INKWELL_BUILD_NUMBER__: string;
-declare const __INKWELL_COMMIT_SHA__: string;
+declare const __PEONYAI_BUILD_NUMBER__: string;
+declare const __PEONYAI_COMMIT_SHA__: string;
 
 app.setName("Inkwell");
 
@@ -71,7 +69,7 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 const apiBaseUrl = (
-    process.env.INKWELL_WEBAPI_URL ?? "http://localhost:6801"
+    process.env.PEONYAI_WEBAPI_URL ?? "http://localhost:6801"
 ).replace(/\/$/, "");
 const authSessionFileName = "auth-session.bin";
 const idleLockMilliseconds = 60 * 60 * 1000;
@@ -283,7 +281,7 @@ const normalizePersistedChatMessages = (
 const sendChatRunSnapshot = (snapshot: ChatRunSnapshot): void => {
     const value = copyChatRunSnapshot(snapshot);
     for (const window of BrowserWindow.getAllWindows()) {
-        window.webContents.send("inkwell:chat-run-changed", value);
+        window.webContents.send("peonyai:chat-run-changed", value);
     }
 };
 
@@ -375,14 +373,14 @@ const getSafeErrorReason = async (response: Response): Promise<string> => {
 
 const broadcastAuthState = (): void => {
     for (const window of BrowserWindow.getAllWindows()) {
-        window.webContents.send("inkwell:auth-state-changed", authSnapshot);
+        window.webContents.send("peonyai:auth-state-changed", authSnapshot);
     }
 };
 
 const broadcastConnectionState = (): void => {
     for (const window of BrowserWindow.getAllWindows()) {
         window.webContents.send(
-            "inkwell:connection-state-changed",
+            "peonyai:connection-state-changed",
             connectionSnapshot,
         );
     }
@@ -396,13 +394,14 @@ const setConnectionResult = (succeeded: boolean): void => {
     );
     connectionSnapshot = next.snapshot;
     consecutiveConnectionFailures = next.consecutiveFailures;
-    if (connectionSnapshot.status !== previousStatus) broadcastConnectionState();
+    if (connectionSnapshot.status !== previousStatus)
+        broadcastConnectionState();
 };
 
 const broadcastGlobalApiError = (error: GlobalApiError | null): void => {
     globalApiError = error;
     for (const window of BrowserWindow.getAllWindows()) {
-        window.webContents.send("inkwell:global-api-error", error);
+        window.webContents.send("peonyai:global-api-error", error);
     }
 };
 
@@ -517,7 +516,7 @@ const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
         method !== "GET" &&
         method !== "HEAD"
     ) {
-        throw new Error("Inkwell API is unavailable.");
+        throw new Error("Peony AI API is unavailable.");
     }
 
     let response: Response;
@@ -568,7 +567,7 @@ const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
         throw new ApiRequestError(
             response.status,
             detail ||
-                `Inkwell API request failed with status ${response.status}.`,
+                `Peony AI API request failed with status ${response.status}.`,
         );
     }
 
@@ -644,21 +643,21 @@ const toAuthIdentity = (session: InternalAuthSession): AuthIdentity => ({
 
 const registerApiHandlers = (): void => {
     ipcMain.handle(
-        "inkwell:app-metadata",
+        "peonyai:app-metadata",
         (): AppMetadata => ({
             version: app.getVersion(),
-            buildNumber: __INKWELL_BUILD_NUMBER__,
-            commit: __INKWELL_COMMIT_SHA__,
+            buildNumber: __PEONYAI_BUILD_NUMBER__,
+            commit: __PEONYAI_COMMIT_SHA__,
         }),
     );
     ipcMain.handle(
-        "inkwell:connection-state",
+        "peonyai:connection-state",
         (): ConnectionSnapshot => connectionSnapshot,
     );
-    ipcMain.handle("inkwell:restore-auth", restoreAuthentication);
+    ipcMain.handle("peonyai:restore-auth", restoreAuthentication);
 
     ipcMain.handle(
-        "inkwell:login",
+        "peonyai:login",
         async (_event, login: LoginRequest): Promise<LoginResult> => {
             try {
                 const session = await request<InternalAuthSession>(
@@ -700,7 +699,7 @@ const registerApiHandlers = (): void => {
     );
 
     ipcMain.handle(
-        "inkwell:unlock",
+        "peonyai:unlock",
         async (_event, password: string): Promise<UnlockResult> => {
             if (
                 authSnapshot.status !== "locked" ||
@@ -741,7 +740,7 @@ const registerApiHandlers = (): void => {
         },
     );
 
-    ipcMain.handle("inkwell:logout", async (): Promise<void> => {
+    ipcMain.handle("peonyai:logout", async (): Promise<void> => {
         try {
             await request<void>("/api/auth/logout", { method: "POST" });
         } finally {
@@ -750,7 +749,7 @@ const registerApiHandlers = (): void => {
     });
 
     ipcMain.handle(
-        "inkwell:change-password",
+        "peonyai:change-password",
         async (_event, input: ChangePasswordRequest): Promise<AuthIdentity> => {
             if (!sessionToken || !authSnapshot.identity) {
                 throw new Error("Authentication is required.");
@@ -767,52 +766,52 @@ const registerApiHandlers = (): void => {
         },
     );
 
-    ipcMain.on("inkwell:activity", scheduleIdleLock);
-    ipcMain.handle("inkwell:list-my-agents", () => {
+    ipcMain.on("peonyai:activity", scheduleIdleLock);
+    ipcMain.handle("peonyai:list-my-agents", () => {
         requireAuthenticated();
         return request<AgentListItem[]>("/api/agents/mine");
     });
-    ipcMain.handle("inkwell:list-shared-agents", () => {
+    ipcMain.handle("peonyai:list-shared-agents", () => {
         requireAuthenticated();
         return request<AgentListItem[]>("/api/agents/shared");
     });
-    ipcMain.handle("inkwell:delete-agent", (_event, agentId: string) => {
+    ipcMain.handle("peonyai:delete-agent", (_event, agentId: string) => {
         requireAuthenticated();
         return request<void>(`/api/agents/${encodeURIComponent(agentId)}`, {
             method: "DELETE",
         });
     });
-    ipcMain.handle("inkwell:share-agent", (_event, agentId: string) => {
+    ipcMain.handle("peonyai:share-agent", (_event, agentId: string) => {
         requireAuthenticated();
         return request<void>(
             `/api/agents/${encodeURIComponent(agentId)}/share`,
             { method: "POST" },
         );
     });
-    ipcMain.handle("inkwell:unshare-agent", (_event, agentId: string) => {
+    ipcMain.handle("peonyai:unshare-agent", (_event, agentId: string) => {
         requireAuthenticated();
         return request<void>(
             `/api/agents/${encodeURIComponent(agentId)}/share`,
             { method: "DELETE" },
         );
     });
-    ipcMain.handle("inkwell:revoke-agent-share", (_event, agentId: string) => {
+    ipcMain.handle("peonyai:revoke-agent-share", (_event, agentId: string) => {
         requireAdmin();
         return request<void>(
             `/api/agents/${encodeURIComponent(agentId)}/share/revoke`,
             { method: "POST" },
         );
     });
-    ipcMain.handle("inkwell:list-tools", () => {
+    ipcMain.handle("peonyai:list-tools", () => {
         requireAuthenticated();
         return request<AgentToolDefinition[]>("/api/tools");
     });
-    ipcMain.handle("inkwell:list-skills", () => {
+    ipcMain.handle("peonyai:list-skills", () => {
         requireAuthenticated();
         return request<AgentSkillDefinition[]>("/api/skills");
     });
     ipcMain.handle(
-        "inkwell:upload-skill",
+        "peonyai:upload-skill",
         (_event, file: AgentSkillUploadFile) => {
             requireAuthenticated();
             const body = new FormData();
@@ -828,7 +827,7 @@ const registerApiHandlers = (): void => {
         },
     );
     ipcMain.handle(
-        "inkwell:update-skill",
+        "peonyai:update-skill",
         (_event, skillId: string, input: AgentSkillUpdateRequest) => {
             requireAuthenticated();
             return request<AgentSkillDefinition>(
@@ -837,28 +836,28 @@ const registerApiHandlers = (): void => {
             );
         },
     );
-    ipcMain.handle("inkwell:delete-skill", (_event, skillId: string) => {
+    ipcMain.handle("peonyai:delete-skill", (_event, skillId: string) => {
         requireAuthenticated();
         return request<void>(`/api/skills/${encodeURIComponent(skillId)}`, {
             method: "DELETE",
         });
     });
-    ipcMain.handle("inkwell:list-models", () => {
+    ipcMain.handle("peonyai:list-models", () => {
         requireAuthenticated();
         return request<LLMModel[]>("/api/models");
     });
-    ipcMain.handle("inkwell:model-management-info", () => {
+    ipcMain.handle("peonyai:model-management-info", () => {
         requireAuthenticated();
         return request<LLMProviderManagementInfo>("/api/models/management");
     });
-    ipcMain.handle("inkwell:test-model", (_event, modelId: string) => {
+    ipcMain.handle("peonyai:test-model", (_event, modelId: string) => {
         requireAuthenticated();
         return request<LLMModelTestResult>(
             `/api/models/${encodeURIComponent(modelId)}/test`,
             { method: "POST" },
         );
     });
-    ipcMain.handle("inkwell:open-external", async (_event, url: string) => {
+    ipcMain.handle("peonyai:open-external", async (_event, url: string) => {
         requireAuthenticated();
         const externalUrl = new URL(url);
         if (
@@ -872,12 +871,12 @@ const registerApiHandlers = (): void => {
 
         await shell.openExternal(externalUrl.toString());
     });
-    ipcMain.handle("inkwell:list-accounts", () => {
+    ipcMain.handle("peonyai:list-accounts", () => {
         requireAdmin();
         return request<UserListItem[]>("/api/auth/accounts");
     });
     ipcMain.handle(
-        "inkwell:create-account",
+        "peonyai:create-account",
         (_event, input: CreateAccountRequest) => {
             requireAdmin();
             return request<IssuedCredential>("/api/auth/accounts", {
@@ -886,21 +885,21 @@ const registerApiHandlers = (): void => {
             });
         },
     );
-    ipcMain.handle("inkwell:unlock-account", (_event, userId: string) => {
+    ipcMain.handle("peonyai:unlock-account", (_event, userId: string) => {
         requireAdmin();
         return request<void>(
             `/api/auth/accounts/${encodeURIComponent(userId)}/unlock`,
             { method: "POST" },
         );
     });
-    ipcMain.handle("inkwell:disable-account", (_event, userId: string) => {
+    ipcMain.handle("peonyai:disable-account", (_event, userId: string) => {
         requireAdmin();
         return request<void>(
             `/api/auth/accounts/${encodeURIComponent(userId)}/disable`,
             { method: "POST" },
         );
     });
-    ipcMain.handle("inkwell:enable-account", (_event, userId: string) => {
+    ipcMain.handle("peonyai:enable-account", (_event, userId: string) => {
         requireAdmin();
         return request<void>(
             `/api/auth/accounts/${encodeURIComponent(userId)}/enable`,
@@ -908,7 +907,7 @@ const registerApiHandlers = (): void => {
         );
     });
     ipcMain.handle(
-        "inkwell:reset-account-password",
+        "peonyai:reset-account-password",
         (_event, userId: string) => {
             requireAdmin();
             return request<IssuedCredential>(
@@ -918,7 +917,7 @@ const registerApiHandlers = (): void => {
         },
     );
     ipcMain.handle(
-        "inkwell:get-agent",
+        "peonyai:get-agent",
         (_event, agentId: string): Promise<AgentDefinition> => {
             requireAuthenticated();
             return request<AgentDefinition>(
@@ -927,7 +926,7 @@ const registerApiHandlers = (): void => {
         },
     );
     ipcMain.handle(
-        "inkwell:create-agent",
+        "peonyai:create-agent",
         (_event, input: AgentUpsertRequest): Promise<AgentDefinition> => {
             requireAuthenticated();
             return request<AgentDefinition>("/api/agents", {
@@ -937,7 +936,7 @@ const registerApiHandlers = (): void => {
         },
     );
     ipcMain.handle(
-        "inkwell:update-agent",
+        "peonyai:update-agent",
         (
             _event,
             agentId: string,
@@ -951,7 +950,7 @@ const registerApiHandlers = (): void => {
         },
     );
     ipcMain.handle(
-        "inkwell:clone-agent",
+        "peonyai:clone-agent",
         (_event, agentId: string): Promise<AgentDefinition> => {
             requireAuthenticated();
             return request<AgentDefinition>(
@@ -961,7 +960,7 @@ const registerApiHandlers = (): void => {
         },
     );
     ipcMain.handle(
-        "inkwell:upload-agent-avatar",
+        "peonyai:upload-agent-avatar",
         (
             _event,
             file: AgentAvatarUploadFile,
@@ -980,7 +979,96 @@ const registerApiHandlers = (): void => {
         },
     );
     ipcMain.handle(
-        "inkwell:publish-agent",
+        "peonyai:list-knowledge-bases",
+        (): Promise<KnowledgeBase[]> => {
+            requireAuthenticated();
+            return request<KnowledgeBase[]>("/api/knowledge-bases");
+        },
+    );
+    ipcMain.handle(
+        "peonyai:get-knowledge-base",
+        (_event, knowledgeBaseId: string): Promise<KnowledgeBase> => {
+            requireAuthenticated();
+            return request<KnowledgeBase>(
+                `/api/knowledge-bases/${encodeURIComponent(knowledgeBaseId)}`,
+            );
+        },
+    );
+    ipcMain.handle(
+        "peonyai:create-knowledge-base",
+        (_event, input: KnowledgeBaseUpsertRequest): Promise<KnowledgeBase> => {
+            requireAuthenticated();
+            return request<KnowledgeBase>("/api/knowledge-bases", {
+                method: "POST",
+                body: JSON.stringify(input),
+            });
+        },
+    );
+    ipcMain.handle(
+        "peonyai:update-knowledge-base",
+        (
+            _event,
+            knowledgeBaseId: string,
+            input: KnowledgeBaseUpsertRequest,
+        ): Promise<KnowledgeBase> => {
+            requireAuthenticated();
+            return request<KnowledgeBase>(
+                `/api/knowledge-bases/${encodeURIComponent(knowledgeBaseId)}`,
+                { method: "PUT", body: JSON.stringify(input) },
+            );
+        },
+    );
+    ipcMain.handle(
+        "peonyai:delete-knowledge-base",
+        (_event, knowledgeBaseId: string): Promise<void> => {
+            requireAuthenticated();
+            return request<void>(
+                `/api/knowledge-bases/${encodeURIComponent(knowledgeBaseId)}`,
+                { method: "DELETE" },
+            );
+        },
+    );
+    ipcMain.handle(
+        "peonyai:list-knowledge-base-documents",
+        (_event, knowledgeBaseId: string): Promise<KnowledgeBaseDocument[]> => {
+            requireAuthenticated();
+            return request<KnowledgeBaseDocument[]>(
+                `/api/knowledge-bases/${encodeURIComponent(knowledgeBaseId)}/documents`,
+            );
+        },
+    );
+    ipcMain.handle(
+        "peonyai:upload-knowledge-base-document",
+        (
+            _event,
+            knowledgeBaseId: string,
+            file: KnowledgeBaseDocumentUploadFile,
+        ): Promise<KnowledgeBaseDocument> => {
+            requireAuthenticated();
+            const body = new FormData();
+            body.append(
+                "file",
+                new Blob([file.bytes], { type: file.contentType }),
+                file.name,
+            );
+            return request<KnowledgeBaseDocument>(
+                `/api/knowledge-bases/${encodeURIComponent(knowledgeBaseId)}/documents`,
+                { method: "POST", body },
+            );
+        },
+    );
+    ipcMain.handle(
+        "peonyai:delete-knowledge-base-document",
+        (_event, knowledgeBaseId: string, documentId: string): Promise<void> => {
+            requireAuthenticated();
+            return request<void>(
+                `/api/knowledge-bases/${encodeURIComponent(knowledgeBaseId)}/documents/${encodeURIComponent(documentId)}`,
+                { method: "DELETE" },
+            );
+        },
+    );
+    ipcMain.handle(
+        "peonyai:publish-agent",
         (
             _event,
             agentId: string,
@@ -997,7 +1085,7 @@ const registerApiHandlers = (): void => {
         },
     );
     ipcMain.handle(
-        "inkwell:list-agent-versions",
+        "peonyai:list-agent-versions",
         (_event, agentId: string): Promise<AgentVersion[]> => {
             requireAuthenticated();
             return request<AgentVersion[]>(
@@ -1006,7 +1094,7 @@ const registerApiHandlers = (): void => {
         },
     );
     ipcMain.handle(
-        "inkwell:rollback-agent-version",
+        "peonyai:rollback-agent-version",
         (
             _event,
             agentId: string,
@@ -1024,7 +1112,7 @@ const registerApiHandlers = (): void => {
         },
     );
     ipcMain.handle(
-        "inkwell:create-agent-conversation",
+        "peonyai:create-agent-conversation",
         (_event, agentId: string): Promise<AgentConversation> => {
             requireAuthenticated();
             return request<AgentConversation>(
@@ -1034,7 +1122,7 @@ const registerApiHandlers = (): void => {
         },
     );
     ipcMain.handle(
-        "inkwell:list-agent-conversations",
+        "peonyai:list-agent-conversations",
         async (
             _event,
             agentId: string,
@@ -1046,7 +1134,7 @@ const registerApiHandlers = (): void => {
         },
     );
     ipcMain.handle(
-        "inkwell:get-agent-conversation-messages",
+        "peonyai:get-agent-conversation-messages",
         async (
             _event,
             agentId: string,
@@ -1060,7 +1148,7 @@ const registerApiHandlers = (): void => {
         },
     );
     ipcMain.handle(
-        "inkwell:delete-agent-conversation-message",
+        "peonyai:delete-agent-conversation-message",
         (
             _event,
             agentId: string,
@@ -1075,7 +1163,7 @@ const registerApiHandlers = (): void => {
         },
     );
     ipcMain.handle(
-        "inkwell:clear-agent-conversation",
+        "peonyai:clear-agent-conversation",
         (_event, agentId: string, conversationId: string): Promise<void> => {
             requireAuthenticated();
             return request<void>(
@@ -1085,7 +1173,7 @@ const registerApiHandlers = (): void => {
         },
     );
     ipcMain.handle(
-        "inkwell:delete-agent-conversation",
+        "peonyai:delete-agent-conversation",
         (_event, agentId: string, conversationId: string): Promise<void> => {
             requireAuthenticated();
             return request<void>(
@@ -1096,7 +1184,7 @@ const registerApiHandlers = (): void => {
     );
 
     ipcMain.handle(
-        "inkwell:chat",
+        "peonyai:chat",
         async (_event, input: ChatRequest): Promise<void> => {
             requireAuthenticated();
             const existingRun = chatRuns.get(input.requestId);
@@ -1137,16 +1225,19 @@ const registerApiHandlers = (): void => {
             };
             chatRuns.set(input.requestId, run);
             broadcastChatRun(run.snapshot, true);
-            const versionQuery = input.runMode === "draft" ? "?version=draft" : "";
+            const versionQuery =
+                input.runMode === "draft" ? "?version=draft" : "";
             try {
                 const textByMessageId = new Map<string, string>();
                 let protocolError: ChatRunError | undefined;
                 let pendingUsage: ChatTokenUsage | undefined;
-                const messages: Message[] = input.messages.map((message, index) => ({
-                    id: message.id ?? `${input.requestId}:message:${index}`,
-                    role: message.role,
-                    content: message.content,
-                }));
+                const messages: Message[] = input.messages.map(
+                    (message, index) => ({
+                        id: message.id ?? `${input.requestId}:message:${index}`,
+                        role: message.role,
+                        content: message.content,
+                    }),
+                );
                 const agent = new HttpAgent({
                     url: `${apiBaseUrl}/agent/${input.agentId}${versionQuery}`,
                     threadId: input.conversationId ?? input.requestId,
@@ -1155,7 +1246,10 @@ const registerApiHandlers = (): void => {
                         Authorization: `Bearer ${sessionToken ?? ""}`,
                         "X-Inkwell-Agent-Run-Mode": input.runMode,
                         ...(input.conversationId
-                            ? { "X-Inkwell-Conversation-Id": input.conversationId }
+                            ? {
+                                  "X-Inkwell-Conversation-Id":
+                                      input.conversationId,
+                              }
                             : {}),
                     },
                     fetch: async (url, requestInit) => {
@@ -1181,7 +1275,8 @@ const registerApiHandlers = (): void => {
                         setConnectionResult(true);
                         if (!response.ok) {
                             const reason = await getSafeErrorReason(response);
-                            if (response.status === 401) await clearAuthentication();
+                            if (response.status === 401)
+                                await clearAuthentication();
                             throw new ChatRunFailure({
                                 code: `HTTP_${response.status}`,
                                 reason,
@@ -1202,14 +1297,21 @@ const registerApiHandlers = (): void => {
                             );
                             run.snapshot = {
                                 ...run.snapshot,
-                                content: Array.from(textByMessageId.values()).join(""),
+                                content: Array.from(
+                                    textByMessageId.values(),
+                                ).join(""),
                             };
                             broadcastChatRun(run.snapshot);
                         },
-                        onToolCallEndEvent: ({ event, toolCallName, toolCallArgs }) => {
+                        onToolCallEndEvent: ({
+                            event,
+                            toolCallName,
+                            toolCallArgs,
+                        }) => {
                             if (
                                 run.snapshot.skillActivities.some(
-                                    (activity) => activity.callId === event.toolCallId,
+                                    (activity) =>
+                                        activity.callId === event.toolCallId,
                                 )
                             ) {
                                 return;
@@ -1234,12 +1336,16 @@ const registerApiHandlers = (): void => {
                         onToolCallResultEvent: ({ event }) => {
                             run.snapshot = {
                                 ...run.snapshot,
-                                skillActivities: run.snapshot.skillActivities.map(
-                                    (activity) =>
-                                        activity.callId === event.toolCallId
-                                            ? { ...activity, status: "success" }
-                                            : activity,
-                                ),
+                                skillActivities:
+                                    run.snapshot.skillActivities.map(
+                                        (activity) =>
+                                            activity.callId === event.toolCallId
+                                                ? {
+                                                      ...activity,
+                                                      status: "success",
+                                                  }
+                                                : activity,
+                                    ),
                             };
                             broadcastChatRun(run.snapshot, true);
                         },
@@ -1301,7 +1407,7 @@ const registerApiHandlers = (): void => {
         },
     );
     ipcMain.handle(
-        "inkwell:get-chat-run",
+        "peonyai:get-chat-run",
         (_event, requestId: string): ChatRunSnapshot | null => {
             requireAuthenticated();
             const snapshot = chatRuns.get(requestId)?.snapshot;
@@ -1309,7 +1415,7 @@ const registerApiHandlers = (): void => {
         },
     );
     ipcMain.handle(
-        "inkwell:get-active-agent-chat-run",
+        "peonyai:get-active-agent-chat-run",
         (_event, agentId: string): ActiveAgentChatRun | null => {
             requireAuthenticated();
             const run = Array.from(chatRuns.values())
@@ -1330,7 +1436,7 @@ const registerApiHandlers = (): void => {
         },
     );
     ipcMain.handle(
-        "inkwell:stop-chat",
+        "peonyai:stop-chat",
         (_event, requestId: string): boolean => {
             requireAuthenticated();
             const run = chatRuns.get(requestId);
@@ -1349,7 +1455,7 @@ const createWindow = (): void => {
         minHeight: 720,
         icon: applicationIconPath,
         show: false,
-        title: "Inkwell",
+        title: "Peony AI",
         backgroundColor: "#f3f5f7",
         webPreferences: {
             preload: join(__dirname, "../preload/index.cjs"),

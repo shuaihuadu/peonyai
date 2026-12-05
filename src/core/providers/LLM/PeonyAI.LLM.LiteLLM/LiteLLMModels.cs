@@ -1,0 +1,17 @@
+// Copyright (c) ShuaiHua Du. All rights reserved.
+
+using System.Text.Json.Serialization;
+
+namespace PeonyAI;
+
+/// <summary>
+/// 表示 LiteLLM OpenAI-compatible 模型列表响应。
+/// </summary>
+internal sealed class LiteLLMModels
+{
+    /// <summary>
+    /// 获取模型列表。
+    /// </summary>
+    [JsonPropertyName("data")]
+    public IReadOnlyList<LiteLLMModelDataItem> Data { get; init; } = [];
+}

@@ -42,8 +42,8 @@ downstream: []
 
 | 验证项 | 命令或范围 | 结果 |
 | --- | --- | --- |
-| WebApi 完整回归 | `dotnet test tests/Inkwell.WebApi.Tests/Inkwell.WebApi.Tests.csproj --no-restore` | 18/18 通过 |
-| Solution build | `dotnet build Inkwell.slnx --no-restore` | 通过 |
+| WebApi 完整回归 | `dotnet test tests/PeonyAI.WebApi.Tests/PeonyAI.WebApi.Tests.csproj --no-restore` | 18/18 通过 |
+| Solution build | `dotnet build PeonyAI.slnx --no-restore` | 通过 |
 | Desktop production build | `npm --prefix src/app/desktop run build` | 通过 |
 | Desktop lint | `npm --prefix src/app/desktop run lint` | 通过 |
 | Electron E2E | `npm --prefix src/app/desktop run test:e2e` | 3/3 通过；覆盖 Super 列表/解封和 Member 导航不可见 |

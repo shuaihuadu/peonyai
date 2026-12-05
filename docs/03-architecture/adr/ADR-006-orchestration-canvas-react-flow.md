@@ -38,9 +38,9 @@ downstream: []
 **前端使用 [React Flow](https://reactflow.dev/)（NPM 包名 [`@xyflow/react`](https://www.npmjs.com/package/@xyflow/react) 12+，截至 2026-05 最新稳定版）渲染编排画布；后端使用 [Microsoft.Agents.AI.Workflows](../../../../../microsoft/agent-framework/dotnet/src/Microsoft.Agents.AI.Workflows/) + [Microsoft.Agents.AI.DurableTask](../../../../../microsoft/agent-framework/dotnet/src/Microsoft.Agents.AI.DurableTask/) 执行编排 DAG。**
 
 - 前端：React Flow + 自定义 NodeTypes（Agent / Tool / Skill / Branch / Loop / Output）+ EdgeTypes（条件边 / 默认边）。
-- 中间表示（IR）：客户端把画布序列化为 [`Inkwell.Orchestrations.GraphDefinition`](../../01-requirements/repo-impact-map.md) DTO（节点列表 + 边列表 + Agent 版本锁定字段）。
-- 后端：[`Inkwell.Orchestrations.WorkflowCompiler`](../../01-requirements/repo-impact-map.md) 把 GraphDefinition 翻译为 MAF Workflows 的 `Workflow<TInput, TOutput>`，使用 `WorkflowBuilder` 构造执行图。
-- 持久化：每次执行创建一个 `Inkwell.Orchestrations.RunRecord`（DurableTask history + UI 快照），失败重启从最近 checkpoint 续作。
+- 中间表示（IR）：客户端把画布序列化为 [`PeonyAI.Orchestrations.GraphDefinition`](../../01-requirements/repo-impact-map.md) DTO（节点列表 + 边列表 + Agent 版本锁定字段）。
+- 后端：[`PeonyAI.Orchestrations.WorkflowCompiler`](../../01-requirements/repo-impact-map.md) 把 GraphDefinition 翻译为 MAF Workflows 的 `Workflow<TInput, TOutput>`，使用 `WorkflowBuilder` 构造执行图。
+- 持久化：每次执行创建一个 `PeonyAI.Orchestrations.RunRecord`（DurableTask history + UI 快照），失败重启从最近 checkpoint 续作。
 - Agent 版本锁定：节点保存的是"Agent ID + Snapshot Hash"，运行时由后端按快照取 Agent 配置（不是当前最新配置）。
 
 ## 备选项

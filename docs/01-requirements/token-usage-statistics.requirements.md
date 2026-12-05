@@ -21,7 +21,7 @@ resolved-questions: []
 
 # Token 用量统计 · 需求增量（v1）
 
-> 本文件是现有 Inkwell v1 需求的增量提案，后续将合入 [requirements.md](./requirements.md)、[ui-spec.md](./ui-spec.md) 与 [acceptance-criteria.md](./acceptance-criteria.md)；`status` / `reviewers` 由 Owner 人工维护。
+> 本文件是现有 Peony AI v1 需求的增量提案，后续将合入 [requirements.md](./requirements.md)、[ui-spec.md](./ui-spec.md) 与 [acceptance-criteria.md](./acceptance-criteria.md)；`status` / `reviewers` 由 Owner 人工维护。
 
 ## 1. 背景
 
@@ -39,7 +39,7 @@ resolved-questions: []
 
 1. Token 用量位于 assistant 回复正文下方、复制 / 重新生成 / 反馈操作上方，不单独占用消息气泡。
 2. 输入、输出与总 Token 以 Provider 返回的数据为事实源；客户端和后端均不得基于文本长度、分词器或模型上限估算实际用量。
-3. 一个 Run 内发生多次模型调用时，按相同计数类别求和。后端持久化保留 Provider 的 nullable 语义；AG-UI 通过 Inkwell 自定义 usage 事件原样传递 nullable 计数。
+3. 一个 Run 内发生多次模型调用时，按相同计数类别求和。后端持久化保留 Provider 的 nullable 语义；AG-UI 通过 Peony AI 自定义 usage 事件原样传递 nullable 计数。
 4. 流式响应可把中间 usage 聚合到运行快照用于主进程恢复，但聊天 UI 在 Run 正常完成前不得展示部分统计；Run 正常完成后发布最终聚合值。
 5. Provider 未返回 usage、请求在最终 usage 到达前停止、流中断或失败时，不展示可能不完整的统计，也不补算。
 6. 正式 Conversation 的完整用量随 assistant 消息持久化；刷新、重新打开会话和跨设备读取必须保持一致。
@@ -85,4 +85,4 @@ resolved-questions: []
 
 - `Microsoft.Extensions.AI.UsageDetails` 的捕获、聚合和持久化结构由 HD-022 定义。
 - 双 Provider JSON 列、EF Core Migration、REST Response、Electron IPC 与 UI 组件均由 HD-022 定义。
-- Trace 逐调用明细不在 HD-022 范围内，等待 `Inkwell.Core.Traces` 详细设计。
+- Trace 逐调用明细不在 HD-022 范围内，等待 `PeonyAI.Core.Traces` 详细设计。

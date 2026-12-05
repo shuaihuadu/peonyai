@@ -1,7 +1,7 @@
 import { _electron as electron, expect, test } from "@playwright/test";
 import electronPath from "electron";
 import { createServer } from "node:http";
-import type { InkwellDesktopApi } from "../src/shared/network/contracts.js";
+import type { PeonyAIDesktopApi } from "../src/shared/network/contracts.js";
 import {
     applicationEntry,
     myAgentsResponse,
@@ -87,7 +87,7 @@ test("handles service disconnects and global API errors", async ({
         ],
         env: {
             ...process.env,
-            INKWELL_WEBAPI_URL: `http://127.0.0.1:${address.port}`,
+            PEONYAI_WEBAPI_URL: `http://127.0.0.1:${address.port}`,
         },
     });
 
@@ -109,8 +109,8 @@ test("handles service disconnects and global API errors", async ({
 
         const writeRejected = await page.evaluate(async () => {
             const desktopApi = (
-                globalThis as unknown as { inkwell: InkwellDesktopApi }
-            ).inkwell;
+                globalThis as unknown as { peonyai: PeonyAIDesktopApi }
+            ).peonyai;
             try {
                 await desktopApi.createAgent({
                     name: "offline agent",
@@ -143,7 +143,7 @@ test("handles service disconnects and global API errors", async ({
 
         toolsStatus = 429;
         await page.evaluate(() =>
-            (globalThis as unknown as { inkwell: InkwellDesktopApi }).inkwell
+            (globalThis as unknown as { peonyai: PeonyAIDesktopApi }).peonyai
                 .listTools()
                 .catch(() => []),
         );
@@ -153,7 +153,7 @@ test("handles service disconnects and global API errors", async ({
 
         toolsStatus = 500;
         await page.evaluate(() =>
-            (globalThis as unknown as { inkwell: InkwellDesktopApi }).inkwell
+            (globalThis as unknown as { peonyai: PeonyAIDesktopApi }).peonyai
                 .listTools()
                 .catch(() => []),
         );
@@ -164,7 +164,7 @@ test("handles service disconnects and global API errors", async ({
 
         toolsStatus = 401;
         await page.evaluate(() =>
-            (globalThis as unknown as { inkwell: InkwellDesktopApi }).inkwell
+            (globalThis as unknown as { peonyai: PeonyAIDesktopApi }).peonyai
                 .listTools()
                 .catch(() => []),
         );

@@ -16,7 +16,7 @@ upstream:
 downstream: []
 ---
 
-# Inkwell Agent 平台 · 影响面地图（H1 ↔ H3 衔接）
+# Peony AI Agent 平台 · 影响面地图（H1 ↔ H3 衔接）
 
 > 本文件用途：把已 reviewed 的 REQ / NFR 映射到**真实仓库**的代码与文档，作为 H2 / H3 设计输入。
 >
@@ -28,7 +28,7 @@ downstream: []
 
 本仓库当前为**绿地（greenfield）项目**：
 
-- **顶层目录**：仅 `.git/` / `.github/` / `.he/` / `docs/` / `LICENSE`
+- **本次盘点的工程与文档入口**：`.github/`、`docs/` 和 `LICENSE`。
 - **源码**：无（无 `src/` / 无 `*.cs` / 无 `*.ts` / 无 `*.py` / 无任何编程语言文件）
 - **测试**：无（无 `tests/`）
 - **工程化骨架**：无（无 `Directory.Build.props` / `pyproject.toml` / `package.json` / 任何 `*.sln`）
@@ -58,7 +58,7 @@ H1 ↔ H3 衔接的关键事实：
 
 - **REQ-NNN / NFR-NNN / EX-NNN** 编号取自 [requirements.md §5.1 / §6 / §7](./requirements.md)。
 - **UI-NNN** 编号取自 [ui-spec.md](./ui-spec.md)；**UF-NNN** 取自 [user-flow.md](./user-flow.md)；**AC-NNN** 取自 [acceptance-criteria.md](./acceptance-criteria.md)。
-- 本文最初产于绿地阶段；未标记“已实现”的 `apps/desktop/`、`src/server/Inkwell.*` 仍是历史建议路径，不作为当前拓扑事实。当前目录以 [AGENTS.md §3](../../AGENTS.md) 与对应 H3 文档为准；已实现条目应使用仓库真实路径。
+- 本文最初产于绿地阶段；未标记“已实现”的 `apps/desktop/`、`src/server/PeonyAI.*` 仍是历史建议路径，不作为当前拓扑事实。当前目录以 [AGENTS.md §3](../../AGENTS.md) 与对应 H3 文档为准；已实现条目应使用仓库真实路径。
 - **置信度判定**：
   - `high` = 代码中找到直接证据（绿地状态下不可能命中，全文无 `high`）。
   - `medium` = 上游已有明确决策（OQ closed / REQ 验收口径明确）→ 建议路径具备语义支撑。
@@ -70,9 +70,9 @@ H1 ↔ H3 衔接的关键事实：
 
 ### 2.1 REQ-001 用户登录
 
-- **受影响模块**：`Inkwell.Abstractions.Auth`、`Inkwell.Core.Auth`、EF Core User 持久化、WebApi Session Authentication、Electron 登录与会话 IPC
-- **已实现文件**：`src/core/Inkwell.Abstractions/Auth/`、`src/core/Inkwell.Core/Auth/`、`src/core/Inkwell.WebApi/{Authentication,Controllers/AuthController.cs}`、`src/app/desktop/src/features/auth/`、`src/app/desktop/electron/{main.ts,preload.ts}`
-- **测试**：`tests/Inkwell.Core.Tests/Auth/AuthServiceTests.cs`、`tests/Inkwell.WebApi.Tests/Controllers/AuthControllerTests.cs`、`src/app/desktop/tests/login.spec.ts`
+- **受影响模块**：`PeonyAI.Abstractions.Auth`、`PeonyAI.Core.Auth`、EF Core User 持久化、WebApi Session Authentication、Electron 登录与会话 IPC
+- **已实现文件**：`src/core/PeonyAI.Abstractions/Auth/`、`src/core/PeonyAI.Core/Auth/`、`src/core/PeonyAI.WebApi/{Authentication,Controllers/AuthController.cs}`、`src/app/desktop/src/features/auth/`、`src/app/desktop/electron/{main.ts,preload.ts}`
+- **测试**：`tests/PeonyAI.Core.Tests/Auth/AuthServiceTests.cs`、`tests/PeonyAI.WebApi.Tests/Controllers/AuthControllerTests.cs`、`src/app/desktop/tests/login.spec.ts`
 - **风险**：仍不提供自助注册 / SSO / 公网 OAuth；初始 Admin 依赖安全配置 Seed 密码，后续账号由 Admin 创建
 - **置信度**：high（已实现并验证）
 
@@ -81,7 +81,7 @@ H1 ↔ H3 衔接的关键事实：
 - **建议受影响模块**：后端 Agent CRUD + 共享；客户端 Agent 库 / 列表 / 详情
 - **受影响文件（已存在）**：—
 - **预计新增文件（建议）**：
-  - 后端：`src/server/Inkwell.Agents/`
+  - 后端：`src/server/PeonyAI.Agents/`
   - 客户端：`apps/desktop/src/features/agent-library/`、`apps/desktop/src/features/agent-detail/`
 - **建议测试**：后端集成测试（Owner / 团队共享 / 我使用过 三档过滤）+ 客户端 E2E
 - **风险**：[OQ-010 closed §C](./open-questions.md) 三档 tab 信息架构最复杂；"我使用过"语义需 H3 决定（与对话历史表关联）
@@ -92,7 +92,7 @@ H1 ↔ H3 衔接的关键事实：
 - **建议受影响模块**：后端 Agent 基础属性表；客户端 [UI-004 §4.3.1](./ui-spec.md)
 - **受影响文件（已存在）**：—
 - **预计新增文件（建议）**：
-  - 后端：`src/server/Inkwell.Agents/`（基础属性字段落入该模块，具体表 / DDL 由 H3 决定）
+  - 后端：`src/server/PeonyAI.Agents/`（基础属性字段落入该模块，具体表 / DDL 由 H3 决定）
   - 客户端：`apps/desktop/src/features/agent-detail/sections/BasicInfo.tsx`
 - **建议测试**：边界值单元测试（名称 1 ~ 50 字 / 描述 ≤ 500 字 / 头像默认值）
 - **风险**：头像未上传时默认值"首字母圆形占位"（[OQ-019 closed §A](./open-questions.md)）需在客户端与后端列表一致渲染
@@ -103,7 +103,7 @@ H1 ↔ H3 衔接的关键事实：
 - **建议受影响模块**：后端 Instructions 存储；客户端 [UI-004 §4.3.2](./ui-spec.md)
 - **受影响文件（已存在）**：—
 - **预计新增文件（建议）**：
-  - 后端：与 REQ-003 同模块 `src/server/Inkwell.Agents/`
+  - 后端：与 REQ-003 同模块 `src/server/PeonyAI.Agents/`
   - 客户端：`apps/desktop/src/features/agent-detail/sections/Instructions.tsx`
 - **建议测试**：单元测试（超长警告但不阻断）
 - **风险**：32 K 字符警告阈值是 H3 决策；REQ-004 字面"无字数硬上限"
@@ -114,7 +114,7 @@ H1 ↔ H3 衔接的关键事实：
 - **建议受影响模块**：后端模型注册表 + 路由；客户端 [UI-004 §4.3.3](./ui-spec.md)
 - **受影响文件（已存在）**：—
 - **预计新增文件（建议）**：
-  - 后端：`src/server/Inkwell.Models/Providers/`（建议每家模型一个 provider 子模块：AzureOpenAI / OpenAI / Claude / Qwen / 智谱）
+  - 后端：`src/server/PeonyAI.Models/Providers/`（建议每家模型一个 provider 子模块：AzureOpenAI / OpenAI / Claude / Qwen / 智谱）
   - 客户端：`apps/desktop/src/features/agent-detail/sections/ModelSelection.tsx`
 - **建议测试**：后端集成测试（v1 至少 Azure OpenAI 可用 + 其他厂商接入位预留）
 - **风险**：v1 必须支持 Azure OpenAI；其他厂商仅占接入位 → 预留接口设计需在 H3 锁定
@@ -136,7 +136,7 @@ H1 ↔ H3 衔接的关键事实：
 - **建议受影响模块**：后端工具注册表 + 调用代理；客户端 [UI-004 §4.3.5](./ui-spec.md) 工具区段
 - **受影响文件（已存在）**：—
 - **预计新增文件（建议）**：
-  - 后端：`src/server/Inkwell.Tools/`（注册中心 + 调用代理）
+  - 后端：`src/server/PeonyAI.Tools/`（注册中心 + 调用代理）
   - 客户端：`apps/desktop/src/features/agent-detail/sections/Tools.tsx`
 - **建议测试**：后端集成测试（Function Calling 协议适配 + 错误注入）
 - **风险**：EX-003 工具失败注入对话上下文 → 与 Microsoft Agent Framework 的 ToolInvocation 契约挂钩，H3 决定具体协议
@@ -147,7 +147,7 @@ H1 ↔ H3 衔接的关键事实：
 - **建议受影响模块**：后端 Skill 加载（v1 静态）；客户端 [UI-004 §4.3.6](./ui-spec.md) Skills 区段
 - **受影响文件（已存在）**：—
 - **预计新增文件（建议）**：
-  - 后端：`src/server/Inkwell.Skills/`（仅静态加载，**不**含执行 / 沙箱）
+  - 后端：`src/server/PeonyAI.Skills/`（仅静态加载，**不**含执行 / 沙箱）
   - 客户端：`apps/desktop/src/features/skill-upload/`（前置拒收 `scripts/`）
 - **建议测试**：后端单元测试（SKILL.md 解析 / `scripts/` 拒收）+ 客户端 E2E（拒收文案）
 - **风险**：EX-008 Skill 加载失败的运行时表现需与 Agent 推理流协同；v1 不预留 `ISkillExecutor` 抽象
@@ -158,7 +158,7 @@ H1 ↔ H3 衔接的关键事实：
 - **建议受影响模块**：后端文件解析管线 + 知识库；客户端 [UI-004 §4.3.7](./ui-spec.md) 知识库区段
 - **受影响文件（已存在）**：—
 - **预计新增文件（建议）**：
-  - 后端：`src/server/Inkwell.KnowledgeBase/`（文件解析 + chunk + embedding + 检索）
+  - 后端：`src/server/PeonyAI.KnowledgeBase/`（文件解析 + chunk + embedding + 检索）
   - 客户端：`apps/desktop/src/features/agent-detail/sections/KnowledgeBase.tsx`
 - **建议测试**：后端集成测试（PDF / Word / Markdown / 纯文本解析）
 - **风险**：向量库选型 + DB Provider 切换边界（待 H2 Q-A4-followup）→ 此条 H3 才能定具体存储路径
@@ -169,7 +169,7 @@ H1 ↔ H3 衔接的关键事实：
 - **建议受影响模块**：后端长期记忆策略；客户端 [UI-004 §4.3.8](./ui-spec.md)
 - **受影响文件（已存在）**：—
 - **预计新增文件（建议）**：
-  - 后端：`src/server/Inkwell.Memory/`（开 / 关 / 摘要式三策略）
+  - 后端：`src/server/PeonyAI.Memory/`（开 / 关 / 摘要式三策略）
   - 客户端：`apps/desktop/src/features/agent-detail/sections/LongTermMemory.tsx`
 - **建议测试**：单元测试（关闭语义 / 摘要触发条件）
 - **风险**：[OQ-008 closed §C](./open-questions.md)：与对话历史表的关系推迟到 H3；本表不预设"衍生 vs 独立"
@@ -180,7 +180,7 @@ H1 ↔ H3 衔接的关键事实：
 - **建议受影响模块**：后端触发器（cron + webhook）；客户端 UI-006 触发器弹窗
 - **受影响文件（已存在）**：—
 - **预计新增文件（建议）**：
-  - 后端：`src/server/Inkwell.Triggers/`（CronScheduler / WebhookEndpoint / SecretStore）
+  - 后端：`src/server/PeonyAI.Triggers/`（CronScheduler / WebhookEndpoint / SecretStore）
   - 客户端：`apps/desktop/src/features/orchestration/Trigger.tsx`
 - **建议测试**：后端集成测试（cron 表达式校验 / webhook 入站 + Secret 一次性显示）
 - **风险**：Webhook Secret 一次性显示策略需要后端 + 客户端协同实现"掩码态再访问"
@@ -191,7 +191,7 @@ H1 ↔ H3 衔接的关键事实：
 - **建议受影响模块**：后端 DAG 编排执行（基于 Microsoft Agent Framework Workflows）；客户端 UI-006 编排画布
 - **受影响文件（已存在）**：—
 - **预计新增文件（建议）**：
-  - 后端：`src/server/Inkwell.Orchestrations/`（DAG schema / 节点 / 版本锁定 / 执行历史）
+  - 后端：`src/server/PeonyAI.Orchestrations/`（DAG schema / 节点 / 版本锁定 / 执行历史）
   - 客户端：`apps/desktop/src/features/orchestration/Canvas.tsx`（[OQ-013 closed](./open-questions.md) React Flow）
 - **建议测试**：后端单元测试（无循环 / 无未绑定 / 节点版本锁）+ 客户端 E2E（拖拽）
 - **风险**：EX-007 死循环 / 超时强制终止 → 与执行引擎挂钩；React Flow 仅是 H2 候选库
@@ -202,7 +202,7 @@ H1 ↔ H3 衔接的关键事实：
 - **建议受影响模块**：后端公开 API 鉴权 + Token；客户端 [UI-004 §4.3.10](./ui-spec.md) 公开 API 区段
 - **受影响文件（已存在）**：—
 - **预计新增文件（建议）**：
-  - 后端：`src/server/Inkwell.PublicApi/`（Token 生成 / 校验 / 撤销 / 审计）
+  - 后端：`src/server/PeonyAI.PublicApi/`（Token 生成 / 校验 / 撤销 / 审计）
   - 客户端：`apps/desktop/src/features/agent-detail/sections/PublicApi.tsx`
 - **建议测试**：后端集成测试（OQ-004 单 Token 模型 / 旧 Token 401）+ 客户端 E2E
 - **风险**：[OQ-004 closed §A](./open-questions.md) 单 Token：调用方切换有窗口期，需在审计中可见
@@ -213,7 +213,7 @@ H1 ↔ H3 衔接的关键事实：
 - **建议受影响模块**：后端 trace 写入 + 评测；客户端 UI-007 调试页 + UI-005 工具栏调试入口
 - **受影响文件（已存在）**：—
 - **预计新增文件（建议）**：
-  - 后端：`src/server/Inkwell.Traces/`（trace 持久化 / 检索 / 重放）
+  - 后端：`src/server/PeonyAI.Traces/`（trace 持久化 / 检索 / 重放）
   - 客户端：`apps/desktop/src/features/debug/`、`apps/desktop/src/features/eval/`
 - **建议测试**：后端集成测试（trace 字段完整性 / 重放等价）
 - **风险**：trace 视觉形态 [OQ-018 closed §D](./open-questions.md) 推迟到原型；字段已确定
@@ -224,7 +224,7 @@ H1 ↔ H3 衔接的关键事实：
 - **建议受影响模块**：后端版本管理；客户端 UI-008 版本页
 - **受影响文件（已存在）**：—
 - **预计新增文件（建议）**：
-  - 后端：`src/server/Inkwell.Versioning/`（版本生成 / diff / 回滚 / 与编排锁定的关系）
+  - 后端：`src/server/PeonyAI.Versioning/`（版本生成 / diff / 回滚 / 与编排锁定的关系）
   - 客户端：`apps/desktop/src/features/version/`
 - **建议测试**：后端集成测试（回滚生成新版 / 编排引用 latest 不受历史回滚影响）
 - **风险**：破坏性回滚的字段判定推迟到 H3
@@ -235,7 +235,7 @@ H1 ↔ H3 衔接的关键事实：
 - **建议受影响模块**：后端 ASR 接入（Azure Speech）+ 多模态分发；客户端 UI-005 输入区
 - **受影响文件（已存在）**：—
 - **预计新增文件（建议）**：
-  - 后端：`src/server/Inkwell.Multimodal/`（语音 / 图片 / 文档预处理；ASR 子模块依 [OQ-003 closed §A](./open-questions.md)）
+  - 后端：`src/server/PeonyAI.Multimodal/`（语音 / 图片 / 文档预处理；ASR 子模块依 [OQ-003 closed §A](./open-questions.md)）
   - 客户端：`apps/desktop/src/features/chat/inputs/Voice.tsx`、`Image.tsx`、`Document.tsx`
 - **建议测试**：后端集成测试（Azure Speech 调用 + 失败降级）+ 客户端 E2E（录音 / 拒收）
 - **风险**：EX-004 模型不支持视觉时上传组件前置拒收的判定需要后端"模型能力清单"；麦克风 / 通知权限两端差异
@@ -243,11 +243,11 @@ H1 ↔ H3 衔接的关键事实：
 
 ### 2.17 REQ-017 Admin 用户管理
 
-- **受影响模块**：`Inkwell.Abstractions.Auth` 契约与 User Model、`Inkwell.Core.Auth` 业务规则、EF Core User 持久化、WebApi Auth 路由与策略、Electron IPC 与 UI-009；撤销共享仍由 `Inkwell.Core.Agents` 负责
+- **受影响模块**：`PeonyAI.Abstractions.Auth` 契约与 User Model、`PeonyAI.Core.Auth` 业务规则、EF Core User 持久化、WebApi Auth 路由与策略、Electron IPC 与 UI-009；撤销共享仍由 `PeonyAI.Core.Agents` 负责
 - **已实现文件**：
-  - 后端：`src/core/Inkwell.Abstractions/Auth/`、`src/core/Inkwell.Core/Auth/AuthService.cs`、`src/core/Inkwell.WebApi/{Authentication,Controllers/AuthController.cs}`、`src/core/providers/Persistence/Inkwell.Persistence.EFCore*/Migrations/`
+  - 后端：`src/core/PeonyAI.Abstractions/Auth/`、`src/core/PeonyAI.Core/Auth/AuthService.cs`、`src/core/PeonyAI.WebApi/{Authentication,Controllers/AuthController.cs}`、`src/core/providers/Persistence/PeonyAI.Persistence.EFCore*/Migrations/`
   - 客户端：`src/app/desktop/src/features/users/`、`src/app/desktop/src/features/auth/change-password-modal.tsx`、`src/app/desktop/{electron/main.ts,electron/preload.ts}`
-- **测试**：`tests/Inkwell.Core.Tests/Auth/AuthServiceTests.cs` 覆盖自动锁定、会话版本、临时密码与状态正交；`tests/Inkwell.WebApi.Tests/Controllers/AuthControllerTests.cs` 覆盖 Admin actor 传递及不存在主动锁定接口；Electron E2E 覆盖普通用户不可见系统管理入口
+- **测试**：`tests/PeonyAI.Core.Tests/Auth/AuthServiceTests.cs` 覆盖自动锁定、会话版本、临时密码与状态正交；`tests/PeonyAI.WebApi.Tests/Controllers/AuthControllerTests.cs` 覆盖 Admin actor 传递及不存在主动锁定接口；Electron E2E 覆盖普通用户不可见系统管理入口
 - **风险**：初始单 Admin 被锁定时仍需 SQL / 管理脚本运维兜底；临时密码只能显示一次且不得进入日志
 - **置信度**：high（已实现并通过 build / test / E2E 验证）
 
@@ -257,7 +257,7 @@ H1 ↔ H3 衔接的关键事实：
 - **受影响文件（已存在）**：—
 - **预计新增文件（建议）**：
   - 客户端：`apps/desktop/src/shared/network/ConnectivityWatcher.ts`
-  - 后端：`src/server/Inkwell.Health/`
+  - 后端：`src/server/PeonyAI.Health/`
 - **建议测试**：客户端 E2E（断网 toast / 写操作禁用）
 - **风险**：v1 客户端**禁止**降级到本地缓存对话
 - **置信度**：medium
@@ -289,7 +289,7 @@ H1 ↔ H3 衔接的关键事实：
 - **建议受影响模块**：后端审计日志写入与查询；客户端 [UI-009 §9.4](./ui-spec.md)
 - **受影响文件（已存在）**：—
 - **预计新增文件（建议）**：
-  - 后端：`src/server/Inkwell.AuditLog/`（事件类型表 + 索引 + 检索）
+  - 后端：`src/server/PeonyAI.AuditLog/`（事件类型表 + 索引 + 检索）
   - 客户端：`apps/desktop/src/features/admin/sections/AuditLog.tsx`
 - **建议测试**：后端集成测试（事件类型穷举 / 大数据集分页）+ 客户端 E2E（筛选 / 详情）
 - **风险**：[OQ-020 closed §B](./open-questions.md)：v1 不做导出；合规导出走后端运维 SQL
@@ -300,7 +300,7 @@ H1 ↔ H3 衔接的关键事实：
 - **建议受影响模块**：后端对话表全量持久化；客户端多端一致拉取
 - **受影响文件（已存在）**：—
 - **预计新增文件（建议）**：
-  - 后端：`src/server/Inkwell.Conversations/`
+  - 后端：`src/server/PeonyAI.Conversations/`
   - 客户端：依赖 REQ-002 + UI-005
 - **建议测试**：后端集成测试（多端登录看到同一历史）
 - **风险**：客户端**不**做本地缓存对话（NFR-001）；与 [OQ-014 closed §A](./open-questions.md) 历史会话侧栏的拉取节奏挂钩
@@ -310,7 +310,7 @@ H1 ↔ H3 衔接的关键事实：
 
 - **建议受影响模块**：后端调用记录（不引入脱敏管线）
 - **受影响文件（已存在）**：—
-- **预计新增文件（建议）**：复用 `Inkwell.AuditLog` + 模型调用 trace；不新增脱敏管线
+- **预计新增文件（建议）**：复用 `PeonyAI.AuditLog` + 模型调用 trace；不新增脱敏管线
 - **建议测试**：集成测试（DPA 已签厂商可正常调用）
 - **风险**：[OQ-001 closed §A](./open-questions.md) 风险全部前移到厂商合同与人工审核
 - **置信度**：medium
@@ -325,7 +325,7 @@ EX 不单独占节，所有 EX 均为对应 REQ 的错误路径，已在上述�
 
 > **绿地状态特别说明**：本节描述的是 H2 起步时**建议建立**的模块拓扑，不是当前事实。
 
-### 3.1 建议的模块拓扑（输入给 H2-ArchitectAdvisor）
+### 3.1 建议的模块拓扑（H2 架构输入）
 
 ```text
 apps/desktop/                      Electron 客户端
@@ -348,22 +348,22 @@ apps/desktop/                      Electron 客户端
       design-system/               OQ-011 沿用 Ant Design Pro 风格
 
 src/server/                        ASP.NET Core 后端（待 H2 锁定）
-  Inkwell.Auth/                    REQ-001 / REQ-017 / NFR-003
-  Inkwell.Agents/                  REQ-002 ~ REQ-006
-  Inkwell.Models/                  REQ-005 / REQ-006
-  Inkwell.Tools/                   REQ-007
-  Inkwell.Skills/                  REQ-008（v1 静态加载）
-  Inkwell.KnowledgeBase/           REQ-009
-  Inkwell.Memory/                  REQ-010
-  Inkwell.Triggers/                REQ-011
-  Inkwell.Orchestrations/          REQ-012（基于 Microsoft Agent Framework Workflows）
-  Inkwell.PublicApi/               REQ-013
-  Inkwell.Traces/                  REQ-014
-  Inkwell.Versioning/              REQ-015
-  Inkwell.Multimodal/              REQ-016（含 Azure Speech ASR）
-  Inkwell.AuditLog/                NFR-004
-  Inkwell.Conversations/           NFR-005
-  Inkwell.Health/                  NFR-001 探针
+  PeonyAI.Auth/                    REQ-001 / REQ-017 / NFR-003
+  PeonyAI.Agents/                  REQ-002 ~ REQ-006
+  PeonyAI.Models/                  REQ-005 / REQ-006
+  PeonyAI.Tools/                   REQ-007
+  PeonyAI.Skills/                  REQ-008（v1 静态加载）
+  PeonyAI.KnowledgeBase/           REQ-009
+  PeonyAI.Memory/                  REQ-010
+  PeonyAI.Triggers/                REQ-011
+  PeonyAI.Orchestrations/          REQ-012（基于 Microsoft Agent Framework Workflows）
+  PeonyAI.PublicApi/               REQ-013
+  PeonyAI.Traces/                  REQ-014
+  PeonyAI.Versioning/              REQ-015
+  PeonyAI.Multimodal/              REQ-016（含 Azure Speech ASR）
+  PeonyAI.AuditLog/                NFR-004
+  PeonyAI.Conversations/           NFR-005
+  PeonyAI.Health/                  NFR-001 探针
 
 tests/                             待 H2 锁单元 / 集成 / E2E 测试框架
 deploy/                            Docker Compose（dev）+ AKS manifests / Helm（prod）
@@ -373,8 +373,8 @@ deploy/                            Docker Compose（dev）+ AKS manifests / Helm
 
 - **客户端 → 后端**：所有 `apps/desktop/src/features/*` 通过 `apps/desktop/src/shared/network/` 调用后端 API。
 - **后端模块间**：
-  - `Inkwell.Agents` 被 `Inkwell.Orchestrations / Inkwell.PublicApi / Inkwell.Versioning / Inkwell.Traces` 依赖。
-  - `Inkwell.AuditLog` 被几乎所有写操作模块依赖。
+  - `PeonyAI.Agents` 被 `PeonyAI.Orchestrations / PeonyAI.PublicApi / PeonyAI.Versioning / PeonyAI.Traces` 依赖。
+  - `PeonyAI.AuditLog` 被几乎所有写操作模块依赖。
 - **外部系统**：
   - Azure OpenAI（REQ-005 必需）
   - Azure Speech（REQ-016 / [OQ-003 closed §A](./open-questions.md)）
@@ -388,7 +388,7 @@ deploy/                            Docker Compose（dev）+ AKS manifests / Helm
 
 ## 4. 缺失发现
 
-按 [agents/repo-impact-mapper/AGENT.md §4.3](../../.he/agents/repo-impact-mapper/AGENT.md) 要求：扫描中发现但**不在任何 REQ 内**的潜在缺口或与既有约定冲突的项，单独列出。**不混入第 2 节影响面**——是否补需求由人工决定。
+扫描中发现但**不在任何 REQ 内**的潜在缺口或与既有约定冲突的项在本节单列，不混入第 2 节影响面。是否补需求由 Owner 决定。
 
 ### 4.1 MISS-001 无 `AGENTS.md` / 无 `README.md`
 
@@ -402,14 +402,14 @@ deploy/                            Docker Compose（dev）+ AKS manifests / Helm
 
 ### 4.3 MISS-003 无 `tech-debt-tracker.md`
 
-- **描述**：[.he/docs/tech-debt-gc.md](../../.he/docs/tech-debt-gc.md) 的 GC 流程依赖此文件。
+- **描述**：盘点时尚未建立独立的技术债记录。
 - **建议处理**：不阻塞 H2；任意一条技术债被识别时才需要建立。
 
 ### 4.4 MISS-004 NFR-003 字面缺 OQ-017 在途任务特例（W-003）
 
 - **描述**：[requirements.md §6 NFR-003 / §11 NFR-003 验收口径](./requirements.md) 仍是"硬锁定"措辞；[ui-spec.md §2.5 / §5.5](./ui-spec.md)、[user-flow.md UF-002 / UF-005](./user-flow.md)、[acceptance-criteria.md AC-076 ~ AC-079](./acceptance-criteria.md) 已落入特例。
 - **建议处理**：二选一——
-  - (a) 由 `H1-RequirementsInterviewer` 在 §9 上游决策追加一条特例说明
+  - (a) 由 需求作者 在 §9 上游决策追加一条特例说明
   - (b) H2 [risk-analysis.md](../03-architecture/risk-analysis.md) 留一条 RISK 记录文字漂移
 
 ### 4.5 MISS-005 DB Provider 切换边界未锁
@@ -420,17 +420,17 @@ deploy/                            Docker Compose（dev）+ AKS manifests / Helm
 ### 4.6 MISS-006 客户端↔后端协议的"在途任务跨锁屏存活"机制
 
 - **描述**：NFR-003 + OQ-017 closed 要求锁屏期间录音 / 上传 / 流式继续；这要求协议层（AG-UI）支持 run 续订或 cursor 重连，本 H1 未涉及。
-- **建议处理**：H2 ADR-012（客户端↔后端协议）必须明确选 AG-UI A / B / C 中的一种（见 H2-ArchitectAdvisor 待答 Q-A6-followup）。
+- **H2 结论**：跨锁屏在途任务方案见 [ADR-011](../03-architecture/adr/ADR-011-auto-lock-with-inflight-task-survival.md)；协议边界见 [ADR-012](../03-architecture/adr/ADR-012-client-server-protocol-rest-agui.md)。
 
 ### 4.7 MISS-007 Azure Speech ASR 失败降级路径
 
 - **描述**：[OQ-003 closed §A](./open-questions.md) 选 Azure Speech；但若 Azure Speech 不可用，UI 当前无降级路径表述（语音→拒收？语音→报错？）。
-- **建议处理**：由 `H1-RequirementsInterviewer` 在下一轮补一条 EX，或 H3 在 [Multimodal 模块详细设计](../04-detailed-design/) 里显式声明。
+- **建议处理**：由 需求作者 在下一轮补一条 EX，或 H3 在 [Multimodal 模块详细设计](../04-detailed-design/) 里显式声明。
 
 ### 4.8 MISS-008 OQ-018 trace 视觉形态推迟到原型阶段
 
-- **描述**：[OQ-018 closed §D](./open-questions.md) 推迟；[copilot-instructions.md §2](../../.github/copilot-instructions.md) 未列 PrototypeReviewer 入口（实际有 [.he/agents/prototype-reviewer/](../../.he/agents/prototype-reviewer/) 已就绪）。
-- **建议处理**：不阻塞 H2 / H3；待原型出来由 PrototypeReviewer 回写 ui-spec.md §7。
+- **描述**：[OQ-018 closed §D](./open-questions.md) 将 trace 视觉形态推迟到原型阶段。
+- **建议处理**：不阻塞 H2 / H3；原型评审确认后回写 `ui-spec.md` §7。
 
 ### 4.9 MISS-009 M3 多用户后端的并发 / 性能基线缺失
 
@@ -448,7 +448,7 @@ deploy/                            Docker Compose（dev）+ AKS manifests / Helm
 
 ## 5. 阻塞返回
 
-按 [io-contracts.md §5](../../.he/agents/_shared/io-contracts.md)：本次扫描**无阻塞**。
+本次扫描**无阻塞**。
 
 - `requirements.md` 状态不达标：未触发（`status: reviewed`，`reviewers: [Inkwell]`）。
 - 关键 REQ 与 `AGENTS.md` 禁区冲突：未触发（无 `AGENTS.md`，无禁区）。
@@ -456,7 +456,7 @@ deploy/                            Docker Compose（dev）+ AKS manifests / Helm
 
 ---
 
-## 6. 给 H2-ArchitectAdvisor 的输入摘要
+## 6. H2 架构输入摘要
 
 按 [copilot-instructions.md §2](../../.github/copilot-instructions.md)：H2 起步建议把以下三段直接复制到 architecture.md / tech-selection.md 输入区。
 
@@ -506,5 +506,4 @@ deploy/                            Docker Compose（dev）+ AKS manifests / Helm
 > **本文件交付后下一步**：
 >
 > 1. 由人工 review 后把 frontmatter `status: draft` → `reviewed`，并补 `reviewers`。
-> 2. `H2-ArchitectAdvisor` 解除 blocked 状态后，按 §6 摘要起草 H2 五件套（[architecture.md](../03-architecture/architecture.md) / [tech-selection.md](../03-architecture/tech-selection.md) / [risk-analysis.md](../03-architecture/risk-analysis.md) / [adr/](../03-architecture/adr/) / [open-questions-arch.md](../03-architecture/open-questions-arch.md)）。
-> 3. 本文件随后由 H2-ArchitectAdvisor 在 ADR 编号确定后回写"建议路径"为正式路径——本回写动作不视为本 Agent 职责。
+> 2. 第 6 节是 H1 对 H2 的输入；现行架构以[架构总览](../03-architecture/architecture.md)和 [ADR](../03-architecture/adr/) 为准。
