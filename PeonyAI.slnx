@@ -12,84 +12,14 @@
         <File Path="docs/_templates/requirements.template.md" />
     </Folder>
     <Folder Name="/docs/01-requirements/">
-        <File Path="docs/01-requirements/acceptance-criteria.md" />
-        <File Path="docs/01-requirements/open-questions.md" />
-        <File Path="docs/01-requirements/repo-impact-map.md" />
         <File Path="docs/01-requirements/requirements.md" />
-        <File Path="docs/01-requirements/ui-spec.md" />
-        <File Path="docs/01-requirements/user-flow.md" />
-    </Folder>
-    <Folder Name="/docs/02-prototype/">
-        <File Path="docs/02-prototype/prototype-review.md" />
     </Folder>
     <Folder Name="/docs/03-architecture/">
         <File Path="docs/03-architecture/architecture.md" />
-        <File Path="docs/03-architecture/open-questions-arch.md" />
-        <File Path="docs/03-architecture/risk-analysis.md" />
-        <File Path="docs/03-architecture/tech-selection.md" />
-    </Folder>
-    <Folder Name="/docs/03-architecture/adr/">
-        <File Path="docs/03-architecture/adr/ADR-001-client-runtime-electron-react.md" />
-        <File Path="docs/03-architecture/adr/ADR-002-backend-runtime-dotnet10-aspnetcore.md" />
-        <File Path="docs/03-architecture/adr/ADR-003-agent-engine-microsoft-agent-framework.md" />
-        <File Path="docs/03-architecture/adr/ADR-004-data-store-provider-switchable-ef-core.md" />
-        <File Path="docs/03-architecture/adr/ADR-005-deployment-docker-compose-aks.md" />
-        <File Path="docs/03-architecture/adr/ADR-006-orchestration-canvas-react-flow.md" />
-        <File Path="docs/03-architecture/adr/ADR-007-public-api-token-auth.md" />
-        <File Path="docs/03-architecture/adr/ADR-009-multimodal-azure-speech.md" />
-        <File Path="docs/03-architecture/adr/ADR-010-skill-loading-static-only-v1.md" />
-        <File Path="docs/03-architecture/adr/ADR-011-auto-lock-with-inflight-task-survival.md" />
-        <File Path="docs/03-architecture/adr/ADR-012-client-server-protocol-rest-agui.md" />
-        <File Path="docs/03-architecture/adr/ADR-013-observability-otel-self-hosted-grafana.md" />
-        <File Path="docs/03-architecture/adr/ADR-014-i18n-out-of-scope-v1.md" />
-        <File Path="docs/03-architecture/adr/ADR-015-object-storage-provider-switchable.md" />
-        <File Path="docs/03-architecture/adr/ADR-016-cache-provider-redis.md" />
-        <File Path="docs/03-architecture/adr/ADR-017-backend-module-topology-ports-and-adapters.md" />
-        <File Path="docs/03-architecture/adr/ADR-018-queue-abstraction-channels-default.md" />
-        <File Path="docs/03-architecture/adr/ADR-019-process-topology-webapi-worker-split.md" />
-        <File Path="docs/03-architecture/adr/ADR-020-vector-store-microsoft-extensions-vectordata.md" />
-        <File Path="docs/03-architecture/adr/ADR-021-efcore-persistence-shared-base-and-provider-csproj-layout.md" />
-        <File Path="docs/03-architecture/adr/ADR-022-entity-domain-mapper-selection.md" />
-        <File Path="docs/03-architecture/adr/ADR-023-port-signature-bare-task-with-exceptions.md" />
-        <File Path="docs/03-architecture/adr/ADR-024-database-migration-seed-standalone-job.md" />
-        <File Path="docs/03-architecture/adr/README.md" />
     </Folder>
     <Folder Name="/docs/04-detailed-design/">
-        <File Path="docs/04-detailed-design/database-design.md" />
-        <File Path="docs/04-detailed-design/design-review-report.md" />
-        <File Path="docs/04-detailed-design/file-structure.md" />
+        <File Path="docs/04-detailed-design/detailed-design.md" />
     </Folder>
-    <Folder Name="/docs/04-detailed-design/PeonyAI.Abstractions/">
-        <File Path="docs/04-detailed-design/PeonyAI.Abstractions/HD-001-PeonyAI.Abstractions-foundation.md" />
-        <File Path="docs/04-detailed-design/PeonyAI.Abstractions/HD-002-PeonyAI.Abstractions-persistence-port.md" />
-        <File Path="docs/04-detailed-design/PeonyAI.Abstractions/HD-003-PeonyAI.Abstractions-file-storage-port.md" />
-        <File Path="docs/04-detailed-design/PeonyAI.Abstractions/HD-004-PeonyAI.Abstractions-cache-port.md" />
-        <File Path="docs/04-detailed-design/PeonyAI.Abstractions/HD-005-PeonyAI.Abstractions-queue-port.md" />
-        <File Path="docs/04-detailed-design/PeonyAI.Abstractions/HD-006-PeonyAI.Abstractions-agent-runtime-port.md" />
-        <File Path="docs/04-detailed-design/PeonyAI.Abstractions/HD-008-PeonyAI.Abstractions-vector-store-type-alias.md" />
-    </Folder>
-    <Folder Name="/docs/04-detailed-design/PeonyAI.Core/">
-        <File Path="docs/04-detailed-design/PeonyAI.Core/HD-014-PeonyAI.Core.Auth.md" />
-        <File Path="docs/04-detailed-design/PeonyAI.Core/HD-015-PeonyAI.Core.Agents.md" />
-        <File Path="docs/04-detailed-design/PeonyAI.Core/HD-016-PeonyAI.Core.Tools.md" />
-        <File Path="docs/04-detailed-design/PeonyAI.Core/HD-017-PeonyAI.Core.Conversations.md" />
-        <File Path="docs/04-detailed-design/PeonyAI.Core/HD-020-PeonyAI.Core.Skills.md" />
-    </Folder>
-    <Folder Name="/docs/04-detailed-design/PeonyAI.Persistence.EFCore/">
-        <File Path="docs/04-detailed-design/PeonyAI.Persistence.EFCore/HD-009-PeonyAI.Persistence.EFCore-base.md" />
-        <File Path="docs/04-detailed-design/PeonyAI.Persistence.EFCore/HD-011-PeonyAI.Persistence.EFCore.SqlServer-adapter.md" />
-        <File Path="docs/04-detailed-design/PeonyAI.Persistence.EFCore/HD-012-PeonyAI.Persistence.EFCore.Postgres-adapter.md" />
-    </Folder>
-    <Folder Name="/docs/04-detailed-design/PeonyAI.WebApi/">
-        <File Path="docs/04-detailed-design/PeonyAI.WebApi/HD-021-PeonyAI.WebApi-authentication-and-agent-routing.md" />
-    </Folder>
-    <Folder Name="/docs/07-reviews/">
-        <File Path="docs/07-reviews/2026-05-08-openquestion-discussion.md" />
-        <File Path="docs/07-reviews/2026-05-09-h1-prototype-review.md" />
-        <File Path="docs/07-reviews/2026-05-10-h2-architecture-review.md" />
-    </Folder>
-    <Folder Name="/prototypes/" />
-    <Folder Name="/prototypes/peonyai-visual-design/" />
     <Folder Name="/Solution Items/">
         <File Path=".dockerignore" />
         <File Path=".editorconfig" />
@@ -106,51 +36,7 @@
     <Folder Name="/src/" />
     <Folder Name="/src/app/" />
     <Folder Name="/src/core/">
-        <Project Path="src/core/PeonyAI.Abstractions/PeonyAI.Abstractions.csproj" />
-        <Project Path="src/core/PeonyAI.AppHost/PeonyAI.AppHost.csproj" />
-        <Project Path="src/core/PeonyAI.Core/PeonyAI.Core.csproj" />
-        <Project Path="src/core/PeonyAI.Migrator/PeonyAI.Migrator.csproj" />
-        <Project Path="src/core/PeonyAI.WebApi/PeonyAI.WebApi.csproj" />
-        <Project Path="src/core/PeonyAI.Worker/PeonyAI.Worker.csproj" />
-    </Folder>
-    <Folder Name="/src/core/providers/" />
-    <Folder Name="/src/core/providers/Cache/">
-        <Project Path="src/core/providers/Cache/PeonyAI.Cache.InMemory/PeonyAI.Cache.InMemory.csproj" />
-        <Project Path="src/core/providers/Cache/PeonyAI.Cache.Redis/PeonyAI.Cache.Redis.csproj" />
-    </Folder>
-    <Folder Name="/src/core/providers/ContentDecoder/">
-        <Project Path="src/core/providers/ContentDecoder/PeonyAI.ContentDecoder.AzureDocumentIntelligence/PeonyAI.ContentDecoder.AzureDocumentIntelligence.csproj" />
-        <Project Path="src/core/providers/ContentDecoder/PeonyAI.ContentDecoder/PeonyAI.ContentDecoder.csproj" />
-    </Folder>
-    <Folder Name="/src/core/providers/FileStorage/">
-        <Project Path="src/core/providers/FileStorage/PeonyAI.FileStorage.AzureBlob/PeonyAI.FileStorage.AzureBlob.csproj" />
-        <Project Path="src/core/providers/FileStorage/PeonyAI.FileStorage.Local/PeonyAI.FileStorage.Local.csproj" />
-        <Project Path="src/core/providers/FileStorage/PeonyAI.FileStorage.MinIO/PeonyAI.FileStorage.MinIO.csproj" />
-    </Folder>
-    <Folder Name="/src/core/providers/LLM/">
-        <Project Path="src/core/providers/LLM/PeonyAI.LLM.LiteLLM/PeonyAI.LLM.LiteLLM.csproj" />
-    </Folder>
-    <Folder Name="/src/core/providers/Ocr/">
-        <Project Path="src/core/providers/Ocr/PeonyAI.Ocr.AzureDocumentIntelligence/PeonyAI.Ocr.AzureDocumentIntelligence.csproj" />
-    </Folder>
-    <Folder Name="/src/core/providers/Persistence/">
-        <Project Path="src/core/providers/Persistence/PeonyAI.Persistence.EFCore.Postgres/PeonyAI.Persistence.EFCore.Postgres.csproj" />
-        <Project Path="src/core/providers/Persistence/PeonyAI.Persistence.EFCore.SqlServer/PeonyAI.Persistence.EFCore.SqlServer.csproj" />
-        <Project Path="src/core/providers/Persistence/PeonyAI.Persistence.EFCore/PeonyAI.Persistence.EFCore.csproj" />
-    </Folder>
-    <Folder Name="/src/core/providers/Queue/">
-        <Project Path="src/core/providers/Queue/PeonyAI.Queue.Channels/PeonyAI.Queue.Channels.csproj" />
-        <Project Path="src/core/providers/Queue/PeonyAI.Queue.Redis/PeonyAI.Queue.Redis.csproj" />
-    </Folder>
-    <Folder Name="/src/core/providers/VectorStore/">
-        <Project Path="src/core/providers/VectorStore/PeonyAI.VectorStore.InMemory/PeonyAI.VectorStore.InMemory.csproj" />
-        <Project Path="src/core/providers/VectorStore/PeonyAI.VectorStore.Qdrant/PeonyAI.VectorStore.Qdrant.csproj" />
+        <Project Path="src/core/PeonyAI/PeonyAI.csproj" />
     </Folder>
 
-    <Folder Name="/tests/">
-        <Project Path="tests/PeonyAI.Abstractions.Tests/PeonyAI.Abstractions.Tests.csproj" />
-        <Project Path="tests/PeonyAI.Core.Tests/PeonyAI.Core.Tests.csproj" />
-        <Project Path="tests/PeonyAI.Providers.Contract/PeonyAI.Providers.Contract.csproj" />
-        <Project Path="tests/PeonyAI.WebApi.Tests/PeonyAI.WebApi.Tests.csproj" />
-    </Folder>
 </Solution>
