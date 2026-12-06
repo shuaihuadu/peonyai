@@ -1,0 +1,316 @@
+---
+id: detailed-design-peonyai-local-workbench
+stage: H3
+status: draft
+authors:
+  - name: GitHub Copilot
+    role: agent
+reviewers: []
+created: 2026-12-05
+updated: 2026-12-06
+upstream:
+  - REQ-peonyai-local-workbench
+  - architecture-peonyai-local-workbench
+---
+
+# Peony AI · 详细设计
+
+> 本文档细化 `PeonyAI.Abstractions` 契约、外部智能体适配器协议、内置 `Peony` 智能体（MAF + 工具 + 多路径 Skills + MCP）、定时调度器、SQLite 数据模型、本地 HTTP/SSE 接口、Electron 进程边界与桌面工作台 UI 规范。`status` 与 `reviewers` 由 Owner 人工确认，AI 不代签。
+
+## 1. 核心抽象层设计（`PeonyAI.Abstractions`）
+
+### 1.1 目录结构
+
+```text
+src/core/PeonyAI.Abstractions/
+├── PeonyAI.Abstractions.csproj
+├── Agents/
+│   ├── IAgentAdapter.cs
+│   ├── AgentDescriptor.cs
+│   ├── AgentAvailability.cs
+│   ├── AgentCapabilities.cs
+│   ├── AgentRunRequest.cs
+│   ├── AgentRunEvent.cs
+│   ├── CustomAgentDefinition.cs
+│   └── ExecutionMode.cs
+├── Approvals/
+│   ├── IApprovalBroker.cs
+│   ├── ApprovalRequest.cs
+│   └── ApprovalDecision.cs
+├── Folders/
+│   ├── FolderInfo.cs
+│   ├── ArtifactInfo.cs
+│   └── FileChangeRecord.cs
+└── Extensions/
+    ├── SkillPathRecord.cs
+    ├── SkillDescriptor.cs
+    ├── McpServerDefinition.cs
+    └── ScheduleDefinition.cs
+```
+
+### 1.2 核心接口与契约
+
+#### `IAgentAdapter`
+
+- `AgentDescriptor Descriptor { get; }`：返回 `Id`（`peony`、`codex`、`claude-code`、`github-copilot`）、展示名、类型（`Builtin` / `External`）及能力标记（`SupportsStreaming`、`SupportsApproval`、`SupportsSessionResume`、`SupportsCustomInstructions`）。
+- `Task<AgentAvailability> CheckAvailabilityAsync(CancellationToken cancellationToken = default)`：探测当前智能体是否可用，返回 `IsAvailable`、检测到的版本号与安装提示。
+- `IAsyncEnumerable<AgentRunEvent> RunAsync(AgentRunRequest request, CancellationToken cancellationToken = default)`：以统一流式事件执行任务，由宿主消费事件、持久化至 SQLite 并经 SSE 推送给前端。
+
+#### `AgentRunRequest`
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `TaskId` | `Guid` | 当前任务 ID |
+| `FolderPath` | `string` | 已规范化的本机文件夹绝对路径 |
+| `Prompt` | `string` | 本轮用户输入 |
+| `ExecutionMode` | `ExecutionMode` | `PlanOnly`（仅分析建议）/ `AskBeforeEdit`（修改前询问）/ `AutoHandle`（直接代办） |
+| `ModelId` | `string?` | 指定模型 ID（主要用于内置 `Peony` 及自定义智能体） |
+| `CustomAgent` | `CustomAgentDefinition?` | 自定义智能体的名称、指令与启用技能清单 |
+| `ProfileContext` | `string?` | 当前激活的用户个人资料摘要（称呼、角色、沟通偏好） |
+| `ExternalSessionId` | `string?` | 外部智能体的会话 ID，用于多轮续跑 |
+| `ContextFiles` | `IReadOnlyList<string>` | 用户引用的文件相对路径 |
+
+#### `AgentRunEvent`（统一多态事件流）
+
+| 事件类型 | 关键载荷 | 用途 |
+| --- | --- | --- |
+| `TextDelta` | `Delta` | 助手正文流式增量 |
+| `StepUpdated` | `StepId`、`Summary`、`Detail`、`Completed` | 渲染对话中的可折叠执行步骤 |
+| `ApprovalRequired` | `ApprovalId`、`Title`、`Description`、`Preview` | 暂停执行并弹出确认卡片 |
+| `ArtifactProduced` | `ArtifactId`、`Label`、`Path`、`Kind`（markdown/table/file） | 更新右侧「成果预览」及对话内快捷卡片 |
+| `FileChanged` | `ChangeId`、`RelativePath`、`ChangeType`、`DiffLines` | 更新右侧「文件改动」及一键恢复列表 |
+| `SessionBound` | `ExternalSessionId` | 保存外部智能体多轮续跑 ID |
+| `RunCompleted` | `Summary` | 标记本轮完成 |
+| `RunFailed` | `ErrorCode`、`Message` | 标记执行失败并返回可读说明 |
+
+#### `IApprovalBroker`
+
+- `Task<ApprovalDecision> RequestApprovalAsync(ApprovalRequest request, CancellationToken cancellationToken = default)`：通过 `TaskCompletionSource<ApprovalDecision>` 挂起当前工具或适配器执行。
+- `bool SubmitDecision(Guid approvalId, ApprovalDecision decision)`：由 `POST /api/approvals/{approvalId}` 唤醒等待中的任务（`AllowOnce` / `AllowSession` / `Deny`）。
+
+## 2. 内置智能体 `Peony` 与扩展实现（`src/core/PeonyAI`）
+
+### 2.1 模块划分
+
+```text
+src/core/PeonyAI/
+├── Agents/
+│   ├── PeonyMafAgentAdapter.cs     # 基于 Microsoft.Agents.AI 的默认与自定义智能体执行器
+│   ├── ChatClientFactory.cs        # OpenAI / Anthropic / Azure OpenAI / Ollama 直连工厂
+│   └── AgentRegistry.cs            # 汇总内置、自定义与外部适配器
+├── Tools/
+│   ├── FileGuardService.cs         # 路径越界校验 + 修改前哈希备份 + 一键恢复原样
+│   ├── FolderFileTools.cs          # 列目录 / 读文件 / 精准修改 / 全文检索
+│   ├── OfficeDocumentTools.cs      # ClosedXML (CSV/XLSX) / OpenXML (DOCX) / PdfPig (PDF)
+│   ├── ScriptExecutionTool.cs      # 受控脚本执行 + 超时 + 审批拦截
+│   └── WebSearchTool.cs            # 联网资料检索（受常用工具开关控制）
+├── Extensions/
+│   ├── SkillDirectoryScanner.cs    # 多路径 Skill 扫描（默认 ~/.peonyai/skills + 用户追加路径）
+│   └── McpClientManager.cs         # ModelContextProtocol 客户端管理（Stdio / HTTP）与 AIFunction 桥接
+├── Scheduling/
+│   └── ScheduleRunnerService.cs    # BackgroundService 分钟级定时触发与执行记录落库
+├── Storage/
+│   └── PeonySqliteStore.cs         # Microsoft.Data.Sqlite (WAL) 初始化、迁移与仓储
+└── Endpoints/                      # 本地 HTTP REST + SSE 端点分组
+```
+
+### 2.2 外部智能体适配器规范
+
+各适配器项目仅依赖 `PeonyAI.Abstractions`，并通过静态扩展方法注册：
+
+| 项目 | 扩展方法 | 默认命令与协议 |
+| --- | --- | --- |
+| `PeonyAI.Codex` | `AddPeonyAICodex()` | 优先 `codex app-server`（JSON-RPC over stdio，支持双向流式与审批），回退 `codex exec --json` |
+| `PeonyAI.ClaudeCode` | `AddPeonyAIClaudeCode()` | `claude -p --verbose --output-format stream-json`（提取 `session_id` 并通过 `--resume` 续跑） |
+| `PeonyAI.GithubCopilot` | `AddPeonyAIGithubCopilot()` | `copilot` CLI / Copilot SDK（ACP / JSON-RPC 流式事件映射） |
+| `PeonyAI.XXXXX` | `AddPeonyAI<Name>()` | 实现 `IAgentAdapter` 并注册后自动出现在前端智能体切换器中 |
+
+## 3. SQLite 数据模型（`peonyai.db`，WAL 模式）
+
+```mermaid
+erDiagram
+    folders ||--o{ tasks : contains
+    tasks ||--o{ task_events : records
+    tasks ||--o{ file_changes : tracks
+    tasks ||--o{ approvals : requests
+    schedules ||--o{ schedule_runs : logs
+
+    profiles {
+        TEXT id PK
+        TEXT name
+        TEXT role
+        TEXT tone
+        TEXT bio
+        INTEGER is_active
+        TEXT updated_at
+    }
+
+    custom_agents {
+        TEXT id PK
+        TEXT name
+        TEXT description
+        TEXT accent_color
+        TEXT model_id
+        TEXT instructions
+        TEXT skill_ids_json
+        TEXT updated_at
+    }
+
+    folders {
+        TEXT id PK
+        TEXT name
+        TEXT path UK
+        TEXT created_at
+        TEXT updated_at
+    }
+
+    tasks {
+        TEXT id PK
+        TEXT folder_id FK
+        TEXT title
+        TEXT agent_id
+        TEXT execution_mode
+        TEXT status
+        TEXT external_session_id
+        TEXT created_at
+        TEXT updated_at
+    }
+
+    task_events {
+        INTEGER seq PK
+        TEXT task_id FK
+        TEXT event_type
+        TEXT payload_json
+        TEXT created_at
+    }
+
+    file_changes {
+        TEXT id PK
+        TEXT task_id FK
+        TEXT relative_path
+        TEXT change_type
+        TEXT backup_blob_path
+        TEXT diff_json
+        INTEGER restored
+        TEXT created_at
+    }
+
+    approvals {
+        TEXT id PK
+        TEXT task_id FK
+        TEXT title
+        TEXT preview
+        TEXT status
+        TEXT created_at
+        TEXT resolved_at
+    }
+
+    skill_paths {
+        TEXT id PK
+        TEXT path UK
+        INTEGER enabled
+        INTEGER built_in
+        TEXT created_at
+    }
+
+    mcp_servers {
+        TEXT id PK
+        TEXT name
+        TEXT transport_type
+        TEXT endpoint
+        INTEGER enabled
+        TEXT created_at
+    }
+
+    schedules {
+        TEXT id PK
+        TEXT name
+        TEXT cadence
+        TEXT agent_id
+        TEXT folder_id
+        TEXT prompt
+        INTEGER enabled
+        TEXT last_run_summary
+        TEXT updated_at
+    }
+
+    schedule_runs {
+        TEXT id PK
+        TEXT schedule_id FK
+        TEXT status
+        TEXT summary
+        TEXT executed_at
+    }
+```
+
+另设 `app_settings` 表（`key TEXT PRIMARY KEY, value_json TEXT`）保存界面语言、主题、模型列表（非密钥部分）、技能与常用工具开关、外部连接状态；所有 API Key 与连接 Token 仅存储在 Electron `safeStorage`。
+
+## 4. 本地 HTTP + SSE API 契约
+
+本地宿主默认监听 `127.0.0.1:<port>`，除 `/healthz` 外所有 `/api/*` 请求均校验 `X-PeonyAI-Token`。
+
+| 分组 | 方法与路径 | 说明 |
+| --- | --- | --- |
+| 健康检查 | `GET /healthz` | 返回服务状态、版本与数据库路径 |
+| 智能体 | `GET /api/agents` | 列出内置、自定义与外部智能体及本机可用性 |
+| 自定义智能体 | `POST /api/agents/custom` / `PUT /api/agents/custom/{id}` / `DELETE /api/agents/custom/{id}` | 创建、编辑、删除自定义智能体 |
+| 文件夹 | `GET /api/folders` / `POST /api/folders` / `DELETE /api/folders/{id}` | 管理常用本地文件夹 |
+| 文件浏览 | `GET /api/folders/{id}/files` | 列出文件夹内文件（供输入框引用文件） |
+| 任务 | `GET /api/tasks` / `POST /api/tasks` / `POST /api/tasks/{id}/messages` / `POST /api/tasks/{id}/cancel` | 任务列表、创建启动、多轮追问、取消执行 |
+| 实时流 | `GET /api/tasks/{id}/events` | SSE 订阅任务实时事件流（支持 `afterSeq` 断线续传） |
+| 审批 | `POST /api/approvals/{approvalId}` | 提交确认决策（`allow_once` / `allow_session` / `deny`） |
+| 成果与恢复 | `GET /api/tasks/{id}/artifacts` / `GET /api/tasks/{id}/changes` / `POST /api/tasks/{id}/restore` | 获取成果、文件改动差异与单文件/全部恢复 |
+| 技能与目录 | `GET /api/skills` / `POST /api/skills/rescan` / `POST /api/skills/paths` / `PATCH /api/skills/paths/{id}` / `DELETE /api/skills/paths/{id}` | 多路径 Skill 目录管理、重新扫描与技能开关 |
+| 工具与连接 | `GET /api/tools` / `PATCH /api/tools/{id}` / `GET /api/connectors` / `PATCH /api/connectors/{id}` | 常用工具与外部连接开关 |
+| MCP 服务 | `GET /api/mcp` / `POST /api/mcp` / `POST /api/mcp/{id}/test` / `PATCH /api/mcp/{id}` / `DELETE /api/mcp/{id}` | MCP 服务增删改查、连通性测试与工具探测 |
+| 定时任务 | `GET /api/schedules` / `POST /api/schedules` / `PATCH /api/schedules/{id}` / `DELETE /api/schedules/{id}` / `POST /api/schedules/{id}/run` / `GET /api/schedules/runs` | 定时计划 CRUD、立即运行与历史执行记录 |
+| 个人资料与设置 | `GET /api/profiles` / `PUT /api/profiles/{id}` / `GET /api/settings` / `PUT /api/settings` | 个人资料多身份切换、模型配置与文件安全设置 |
+
+## 5. Electron 进程边界与启动时序
+
+```mermaid
+sequenceDiagram
+    participant User as 用户
+    participant Main as Electron Main
+    participant Host as 内嵌 PeonyAI (.NET 11)
+    participant UI as Electron Renderer
+
+    User->>Main: 启动 Peony AI
+    Main->>Main: 分配 127.0.0.1 随机端口 + 随机 Token
+    Main->>Host: spawn PeonyAI (传入端口、Token、ParentPID、DataDir)
+    loop 轮询就绪
+        Main->>Host: GET /healthz
+    end
+    Host-->>Main: 200 OK
+    Main->>UI: 打开主窗口，通过 preload 注入 baseUrl + token
+    UI->>Host: GET /api/agents & GET /api/tasks & GET /api/profiles
+    User->>Main: 退出应用
+    Main->>Host: 发送 SIGTERM 优雅停止并回收子进程树
+```
+
+## 6. 桌面工作台 UI 规范（与原型对齐）
+
+界面采用简洁、低干扰的现代工作台设计，支持浅色 / 深色模式与 `zh-CN` / `en-US` 双语，所有轻提示统一显示在右下角。
+
+- **最左侧固定一级图标栏（60px）**：
+  - 顶部：Peony AI 品牌图标
+  - 主导航（icon + tooltip）：**主页**、**技能和工具**、**定时任务**、**设置**
+  - 底部固定：**语言切换（EN / 中）**、**深浅主题切换**、**用户头像**（点击直达个人资料）
+- **主页**：
+  - 可收起任务列表（256px）：`+ 新建任务 (⌘N)` + 按时间分组的任务（每条显示智能体标签与绑定文件夹名）
+  - 主任务画布：对话消息、可折叠步骤、内联确认卡片、成果快捷芯片、底部悬浮输入框（文件夹切换、引用文件、智能体切换、协作模式切换、发送）
+  - 右侧按需抽屉（368px，默认收起）：`成果预览`（Markdown / 表格 / 用默认应用打开）与 `文件改动`（Diff / 单文件与全部恢复原样）
+- **技能和工具**（左侧二级菜单 210px + 右侧全页）：
+  - `技能列表` / `技能目录`（多路径增删与启停）/ `常用工具` / `MCP 服务`（添加 Stdio 或 HTTP、测试、启停、移除）/ `外部连接`
+- **定时任务**（左侧二级菜单 210px + 右侧全页）：
+  - `全部计划` / `运行中` / `已暂停` / `执行记录`（支持内联新建定时任务、立即运行、启停与删除）
+- **设置**（左侧二级菜单 210px + 右侧全页）：
+  - `个人资料`（支持多身份切换）/ `智能体`（卡片管理 + 双栏自定义智能体设计工坊与实时预览）/ `模型与密钥` / `文件安全`
+
+## 7. 实施分期
+
+1. **Phase 1（骨架与数据层）**：建立 `PeonyAI.Abstractions`、`PeonyAI`、`PeonyAI.Codex`、`PeonyAI.ClaudeCode`、`PeonyAI.GithubCopilot` 多项目拓扑、SQLite WAL 存储、核心 REST + SSE 接口与 Electron Sidecar 握手联调。
+2. **Phase 2（内置 `Peony` 端到端闭环）**：基于 MAF 落地内置智能体 `Peony` 与自定义智能体、直连模型工厂、文件夹读写与办公文档/表格工具、审批代理与 `FileGuardService` 一键恢复。
+3. **Phase 3（新版前端全量接入）**：将 [prototypes/peonyai-workbench/](../../prototypes/peonyai-workbench/index.html) 完整迁入 `src/app/desktop`（React 19 + Zustand + SSE + 双语/深浅主题），联调全部四大一级视图。
+4. **Phase 4（外部智能体、多路径 Skills、MCP 与定时任务）**：落地 Codex / Claude Code / GitHub Copilot 适配器、多路径 `SkillDirectoryScanner`、`McpClientManager` 与 `ScheduleRunnerService`。
+5. **Phase 5（打包与验收）**：完成 `mac-arm64` / `win-x64` 自包含单包构建、核心单元测试与端到端冒烟验证。
