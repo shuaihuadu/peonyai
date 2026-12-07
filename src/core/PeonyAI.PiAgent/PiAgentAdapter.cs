@@ -1,8 +1,9 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Text;
 using PeonyAI.Abstractions.Agents;
+using PeonyAI.Abstractions.Processes;
 
 namespace PeonyAI.PiAgent;
 
@@ -23,9 +24,13 @@ public sealed class PiAgentAdapter : IAgentAdapter
     public AgentDescriptor Descriptor => descriptorInstance;
 
     /// <inheritdoc />
-    public async Task<AgentAvailability> CheckAvailabilityAsync(CancellationToken cancellationToken = default)
+    public Task<AgentAvailability> CheckAvailabilityAsync(CancellationToken cancellationToken = default)
     {
-        return await ProbeCliAsync("pi", "--version", "Install Pi Agent CLI (`pi`) to enable this runtime.", cancellationToken).ConfigureAwait(false);
+        return ExternalCliProcessRunner.ProbeAsync(
+            "pi",
+            "--version",
+            "Install Pi Agent CLI (`pi`) to enable this runtime.",
+            cancellationToken);
     }
 
     /// <inheritdoc />
@@ -41,47 +46,24 @@ public sealed class PiAgentAdapter : IAgentAdapter
             yield break;
         }
 
-        yield return new StepUpdatedEvent("pi-init", "已连接本机 Pi Agent 运行时", $"Working directory: {request.FolderPath}", true);
-        yield return new RunFailedEvent("not_implemented", "Pi Agent protocol bridge will be wired in Phase 4.");
-    }
+        List<string> args = ["-p", request.Prompt];
+        yield return new StepUpdatedEvent("pi-start", "已启动本机 Pi Agent", $"Working directory: {request.FolderPath}", true);
 
-    private static async Task<AgentAvailability> ProbeCliAsync(
-        string fileName,
-        string arguments,
-        string missingMessage,
-        CancellationToken cancellationToken)
-    {
-        try
+        StringBuilder stderr = new();
+        bool receivedText = false;
+
+        await foreach (string line in ExternalCliProcessRunner.StreamLinesAsync("pi", args, request.FolderPath, stderr, cancellationToken).ConfigureAwait(false))
         {
-            ProcessStartInfo startInfo = new()
-            {
-                FileName = fileName,
-                Arguments = arguments,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
-
-            using Process? process = Process.Start(startInfo);
-            if (process is null)
-            {
-                return new AgentAvailability(false, null, missingMessage);
-            }
-
-            string stdout = await process.StandardOutput.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-            if (process.ExitCode != 0)
-            {
-                return new AgentAvailability(false, null, missingMessage);
-            }
-
-            string version = stdout.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim() ?? "installed";
-            return new AgentAvailability(true, version, "Ready");
+            receivedText = true;
+            yield return new TextDeltaEvent(line + "\n");
         }
-        catch (Exception)
+
+        if (!receivedText && stderr.Length > 0)
         {
-            return new AgentAvailability(false, null, missingMessage);
+            yield return new RunFailedEvent("pi_cli_error", stderr.ToString().Trim());
+            yield break;
         }
+
+        yield return new RunCompletedEvent("Completed");
     }
 }

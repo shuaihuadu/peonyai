@@ -1,13 +1,15 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json;
 using PeonyAI.Abstractions.Agents;
+using PeonyAI.Abstractions.Processes;
 
 namespace PeonyAI.ClaudeCode;
 
 /// <summary>
-/// Anthropic Claude Code 本机智能体运行时适配器。
+/// Anthropic Claude Code 本机智能体运行时适配器，通过 `claude -p --output-format stream-json` 对接流式事件。
 /// </summary>
 public sealed class ClaudeCodeAgentAdapter : IAgentAdapter
 {
@@ -23,9 +25,13 @@ public sealed class ClaudeCodeAgentAdapter : IAgentAdapter
     public AgentDescriptor Descriptor => descriptorInstance;
 
     /// <inheritdoc />
-    public async Task<AgentAvailability> CheckAvailabilityAsync(CancellationToken cancellationToken = default)
+    public Task<AgentAvailability> CheckAvailabilityAsync(CancellationToken cancellationToken = default)
     {
-        return await ProbeCliAsync("claude", "--version", "Install Claude Code CLI (`claude`) to enable this runtime.", cancellationToken).ConfigureAwait(false);
+        return ExternalCliProcessRunner.ProbeAsync(
+            "claude",
+            "--version",
+            "Install Claude Code CLI (`claude`) to enable this runtime.",
+            cancellationToken);
     }
 
     /// <inheritdoc />
@@ -41,47 +47,116 @@ public sealed class ClaudeCodeAgentAdapter : IAgentAdapter
             yield break;
         }
 
-        yield return new StepUpdatedEvent("claude-init", "已连接本机 Claude Code 运行时", $"Working directory: {request.FolderPath}", true);
-        yield return new RunFailedEvent("not_implemented", "Claude Code stream-json bridge will be wired in Phase 4.");
+        List<string> args = ["-p", request.Prompt, "--verbose", "--output-format", "stream-json"];
+        if (!string.IsNullOrWhiteSpace(request.ExternalSessionId))
+        {
+            args.Add("--resume");
+            args.Add(request.ExternalSessionId);
+        }
+
+        if (request.ExecutionMode == ExecutionMode.PlanOnly)
+        {
+            args.Add("--permission-mode");
+            args.Add("plan");
+        }
+
+        yield return new StepUpdatedEvent("claude-start", "已启动本机 Claude Code", $"Working directory: {request.FolderPath}", true);
+
+        StringBuilder stderr = new();
+        bool emittedTerminal = false;
+
+        await foreach (string line in ExternalCliProcessRunner.StreamLinesAsync("claude", args, request.FolderPath, stderr, cancellationToken).ConfigureAwait(false))
+        {
+            foreach (AgentRunEvent mapped in ParseStreamJsonLine(line))
+            {
+                if (mapped is RunCompletedEvent or RunFailedEvent)
+                {
+                    emittedTerminal = true;
+                }
+
+                yield return mapped;
+            }
+        }
+
+        if (!emittedTerminal)
+        {
+            if (stderr.Length > 0)
+            {
+                yield return new RunFailedEvent("claude_cli_error", stderr.ToString().Trim());
+            }
+            else
+            {
+                yield return new RunCompletedEvent("Completed");
+            }
+        }
     }
 
-    private static async Task<AgentAvailability> ProbeCliAsync(
-        string fileName,
-        string arguments,
-        string missingMessage,
-        CancellationToken cancellationToken)
+    /// <summary>
+    /// 解析 Claude Code `--output-format stream-json` 输出的单行 JSON 帧并映射为统一事件。
+    /// </summary>
+    /// <param name="line">标准输出单行文本。</param>
+    /// <returns>映射后的事件集合。</returns>
+    public static IReadOnlyList<AgentRunEvent> ParseStreamJsonLine(string line)
     {
+        if (string.IsNullOrWhiteSpace(line))
+        {
+            return [];
+        }
+
+        List<AgentRunEvent> events = [];
         try
         {
-            ProcessStartInfo startInfo = new()
-            {
-                FileName = fileName,
-                Arguments = arguments,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
+            using JsonDocument doc = JsonDocument.Parse(line);
+            JsonElement root = doc.RootElement;
 
-            using Process? process = Process.Start(startInfo);
-            if (process is null)
+            if (root.TryGetProperty("session_id", out JsonElement sessionProp))
             {
-                return new AgentAvailability(false, null, missingMessage);
+                string? sessionId = sessionProp.GetString();
+                if (!string.IsNullOrWhiteSpace(sessionId))
+                {
+                    events.Add(new SessionBoundEvent(sessionId));
+                }
             }
 
-            string stdout = await process.StandardOutput.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-            if (process.ExitCode != 0)
+            string? type = root.TryGetProperty("type", out JsonElement typeProp) ? typeProp.GetString() : null;
+            if (string.Equals(type, "assistant", StringComparison.Ordinal)
+                && root.TryGetProperty("message", out JsonElement messageProp)
+                && messageProp.TryGetProperty("content", out JsonElement contentArray)
+                && contentArray.ValueKind == JsonValueKind.Array)
             {
-                return new AgentAvailability(false, null, missingMessage);
+                foreach (JsonElement block in contentArray.EnumerateArray())
+                {
+                    string? blockType = block.TryGetProperty("type", out JsonElement bt) ? bt.GetString() : null;
+                    if (string.Equals(blockType, "text", StringComparison.Ordinal)
+                        && block.TryGetProperty("text", out JsonElement textProp))
+                    {
+                        string? text = textProp.GetString();
+                        if (!string.IsNullOrEmpty(text))
+                        {
+                            events.Add(new TextDeltaEvent(text));
+                        }
+                    }
+                    else if (string.Equals(blockType, "tool_use", StringComparison.Ordinal))
+                    {
+                        string toolName = block.TryGetProperty("name", out JsonElement nameProp) ? nameProp.GetString() ?? "tool" : "tool";
+                        events.Add(new StepUpdatedEvent($"tool-{toolName}", $"调用工具：{toolName}", null, true));
+                    }
+                }
             }
-
-            string version = stdout.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim() ?? "installed";
-            return new AgentAvailability(true, version, "Ready");
+            else if (string.Equals(type, "result", StringComparison.Ordinal))
+            {
+                bool isError = root.TryGetProperty("is_error", out JsonElement errProp) && errProp.GetBoolean();
+                string? resultText = root.TryGetProperty("result", out JsonElement resProp) ? resProp.GetString() : null;
+                events.Add(isError
+                    ? new RunFailedEvent("claude_result_error", resultText ?? "Claude Code execution failed.")
+                    : new RunCompletedEvent(resultText ?? "Completed"));
+            }
         }
-        catch (Exception)
+        catch (JsonException)
         {
-            return new AgentAvailability(false, null, missingMessage);
+            events.Add(new TextDeltaEvent(line + "\n"));
         }
+
+        return events;
     }
 }

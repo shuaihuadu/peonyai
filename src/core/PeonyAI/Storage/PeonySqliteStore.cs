@@ -1069,6 +1069,45 @@ public sealed class PeonySqliteStore(string databasePath)
         return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
     }
 
+    /// <summary>
+    /// 读取指定键的本地应用配置 JSON。
+    /// </summary>
+    /// <param name="key">配置键。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>配置值 JSON；不存在时返回 <see langword="null"/>。</returns>
+    public async Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        await using SqliteConnection connection = await this.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "SELECT value_json FROM app_settings WHERE key = $key";
+        command.Parameters.AddWithValue("$key", key);
+        object? scalar = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+        return scalar is DBNull or null ? null : Convert.ToString(scalar, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// 保存或更新指定键的本地应用配置 JSON。
+    /// </summary>
+    /// <param name="key">配置键。</param>
+    /// <param name="valueJson">配置值 JSON。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>异步任务。</returns>
+    public async Task SetSettingAsync(string key, string valueJson, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        await using SqliteConnection connection = await this.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO app_settings (key, value_json)
+            VALUES ($key, $val)
+            ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json
+            """;
+        command.Parameters.AddWithValue("$key", key);
+        command.Parameters.AddWithValue("$val", valueJson);
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     private async Task EnsureDefaultSeedDataAsync(SqliteConnection connection, CancellationToken cancellationToken)
     {
         await using SqliteCommand countProfiles = connection.CreateCommand();

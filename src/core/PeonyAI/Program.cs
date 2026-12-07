@@ -16,9 +16,11 @@ using PeonyAI.ClaudeCode;
 using PeonyAI.Codex;
 using PeonyAI.Endpoints.Requests;
 using PeonyAI.Execution;
+using PeonyAI.Extensions;
 using PeonyAI.GithubCopilot;
 using PeonyAI.Models;
 using PeonyAI.PiAgent;
+using PeonyAI.Scheduling;
 using PeonyAI.Storage;
 using PeonyAI.Tools;
 
@@ -46,6 +48,8 @@ builder.Services.AddSingleton<ChatClientFactory>();
 builder.Services.AddSingleton(new FileGuardService(sqliteStore, checkpointsRoot));
 builder.Services.AddSingleton<IApprovalBroker, InMemoryApprovalBroker>();
 builder.Services.AddSingleton<BuiltInToolRegistry>();
+builder.Services.AddSingleton<SkillDirectoryScanner>();
+builder.Services.AddSingleton<McpClientManager>();
 builder.Services.AddSingleton<IAgentAdapter, PeonyBuiltInAgentAdapter>();
 builder.Services.AddPeonyAICodex();
 builder.Services.AddPeonyAIClaudeCode();
@@ -54,6 +58,8 @@ builder.Services.AddPeonyAIPiAgent();
 builder.Services.AddPeonyAIAntigravity();
 builder.Services.AddSingleton<AgentRegistry>();
 builder.Services.AddSingleton<TaskExecutionCoordinator>();
+builder.Services.AddSingleton<ScheduleExecutor>();
+builder.Services.AddHostedService<ScheduleRunnerService>();
 
 builder.Services.AddCors(options =>
 {
@@ -377,6 +383,18 @@ app.MapPatch("/api/tools/{id}", (string id, [FromBody] ToggleEnabledRequest requ
     return updated is null ? Results.NotFound() : Results.Ok(updated);
 });
 
+app.MapGet("/api/skills", async (SkillDirectoryScanner scanner, CancellationToken ct) =>
+    Results.Ok(await scanner.ScanAsync(ct).ConfigureAwait(false)));
+
+app.MapPost("/api/skills/rescan", async (SkillDirectoryScanner scanner, CancellationToken ct) =>
+    Results.Ok(await scanner.ScanAsync(ct).ConfigureAwait(false)));
+
+app.MapPatch("/api/skills/{id}", async (string id, [FromBody] ToggleEnabledRequest request, SkillDirectoryScanner scanner, CancellationToken ct) =>
+{
+    await scanner.SetSkillEnabledAsync(id, request.Enabled, ct).ConfigureAwait(false);
+    return Results.NoContent();
+});
+
 app.MapGet("/api/skills/paths", async (PeonySqliteStore store, CancellationToken ct) =>
     Results.Ok(await store.ListSkillPathsAsync(ct).ConfigureAwait(false)));
 
@@ -421,6 +439,19 @@ app.MapDelete("/api/mcp/{id}", async (string id, PeonySqliteStore store, Cancell
     return deleted ? Results.NoContent() : Results.NotFound();
 });
 
+app.MapPost("/api/mcp/{id}/test", async (string id, PeonySqliteStore store, McpClientManager manager, CancellationToken ct) =>
+{
+    IReadOnlyList<McpServerDefinition> servers = await store.ListMcpServersAsync(ct).ConfigureAwait(false);
+    McpServerDefinition? server = servers.FirstOrDefault(s => string.Equals(s.Id, id, StringComparison.OrdinalIgnoreCase));
+    if (server is null)
+    {
+        return Results.NotFound();
+    }
+
+    McpTestResult result = await manager.TestServerAsync(server, ct).ConfigureAwait(false);
+    return Results.Ok(result);
+});
+
 app.MapGet("/api/schedules", async (PeonySqliteStore store, CancellationToken ct) =>
     Results.Ok(await store.ListSchedulesAsync(ct).ConfigureAwait(false)));
 
@@ -437,6 +468,19 @@ app.MapDelete("/api/schedules/{id}", async (string id, PeonySqliteStore store, C
 {
     bool deleted = await store.DeleteScheduleAsync(id, ct).ConfigureAwait(false);
     return deleted ? Results.NoContent() : Results.NotFound();
+});
+
+app.MapPost("/api/schedules/{id}/run", async (string id, PeonySqliteStore store, ScheduleExecutor executor, CancellationToken ct) =>
+{
+    IReadOnlyList<ScheduleDefinition> schedules = await store.ListSchedulesAsync(ct).ConfigureAwait(false);
+    ScheduleDefinition? target = schedules.FirstOrDefault(s => string.Equals(s.Id, id, StringComparison.OrdinalIgnoreCase));
+    if (target is null)
+    {
+        return Results.NotFound();
+    }
+
+    ScheduleRunRecord run = await executor.ExecuteAsync(target, ct).ConfigureAwait(false);
+    return Results.Ok(run);
 });
 
 app.MapGet("/api/schedules/runs", async (PeonySqliteStore store, CancellationToken ct) =>

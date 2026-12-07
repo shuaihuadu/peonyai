@@ -1,8 +1,8 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using PeonyAI.Abstractions.Agents;
+using PeonyAI.Abstractions.Processes;
 
 namespace PeonyAI.Antigravity;
 
@@ -23,9 +23,13 @@ public sealed class AntigravityAgentAdapter : IAgentAdapter
     public AgentDescriptor Descriptor => descriptorInstance;
 
     /// <inheritdoc />
-    public async Task<AgentAvailability> CheckAvailabilityAsync(CancellationToken cancellationToken = default)
+    public Task<AgentAvailability> CheckAvailabilityAsync(CancellationToken cancellationToken = default)
     {
-        return await ProbeCliAsync("antigravity", "--version", "Install Google Antigravity CLI (`antigravity`) to enable this runtime.", cancellationToken).ConfigureAwait(false);
+        return ExternalCliProcessRunner.ProbeAsync(
+            "antigravity",
+            "--version",
+            "Install Google Antigravity CLI (`antigravity`) to enable this runtime.",
+            cancellationToken);
     }
 
     /// <inheritdoc />
@@ -41,47 +45,7 @@ public sealed class AntigravityAgentAdapter : IAgentAdapter
             yield break;
         }
 
-        yield return new StepUpdatedEvent("antigravity-init", "已连接本机 Google Antigravity 运行时", $"Working directory: {request.FolderPath}", true);
-        yield return new RunFailedEvent("not_implemented", "Google Antigravity protocol bridge will be wired in Phase 4.");
-    }
-
-    private static async Task<AgentAvailability> ProbeCliAsync(
-        string fileName,
-        string arguments,
-        string missingMessage,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            ProcessStartInfo startInfo = new()
-            {
-                FileName = fileName,
-                Arguments = arguments,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
-
-            using Process? process = Process.Start(startInfo);
-            if (process is null)
-            {
-                return new AgentAvailability(false, null, missingMessage);
-            }
-
-            string stdout = await process.StandardOutput.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-            if (process.ExitCode != 0)
-            {
-                return new AgentAvailability(false, null, missingMessage);
-            }
-
-            string version = stdout.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim() ?? "installed";
-            return new AgentAvailability(true, version, "Ready");
-        }
-        catch (Exception)
-        {
-            return new AgentAvailability(false, null, missingMessage);
-        }
+        yield return new StepUpdatedEvent("antigravity-init", "已检测到本机 Google Antigravity", $"Working directory: {request.FolderPath}", true);
+        yield return new RunFailedEvent("protocol_pending", "Google Antigravity does not expose a public non-interactive CLI/ACP protocol yet.");
     }
 }

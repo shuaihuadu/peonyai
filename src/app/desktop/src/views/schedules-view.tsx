@@ -234,6 +234,22 @@ export function SchedulesView() {
                             className="btn-secondary"
                             type="button"
                             onClick={async () => {
+                              try {
+                                const run = await hostClient.runScheduleNow(sch.id);
+                                await queryClient.invalidateQueries({ queryKey: ["schedules"] });
+                                await queryClient.invalidateQueries({ queryKey: ["schedule-runs"] });
+                                showToast(`${sch.name}：${run.status}`);
+                              } catch (err) {
+                                showToast(err instanceof Error ? err.message : String(err));
+                              }
+                            }}
+                          >
+                            {t.schedules.runNow}
+                          </button>
+                          <button
+                            className="btn-secondary"
+                            type="button"
+                            onClick={async () => {
                               await hostClient.saveSchedule({ ...sch, enabled: !sch.enabled });
                               await queryClient.invalidateQueries({ queryKey: ["schedules"] });
                             }}

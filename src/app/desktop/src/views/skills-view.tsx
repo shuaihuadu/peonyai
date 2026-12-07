@@ -15,10 +15,12 @@ export function SkillsView() {
   const [mcpType, setMcpType] = useState<McpTransportType>("Stdio");
   const [mcpEndpoint, setMcpEndpoint] = useState("");
 
+  const skillsQuery = useQuery({ queryKey: ["skills"], queryFn: hostClient.listSkills });
   const pathsQuery = useQuery({ queryKey: ["skill-paths"], queryFn: hostClient.listSkillPaths });
   const toolsQuery = useQuery({ queryKey: ["tools"], queryFn: hostClient.listTools });
   const mcpQuery = useQuery({ queryKey: ["mcp"], queryFn: hostClient.listMcpServers });
 
+  const skills = skillsQuery.data ?? [];
   const skillPaths = pathsQuery.data ?? [];
   const tools = toolsQuery.data ?? [];
   const mcpServers = mcpQuery.data ?? [];
@@ -94,17 +96,55 @@ export function SkillsView() {
               <div className="page-section-head">
                 <div>
                   <h2>{t.skills.navSkills}</h2>
-                  <p>已配置 {skillPaths.filter((p) => p.enabled).length} 个启用中的本地技能目录</p>
+                  <p>
+                    已从 {skillPaths.filter((p) => p.enabled).length} 个技能目录中发现 {skills.length} 项本地技能
+                  </p>
                 </div>
-                <button
-                  className="btn-secondary"
-                  type="button"
-                  onClick={() => setSkillsSection("paths")}
-                >
-                  管理技能目录
-                </button>
+                <div className="row-actions">
+                  <button
+                    className="btn-secondary"
+                    type="button"
+                    onClick={() => setSkillsSection("paths")}
+                  >
+                    管理技能目录
+                  </button>
+                  <button
+                    className="btn-primary"
+                    type="button"
+                    onClick={async () => {
+                      const refreshed = await hostClient.rescanSkills();
+                      await queryClient.invalidateQueries({ queryKey: ["skills"] });
+                      showToast(`扫描完成，发现 ${refreshed.length} 项技能`);
+                    }}
+                  >
+                    {t.common.rescan}
+                  </button>
+                </div>
               </div>
-              <div className="empty-drawer">本机 SKILL.md 扫描器将在 Phase 4 接入实时列表</div>
+              {skills.length === 0 ? (
+                <div className="empty-drawer">
+                  尚未在已启用的技能目录中发现 SKILL.md，可在「技能目录」中添加更多本地路径。
+                </div>
+              ) : (
+                skills.map((skill) => (
+                  <div key={skill.id} className="pref-row">
+                    <div>
+                      <h4>{skill.name}</h4>
+                      <p>{skill.description}</p>
+                    </div>
+                    <button
+                      className="btn-secondary"
+                      type="button"
+                      onClick={async () => {
+                        await hostClient.toggleSkill(skill.id, !skill.enabled);
+                        await queryClient.invalidateQueries({ queryKey: ["skills"] });
+                      }}
+                    >
+                      {skill.enabled ? t.common.enabled : t.common.disabled}
+                    </button>
+                  </div>
+                ))
+              )}
             </>
           )}
 
@@ -277,6 +317,20 @@ export function SkillsView() {
                       <span className="path-code">{m.endpoint}</span>
                     </div>
                     <div className="row-actions">
+                      <button
+                        className="btn-secondary"
+                        type="button"
+                        onClick={async () => {
+                          const res = await hostClient.testMcpServer(m.id);
+                          showToast(
+                            res.success
+                              ? `${m.name}：${res.message}`
+                              : `${m.name} 连接失败：${res.message}`,
+                          );
+                        }}
+                      >
+                        {t.common.test}
+                      </button>
                       <button
                         className="btn-secondary"
                         type="button"

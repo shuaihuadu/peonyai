@@ -105,6 +105,20 @@ export interface SkillPathRecord {
   createdAt: string;
 }
 
+export interface SkillDescriptor {
+  id: string;
+  name: string;
+  description: string;
+  sourcePath: string;
+  enabled: boolean;
+}
+
+export interface McpTestResult {
+  success: boolean;
+  message: string;
+  toolNames: string[];
+}
+
 export interface McpServerDefinition {
   id: string;
   name: string;
@@ -268,6 +282,14 @@ export const hostClient = {
       body: JSON.stringify({ enabled }),
     }),
 
+  listSkills: () => requestJson<SkillDescriptor[]>("/api/skills"),
+  rescanSkills: () => requestJson<SkillDescriptor[]>("/api/skills/rescan", { method: "POST" }),
+  toggleSkill: (id: string, enabled: boolean) =>
+    requestJson<void>(`/api/skills/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ enabled }),
+    }),
+
   listSkillPaths: () => requestJson<SkillPathRecord[]>("/api/skills/paths"),
   addSkillPath: (path: string) =>
     requestJson<SkillPathRecord>("/api/skills/paths", {
@@ -290,6 +312,8 @@ export const hostClient = {
     }),
   deleteMcpServer: (id: string) =>
     requestJson<void>(`/api/mcp/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  testMcpServer: (id: string) =>
+    requestJson<McpTestResult>(`/api/mcp/${encodeURIComponent(id)}/test`, { method: "POST" }),
 
   listSchedules: () => requestJson<ScheduleDefinition[]>("/api/schedules"),
   saveSchedule: (schedule: Omit<ScheduleDefinition, "updatedAt">) =>
@@ -299,6 +323,8 @@ export const hostClient = {
     }),
   deleteSchedule: (id: string) =>
     requestJson<void>(`/api/schedules/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  runScheduleNow: (id: string) =>
+    requestJson<ScheduleRunRecord>(`/api/schedules/${encodeURIComponent(id)}/run`, { method: "POST" }),
   listScheduleRuns: () => requestJson<ScheduleRunRecord[]>("/api/schedules/runs"),
 
   async streamTaskEvents(

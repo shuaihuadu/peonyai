@@ -1,13 +1,14 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Text;
 using PeonyAI.Abstractions.Agents;
+using PeonyAI.Abstractions.Processes;
 
 namespace PeonyAI.GithubCopilot;
 
 /// <summary>
-/// GitHub Copilot 本机智能体运行时适配器。
+/// GitHub Copilot 本机智能体运行时适配器，通过本机 `copilot` CLI 非交互流式执行（后续可平滑切换到 GitHub.Copilot.SDK）。
 /// </summary>
 public sealed class GithubCopilotAgentAdapter : IAgentAdapter
 {
@@ -23,9 +24,13 @@ public sealed class GithubCopilotAgentAdapter : IAgentAdapter
     public AgentDescriptor Descriptor => descriptorInstance;
 
     /// <inheritdoc />
-    public async Task<AgentAvailability> CheckAvailabilityAsync(CancellationToken cancellationToken = default)
+    public Task<AgentAvailability> CheckAvailabilityAsync(CancellationToken cancellationToken = default)
     {
-        return await ProbeCliAsync("copilot", "--version", "Install GitHub Copilot CLI (`copilot`) to enable this runtime.", cancellationToken).ConfigureAwait(false);
+        return ExternalCliProcessRunner.ProbeAsync(
+            "copilot",
+            "--version",
+            "Install GitHub Copilot CLI (`copilot`) to enable this runtime.",
+            cancellationToken);
     }
 
     /// <inheritdoc />
@@ -41,47 +46,24 @@ public sealed class GithubCopilotAgentAdapter : IAgentAdapter
             yield break;
         }
 
-        yield return new StepUpdatedEvent("copilot-init", "已连接本机 GitHub Copilot 运行时", $"Working directory: {request.FolderPath}", true);
-        yield return new RunFailedEvent("not_implemented", "GitHub Copilot protocol bridge will be wired in Phase 4.");
-    }
+        List<string> args = ["-p", request.Prompt];
+        yield return new StepUpdatedEvent("copilot-start", "已启动本机 GitHub Copilot", $"Working directory: {request.FolderPath}", true);
 
-    private static async Task<AgentAvailability> ProbeCliAsync(
-        string fileName,
-        string arguments,
-        string missingMessage,
-        CancellationToken cancellationToken)
-    {
-        try
+        StringBuilder stderr = new();
+        bool receivedText = false;
+
+        await foreach (string line in ExternalCliProcessRunner.StreamLinesAsync("copilot", args, request.FolderPath, stderr, cancellationToken).ConfigureAwait(false))
         {
-            ProcessStartInfo startInfo = new()
-            {
-                FileName = fileName,
-                Arguments = arguments,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
-
-            using Process? process = Process.Start(startInfo);
-            if (process is null)
-            {
-                return new AgentAvailability(false, null, missingMessage);
-            }
-
-            string stdout = await process.StandardOutput.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-            if (process.ExitCode != 0)
-            {
-                return new AgentAvailability(false, null, missingMessage);
-            }
-
-            string version = stdout.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim() ?? "installed";
-            return new AgentAvailability(true, version, "Ready");
+            receivedText = true;
+            yield return new TextDeltaEvent(line + "\n");
         }
-        catch (Exception)
+
+        if (!receivedText && stderr.Length > 0)
         {
-            return new AgentAvailability(false, null, missingMessage);
+            yield return new RunFailedEvent("copilot_cli_error", stderr.ToString().Trim());
+            yield break;
         }
+
+        yield return new RunCompletedEvent("Completed");
     }
 }
