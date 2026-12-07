@@ -45,6 +45,21 @@ export function SchedulesView() {
     { id: "history", label: t.schedules.navHistory },
   ];
 
+  const handleAddScheduleFolder = async () => {
+    try {
+      const picked = window.peonyai?.selectDirectory
+        ? await window.peonyai.selectDirectory()
+        : window.prompt("请输入本地文件夹绝对路径")?.trim() || null;
+      if (!picked) return;
+      const added = await hostClient.addFolder(picked);
+      await queryClient.invalidateQueries({ queryKey: ["folders"] });
+      setFolderId(added.id);
+      showToast(`已绑定并选中文件夹：${added.name}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const handleSave = async () => {
     const targetFolderId = folderId || folders[0]?.id;
     if (!name.trim() || !prompt.trim() || !targetFolderId) {
@@ -182,17 +197,27 @@ export function SchedulesView() {
                     </div>
                     <div className="form-field">
                       <label>目标文件夹</label>
-                      <select
-                        className="form-select"
-                        value={folderId || folders[0]?.id || ""}
-                        onChange={(e) => setFolderId(e.target.value)}
-                      >
-                        {folders.map((f) => (
-                          <option key={f.id} value={f.id}>
-                            {f.name}
-                          </option>
-                        ))}
-                      </select>
+                      <div className="path-add-bar">
+                        <select
+                          className="form-select"
+                          value={folderId || folders[0]?.id || ""}
+                          onChange={(e) => setFolderId(e.target.value)}
+                        >
+                          {folders.length === 0 && <option value="">尚未绑定文件夹</option>}
+                          {folders.map((f) => (
+                            <option key={f.id} value={f.id}>
+                              {f.name}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          className="btn-secondary"
+                          type="button"
+                          onClick={() => void handleAddScheduleFolder()}
+                        >
+                          选择目录
+                        </button>
+                      </div>
                     </div>
                   </div>
                   <div className="form-field">

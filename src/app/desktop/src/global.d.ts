@@ -9,7 +9,12 @@ export interface PeonyAIDesktopApi {
     baseUrl: string
     token: string | null
   }>
-  selectDirectory: () => Promise<string | null>
+  selectDirectory: (defaultPath?: string) => Promise<string | null>
+  selectPath: (options?: {
+    mode?: "file" | "directory" | "any"
+    defaultPath?: string
+    title?: string
+  }) => Promise<string | null>
   openPath: (targetPath: string) => Promise<string>
   openExternal: (url: string) => Promise<void>
   saveSecret: (key: string, value: string) => Promise<boolean>

@@ -17,6 +17,8 @@ namespace PeonyAI.Storage;
 /// <param name="databasePath">SQLite 数据库文件的绝对路径。</param>
 public sealed class PeonySqliteStore(string databasePath)
 {
+    private const int CurrentSchemaVersion = 2;
+
     private readonly string _connectionString = new SqliteConnectionStringBuilder
     {
         DataSource = databasePath,
@@ -40,6 +42,8 @@ public sealed class PeonySqliteStore(string databasePath)
         {
             Directory.CreateDirectory(directory);
         }
+
+        await this.ArchiveIncompatibleLegacyDatabaseIfNeededAsync(cancellationToken).ConfigureAwait(false);
 
         await using SqliteConnection connection = await this.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
@@ -176,10 +180,73 @@ public sealed class PeonySqliteStore(string databasePath)
                 key TEXT PRIMARY KEY,
                 value_json TEXT NOT NULL
             );
+
+            PRAGMA user_version = 2;
             """;
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
 
         await this.EnsureDefaultSeedDataAsync(connection, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task ArchiveIncompatibleLegacyDatabaseIfNeededAsync(CancellationToken cancellationToken)
+    {
+        if (!File.Exists(this.DatabasePath))
+        {
+            return;
+        }
+
+        bool needsArchive = false;
+        await using (SqliteConnection probeConnection = await this.OpenConnectionAsync(cancellationToken).ConfigureAwait(false))
+        {
+            await using SqliteCommand versionCmd = probeConnection.CreateCommand();
+            versionCmd.CommandText = "PRAGMA user_version;";
+            long userVersion = Convert.ToInt64(await versionCmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) ?? 0L, CultureInfo.InvariantCulture);
+            if (userVersion < CurrentSchemaVersion)
+            {
+                await using SqliteCommand tableCmd = probeConnection.CreateCommand();
+                tableCmd.CommandText = "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'tasks';";
+                object? hasTasksTable = await tableCmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+                if (hasTasksTable is not null)
+                {
+                    bool hasFolderId = false;
+                    await using SqliteCommand colCmd = probeConnection.CreateCommand();
+                    colCmd.CommandText = "PRAGMA table_info(tasks);";
+                    await using SqliteDataReader reader = await colCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                    while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                    {
+                        if (string.Equals(reader.GetString(1), "folder_id", StringComparison.OrdinalIgnoreCase))
+                        {
+                            hasFolderId = true;
+                            break;
+                        }
+                    }
+
+                    needsArchive = !hasFolderId;
+                }
+            }
+        }
+
+        if (!needsArchive)
+        {
+            return;
+        }
+
+        SqliteConnection.ClearAllPools();
+        string stamp = DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
+        string backupBase = $"{this.DatabasePath}.legacy-{stamp}.bak";
+        File.Move(this.DatabasePath, backupBase, overwrite: true);
+
+        string walPath = $"{this.DatabasePath}-wal";
+        if (File.Exists(walPath))
+        {
+            File.Move(walPath, $"{backupBase}-wal", overwrite: true);
+        }
+
+        string shmPath = $"{this.DatabasePath}-shm";
+        if (File.Exists(shmPath))
+        {
+            File.Move(shmPath, $"{backupBase}-shm", overwrite: true);
+        }
     }
 
     /// <summary>

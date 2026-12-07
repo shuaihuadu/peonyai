@@ -1,6 +1,7 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
 using System.Globalization;
+using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using PeonyAI.Abstractions.Agents;
 using PeonyAI.Abstractions.Approvals;
@@ -52,6 +53,7 @@ builder.Services.AddSingleton(new FileGuardService(sqliteStore, checkpointsRoot)
 builder.Services.AddSingleton<IApprovalBroker, InMemoryApprovalBroker>();
 builder.Services.AddSingleton<BuiltInToolRegistry>();
 builder.Services.AddSingleton<SkillDirectoryScanner>();
+builder.Services.AddSingleton<RuntimeEnvironmentService>();
 builder.Services.AddSingleton<McpClientManager>();
 builder.Services.AddSingleton<IAgentAdapter, PeonyBuiltInAgentAdapter>();
 builder.Services.AddPeonyAICodex();
@@ -60,6 +62,7 @@ builder.Services.AddPeonyAIGithubCopilot();
 builder.Services.AddPeonyAIPiAgent();
 builder.Services.AddPeonyAIAntigravity();
 builder.Services.AddSingleton<AgentRegistry>();
+builder.Services.AddSingleton<AgentRuntimeInstaller>();
 builder.Services.AddSingleton<TaskExecutionCoordinator>();
 builder.Services.AddSingleton<ScheduleExecutor>();
 builder.Services.AddHostedService<ScheduleRunnerService>();
@@ -73,6 +76,7 @@ builder.Services.AddCors(options =>
 });
 
 WebApplication app = builder.Build();
+await app.Services.GetRequiredService<AgentRuntimeInstaller>().LoadPreferredExecutablesAsync().ConfigureAwait(false);
 app.UseCors("local-electron");
 
 if (!string.IsNullOrWhiteSpace(hostToken))
@@ -135,6 +139,97 @@ app.MapGet("/api/agents", async (AgentRegistry registry, PeonySqliteStore store,
     IReadOnlyList<RegisteredAgentStatus> adapters = await registry.GetStatusesAsync(ct).ConfigureAwait(false);
     IReadOnlyList<CustomAgentDefinition> customAgents = await store.ListCustomAgentsAsync(ct).ConfigureAwait(false);
     return Results.Ok(new { adapters, customAgents });
+});
+
+app.MapPost("/api/agents/{id}/install", async (string id, AgentRuntimeInstaller installer, CancellationToken ct) =>
+{
+    AgentInstallResult result = await installer.InstallLatestAsync(id, ct).ConfigureAwait(false);
+    return Results.Ok(result);
+});
+
+app.MapGet("/api/agents/updates", async (AgentRegistry registry, AgentRuntimeInstaller installer, CancellationToken ct) =>
+{
+    IReadOnlyList<RegisteredAgentStatus> adapters = await registry.GetStatusesAsync(ct).ConfigureAwait(false);
+    IReadOnlyDictionary<string, AgentUpdateInfo> updates = await installer.CheckUpdatesAsync(adapters, ct).ConfigureAwait(false);
+    return Results.Ok(updates);
+});
+
+app.MapGet("/api/settings/workspace", async (PeonySqliteStore store, CancellationToken ct) =>
+{
+    string? raw = await store.GetSettingAsync("default_workspace", ct).ConfigureAwait(false);
+    if (string.IsNullOrWhiteSpace(raw))
+    {
+        return Results.Ok(new { defaultFolderId = (Guid?)null, defaultFolderPath = (string?)null, defaultFolderName = (string?)null });
+    }
+
+    try
+    {
+        using JsonDocument doc = JsonDocument.Parse(raw);
+        string? folderIdStr = doc.RootElement.TryGetProperty("folderId", out JsonElement idProp) ? idProp.GetString() : null;
+        if (Guid.TryParse(folderIdStr, out Guid folderId))
+        {
+            FolderInfo? folder = await store.GetFolderAsync(folderId, ct).ConfigureAwait(false);
+            if (folder is not null && Directory.Exists(folder.Path))
+            {
+                return Results.Ok(new { defaultFolderId = (Guid?)folder.Id, defaultFolderPath = folder.Path, defaultFolderName = folder.Name });
+            }
+        }
+
+        string? savedPath = doc.RootElement.TryGetProperty("path", out JsonElement pathProp) ? pathProp.GetString() : null;
+        if (!string.IsNullOrWhiteSpace(savedPath) && Directory.Exists(savedPath))
+        {
+            FolderInfo ensured = await store.UpsertFolderAsync(Path.GetFullPath(savedPath), null, ct).ConfigureAwait(false);
+            return Results.Ok(new { defaultFolderId = (Guid?)ensured.Id, defaultFolderPath = ensured.Path, defaultFolderName = ensured.Name });
+        }
+    }
+    catch (JsonException)
+    {
+        // Ignore malformed workspace setting.
+    }
+
+    return Results.Ok(new { defaultFolderId = (Guid?)null, defaultFolderPath = (string?)null, defaultFolderName = (string?)null });
+});
+
+app.MapPut("/api/settings/workspace", async ([FromBody] SetDefaultWorkspaceRequest request, PeonySqliteStore store, CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(request.Path))
+    {
+        await store.SetSettingAsync("default_workspace", "{}", ct).ConfigureAwait(false);
+        return Results.Ok(new { defaultFolderId = (Guid?)null, defaultFolderPath = (string?)null, defaultFolderName = (string?)null });
+    }
+
+    string fullPath = Path.GetFullPath(request.Path.Trim());
+    if (!Directory.Exists(fullPath))
+    {
+        return Results.BadRequest(new { error = "Target directory does not exist." });
+    }
+
+    FolderInfo folder = await store.UpsertFolderAsync(fullPath, null, ct).ConfigureAwait(false);
+    string payload = JsonSerializer.Serialize(new { folderId = folder.Id.ToString("D"), path = folder.Path });
+    await store.SetSettingAsync("default_workspace", payload, ct).ConfigureAwait(false);
+    return Results.Ok(new { defaultFolderId = (Guid?)folder.Id, defaultFolderPath = folder.Path, defaultFolderName = folder.Name });
+});
+
+app.MapGet("/api/settings/environments", async (RuntimeEnvironmentService envService, CancellationToken ct) =>
+    Results.Ok(await envService.DetectAllAsync(ct).ConfigureAwait(false)));
+
+app.MapPut("/api/settings/environments/{id}", async (
+    string id,
+    [FromBody] SetRuntimePathRequest request,
+    RuntimeEnvironmentService envService,
+    CancellationToken ct) =>
+{
+    RuntimeEnvironmentStatus? updated = await envService.SetCustomPathAsync(id, request.Path, ct).ConfigureAwait(false);
+    return updated is null ? Results.NotFound() : Results.Ok(updated);
+});
+
+app.MapPost("/api/settings/environments/{id}/install", async (
+    string id,
+    RuntimeEnvironmentService envService,
+    CancellationToken ct) =>
+{
+    RuntimeInstallResult result = await envService.InstallAsync(id, ct).ConfigureAwait(false);
+    return Results.Ok(result);
 });
 
 app.MapPost("/api/agents/custom", async ([FromBody] CustomAgentDefinition definition, PeonySqliteStore store, CancellationToken ct) =>

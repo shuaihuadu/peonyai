@@ -39,6 +39,48 @@ export interface AgentsResponse {
   customAgents: CustomAgentDefinition[];
 }
 
+export interface AgentInstallResult {
+  success: boolean;
+  agentId: string;
+  message: string;
+  command: string | null;
+  output: string | null;
+}
+
+export interface AgentUpdateInfo {
+  agentId: string;
+  currentVersion: string | null;
+  latestVersion: string | null;
+  hasUpdate: boolean;
+}
+
+export interface WorkspaceSettings {
+  defaultFolderId: string | null;
+  defaultFolderPath: string | null;
+  defaultFolderName: string | null;
+}
+
+export interface RuntimeEnvironmentStatus {
+  id: string;
+  name: string;
+  description: string;
+  isAvailable: boolean;
+  version: string | null;
+  resolvedPath: string | null;
+  customPath: string | null;
+  canInstall: boolean;
+  installHint: string | null;
+  downloadUrl: string;
+}
+
+export interface RuntimeInstallResult {
+  success: boolean;
+  id: string;
+  message: string;
+  command: string | null;
+  output: string | null;
+}
+
 export interface UserProfile {
   id: string;
   name: string;
@@ -189,6 +231,25 @@ export const hostClient = {
   healthz: () => requestJson<{ status: string; database: string }>("/healthz"),
 
   listAgents: () => requestJson<AgentsResponse>("/api/agents"),
+  checkAgentUpdates: () => requestJson<Record<string, AgentUpdateInfo>>("/api/agents/updates"),
+  installAgent: (id: string) =>
+    requestJson<AgentInstallResult>(`/api/agents/${encodeURIComponent(id)}/install`, { method: "POST" }),
+  getWorkspaceSettings: () => requestJson<WorkspaceSettings>("/api/settings/workspace"),
+  setDefaultWorkspace: (path: string | null) =>
+    requestJson<WorkspaceSettings>("/api/settings/workspace", {
+      method: "PUT",
+      body: JSON.stringify({ path }),
+    }),
+  listEnvironments: () => requestJson<RuntimeEnvironmentStatus[]>("/api/settings/environments"),
+  setEnvironmentPath: (id: string, path: string | null) =>
+    requestJson<RuntimeEnvironmentStatus>(`/api/settings/environments/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: JSON.stringify({ path }),
+    }),
+  installEnvironment: (id: string) =>
+    requestJson<RuntimeInstallResult>(`/api/settings/environments/${encodeURIComponent(id)}/install`, {
+      method: "POST",
+    }),
   saveCustomAgent: (def: Omit<CustomAgentDefinition, "updatedAt">) =>
     requestJson<CustomAgentDefinition>(
       def.id ? `/api/agents/custom/${encodeURIComponent(def.id)}` : "/api/agents/custom",

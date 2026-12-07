@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { AgentIcon } from "../components/agent-icon";
 import { resources } from "../shared/i18n/resources";
 import {
   hostClient,
@@ -10,6 +11,7 @@ import {
 import { useAppStore, type SettingsSection } from "../stores/app-store";
 
 const PALETTE = ["#5a45c6", "#0d7c66", "#2563eb", "#c26d43", "#b83b5e", "#475569"];
+const INSTALLABLE_AGENT_IDS = new Set(["codex", "claude-code", "github-copilot", "pi-agent", "antigravity"]);
 
 const initialsOf = (name: string): string => {
   const trimmed = name.trim();
@@ -23,7 +25,15 @@ export function SettingsView() {
   const t = resources[locale];
 
   const profilesQuery = useQuery({ queryKey: ["profiles"], queryFn: hostClient.listProfiles });
+  const workspaceQuery = useQuery({ queryKey: ["workspace-settings"], queryFn: hostClient.getWorkspaceSettings });
+  const environmentsQuery = useQuery({ queryKey: ["runtime-environments"], queryFn: hostClient.listEnvironments });
   const agentsQuery = useQuery({ queryKey: ["agents"], queryFn: hostClient.listAgents });
+  const agentUpdatesQuery = useQuery({
+    queryKey: ["agent-updates"],
+    queryFn: hostClient.checkAgentUpdates,
+    enabled: settingsSection === "agents",
+    staleTime: 5 * 60 * 1000,
+  });
   const providersQuery = useQuery({ queryKey: ["model-providers"], queryFn: hostClient.listModelProviders });
 
   const profiles = profilesQuery.data ?? [];
@@ -31,6 +41,10 @@ export function SettingsView() {
 
   const [profileOverride, setProfileOverride] = useState<UserProfile | null>(null);
   const profileDraft = profileOverride ?? activeProfile;
+  const [installingAgentId, setInstallingAgentId] = useState<string | null>(null);
+  const [editingEnvId, setEditingEnvId] = useState<string | null>(null);
+  const [envPathDraft, setEnvPathDraft] = useState<string>("");
+  const [installingEnvId, setInstallingEnvId] = useState<string | null>(null);
 
   const [editingAgent, setEditingAgent] = useState<Omit<CustomAgentDefinition, "updatedAt"> | null>(null);
 
@@ -54,9 +68,112 @@ export function SettingsView() {
       await hostClient.saveProfile({ ...profileDraft, isActive: true });
       setProfileOverride(null);
       await queryClient.invalidateQueries({ queryKey: ["profiles"] });
-      showToast("已保存个人资料");
+      showToast("已保存个人设置");
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleSelectDefaultWorkspace = async () => {
+    try {
+      let picked: string | null = null;
+      if (window.peonyai?.selectDirectory) {
+        picked = await window.peonyai.selectDirectory();
+      } else {
+        picked = window.prompt("请输入默认工作区本地绝对路径：", workspaceQuery.data?.defaultFolderPath ?? "")?.trim() || null;
+      }
+      if (!picked) return;
+      await hostClient.setDefaultWorkspace(picked);
+      await queryClient.invalidateQueries({ queryKey: ["workspace-settings"] });
+      await queryClient.invalidateQueries({ queryKey: ["folders"] });
+      showToast(`已设置默认工作区：${picked}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleClearDefaultWorkspace = async () => {
+    try {
+      await hostClient.setDefaultWorkspace(null);
+      await queryClient.invalidateQueries({ queryKey: ["workspace-settings"] });
+      showToast("已清除默认工作区");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleInstallAgent = async (agentId: string, displayName: string) => {
+    if (installingAgentId) return;
+    setInstallingAgentId(agentId);
+    showToast(`正在安装 / 更新 ${displayName}，请稍候…`);
+    try {
+      const result = await hostClient.installAgent(agentId);
+      await queryClient.invalidateQueries({ queryKey: ["agents"] });
+      await queryClient.invalidateQueries({ queryKey: ["agent-updates"] });
+      showToast(result.success ? `${displayName}：${result.message}` : result.message);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err));
+    } finally {
+      setInstallingAgentId(null);
+    }
+  };
+
+  const handleSaveEnvPath = async (envId: string, envName: string, pathValue: string | null) => {
+    try {
+      const updated = await hostClient.setEnvironmentPath(envId, pathValue);
+      setEditingEnvId(null);
+      setEnvPathDraft("");
+      await queryClient.invalidateQueries({ queryKey: ["runtime-environments"] });
+      showToast(
+        updated.isAvailable
+          ? `已保存 ${envName} 路径（${updated.version ?? "可用"}）`
+          : `已保存 ${envName} 路径，但当前未探测到可执行程序，请检查路径`,
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handlePickEnvPath = async (
+    envId: string,
+    envName: string,
+    mode: "file" | "directory",
+    currentPath?: string | null,
+  ) => {
+    try {
+      let picked: string | null = null;
+      if (window.peonyai?.selectPath) {
+        picked = await window.peonyai.selectPath({
+          mode,
+          defaultPath: currentPath ?? undefined,
+          title: mode === "file" ? `选择 ${envName} 可执行文件` : `选择 ${envName} 所在目录`,
+        });
+      } else if (mode === "directory" && window.peonyai?.selectDirectory) {
+        picked = await window.peonyai.selectDirectory(currentPath ?? undefined);
+      } else {
+        picked = window.prompt(`请输入 ${envName} 路径：`, currentPath ?? "")?.trim() || null;
+      }
+      if (!picked) return;
+      setEnvPathDraft(picked);
+      await handleSaveEnvPath(envId, envName, picked);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleInstallEnv = async (envId: string, envName: string) => {
+    if (installingEnvId) return;
+    setInstallingEnvId(envId);
+    showToast(`正在安装 ${envName}，可能需要 1-3 分钟，请稍候…`);
+    try {
+      const result = await hostClient.installEnvironment(envId);
+      await queryClient.invalidateQueries({ queryKey: ["runtime-environments"] });
+      await queryClient.invalidateQueries({ queryKey: ["agents"] });
+      showToast(result.message);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err));
+    } finally {
+      setInstallingEnvId(null);
     }
   };
 
@@ -112,6 +229,82 @@ export function SettingsView() {
   const adapters = agentsQuery.data?.adapters ?? [];
   const customAgents = agentsQuery.data?.customAgents ?? [];
   const providers = providersQuery.data ?? [];
+
+  const renderAdapterCard = (item: (typeof adapters)[number]) => {
+    const idLower = item.descriptor.id.toLowerCase();
+    const canInstall = INSTALLABLE_AGENT_IDS.has(idLower);
+    const isAntigravity = idLower === "antigravity";
+    const isInstalling = installingAgentId === item.descriptor.id;
+    const updateInfo = agentUpdatesQuery.data?.[item.descriptor.id];
+    const isUpToDate =
+      item.availability.isAvailable &&
+      Boolean(updateInfo?.latestVersion) &&
+      !updateInfo?.hasUpdate;
+    const hasUpdate = item.availability.isAvailable && Boolean(updateInfo?.hasUpdate);
+
+    return (
+      <article key={item.descriptor.id} className="agent-card">
+        <div className="agent-card-top">
+          <div className="agent-card-identity">
+            <AgentIcon
+              agentId={item.descriptor.id}
+              displayName={item.descriptor.displayName}
+              accentColor={item.descriptor.accentColor}
+            />
+            <div>
+              <h4>{item.descriptor.displayName}</h4>
+              <span>{item.availability.version ?? (item.descriptor.id === "peony" ? "默认内置" : "外部接入")}</span>
+            </div>
+          </div>
+          <span
+            className={`badge ${item.availability.isAvailable ? "badge-added" : "badge-restored"}`}
+          >
+            {item.availability.isAvailable ? t.common.available : t.common.unavailable}
+          </span>
+        </div>
+        <p className="agent-card-desc">
+          {item.availability.isAvailable
+            ? item.descriptor.description
+            : item.availability.message}
+        </p>
+        {canInstall && (
+          <div className="agent-card-footer">
+            <span className="path-meta">
+              {isUpToDate
+                ? `已是最新版本 (v${updateInfo?.latestVersion})`
+                : hasUpdate
+                  ? `发现新版本 v${updateInfo?.latestVersion}`
+                  : updateInfo?.latestVersion
+                    ? `官方最新 v${updateInfo.latestVersion}`
+                    : agentUpdatesQuery.isFetching
+                      ? "正在检查最新版本…"
+                      : isAntigravity
+                        ? "通过官方安装脚本安装 / 更新 agy CLI"
+                        : "通过 npm 安装官方最新 CLI"}
+            </span>
+            {isUpToDate ? (
+              <span className="badge badge-added">已是最新</span>
+            ) : (
+              <button
+                className={!item.availability.isAvailable || hasUpdate ? "btn-primary" : "btn-secondary"}
+                type="button"
+                disabled={Boolean(installingAgentId)}
+                onClick={() => void handleInstallAgent(item.descriptor.id, item.descriptor.displayName)}
+              >
+                {isInstalling
+                  ? "安装中…"
+                  : !item.availability.isAvailable
+                    ? "安装最新"
+                    : hasUpdate
+                      ? `更新至 v${updateInfo?.latestVersion}`
+                      : "更新至最新"}
+              </button>
+            )}
+          </div>
+        )}
+      </article>
+    );
+  };
 
   return (
     <section className="settings-view">
@@ -200,6 +393,176 @@ export function SettingsView() {
                   <button className="btn-primary" type="button" onClick={() => void handleSaveProfile()}>
                     {t.common.save}
                   </button>
+                </div>
+              </div>
+
+              <div className="studio-group">
+                <h3 className="studio-group-title">默认工作区</h3>
+                <p style={{ margin: 0, fontSize: 13, color: "var(--text-secondary)" }}>
+                  设置默认工作区目录后，新建任务会自动绑定该目录，无需每次对话重新添加目录。
+
+              <div className="studio-group">
+                <div className="section-bar">
+                  <h3 className="studio-group-title">运行环境检测与配置</h3>
+                  <button
+                    className="btn-secondary"
+                    type="button"
+                    disabled={environmentsQuery.isFetching}
+                    onClick={() => void environmentsQuery.refetch()}
+                  >
+                    {environmentsQuery.isFetching ? "检测中…" : "重新检测"}
+                  </button>
+                </div>
+                <p style={{ margin: 0, fontSize: 13, color: "var(--text-secondary)" }}>
+                  检测 Node.js、npm、Python、.NET、Java、Git 等常用本机运行环境；支持手动指定可执行文件或目录路径，缺失时可一键安装。
+                </p>
+
+                {(environmentsQuery.data ?? []).map((env) => {
+                  const isEditing = editingEnvId === env.id;
+                  const isInstalling = installingEnvId === env.id;
+                  return (
+                    <div
+                      key={env.id}
+                      className="path-row"
+                      style={{ flexDirection: "column", alignItems: "stretch", gap: 10 }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+                        <div className="path-row-left">
+                          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                            <strong style={{ fontSize: 13.5 }}>{env.name}</strong>
+                            <span className={`badge ${env.isAvailable ? "badge-added" : "badge-restored"}`}>
+                              {env.isAvailable ? t.common.available : "未检测到"}
+                            </span>
+                            {env.version && <span className="path-meta">{env.version}</span>}
+                            {env.customPath && <span className="badge badge-modified">自定义路径</span>}
+                          </div>
+                          <span className="path-meta">{env.description}</span>
+                          <span className="path-code">
+                            {env.resolvedPath ?? env.customPath ?? env.installHint ?? "未在系统 PATH 中找到"}
+                          </span>
+                        </div>
+                        <div className="row-actions">
+                          <button
+                            className="btn-secondary"
+                            type="button"
+                            onClick={() => {
+                              if (isEditing) {
+                                setEditingEnvId(null);
+                                setEnvPathDraft("");
+                              } else {
+                                setEditingEnvId(env.id);
+                                setEnvPathDraft(env.customPath ?? env.resolvedPath ?? "");
+                              }
+                            }}
+                          >
+                            {isEditing ? t.common.cancel : env.isAvailable ? "更换路径" : "手动指定"}
+                          </button>
+                          {!env.isAvailable && env.canInstall && (
+                            <button
+                              className="btn-primary"
+                              type="button"
+                              disabled={Boolean(installingEnvId)}
+                              onClick={() => void handleInstallEnv(env.id, env.name)}
+                            >
+                              {isInstalling ? "安装中…" : "一键安装"}
+                            </button>
+                          )}
+                          {!env.isAvailable && !env.canInstall && (
+                            <button
+                              className="btn-secondary"
+                              type="button"
+                              onClick={() => {
+                                if (window.peonyai?.openExternal) {
+                                  void window.peonyai.openExternal(env.downloadUrl);
+                                } else {
+                                  window.open(env.downloadUrl, "_blank", "noopener,noreferrer");
+                                }
+                              }}
+                            >
+                              官方下载
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {isEditing && (
+                        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                          <div className="path-add-bar" style={{ gridTemplateColumns: "minmax(0, 1fr) auto auto" }}>
+                            <input
+                              className="form-input"
+                              value={envPathDraft}
+                              placeholder={`选择或粘贴 ${env.name} 可执行文件 / bin 目录路径`}
+                              onChange={(e) => setEnvPathDraft(e.target.value)}
+                            />
+                            <button
+                              className="btn-secondary"
+                              type="button"
+                              onClick={() => void handlePickEnvPath(env.id, env.name, "file", env.customPath ?? env.resolvedPath)}
+                            >
+                              选择文件
+                            </button>
+                            <button
+                              className="btn-secondary"
+                              type="button"
+                              onClick={() => void handlePickEnvPath(env.id, env.name, "directory", env.customPath ?? env.resolvedPath)}
+                            >
+                              选择目录
+                            </button>
+                          </div>
+                          <div className="row-actions" style={{ justifyContent: "flex-end" }}>
+                            {env.customPath && (
+                              <button
+                                className="btn-secondary"
+                                type="button"
+                                onClick={() => void handleSaveEnvPath(env.id, env.name, null)}
+                              >
+                                恢复自动
+                              </button>
+                            )}
+                            <button
+                              className="btn-primary"
+                              type="button"
+                              onClick={() => void handleSaveEnvPath(env.id, env.name, envPathDraft.trim() || null)}
+                            >
+                              {t.common.save}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+                </p>
+                <div className="path-row">
+                  <div className="path-row-left">
+                    <span className="path-code">
+                      {workspaceQuery.data?.defaultFolderPath ?? "尚未设置默认工作区"}
+                    </span>
+                    <span className="path-meta">
+                      {workspaceQuery.data?.defaultFolderName
+                        ? `当前默认目录：${workspaceQuery.data.defaultFolderName}`
+                        : "点击右侧按钮选择一个常用本机文件夹"}
+                    </span>
+                  </div>
+                  <div className="row-actions">
+                    <button
+                      className="btn-primary"
+                      type="button"
+                      onClick={() => void handleSelectDefaultWorkspace()}
+                    >
+                      {workspaceQuery.data?.defaultFolderPath ? "更换目录" : "选择目录"}
+                    </button>
+                    {workspaceQuery.data?.defaultFolderPath && (
+                      <button
+                        className="btn-secondary"
+                        type="button"
+                        onClick={() => void handleClearDefaultWorkspace()}
+                      >
+                        清除
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             </>
@@ -355,7 +718,7 @@ export function SettingsView() {
                 {customAgents.length > 0 && (
                   <>
                     <div className="section-bar">
-                      <h3>我设计的智能体</h3>
+                      <h3>自定义智能体（{customAgents.length}）</h3>
                     </div>
                     <div className="agent-card-grid">
                       {customAgents.map((a) => (
@@ -406,34 +769,7 @@ export function SettingsView() {
                   <h3>内置与本机智能体</h3>
                 </div>
                 <div className="agent-card-grid">
-                  {adapters.map((item) => (
-                    <article key={item.descriptor.id} className="agent-card">
-                      <div className="agent-card-top">
-                        <div className="agent-card-identity">
-                          <span
-                            className="agent-badge-avatar"
-                            style={{ background: item.descriptor.accentColor }}
-                          >
-                            {initialsOf(item.descriptor.displayName)}
-                          </span>
-                          <div>
-                            <h4>{item.descriptor.displayName}</h4>
-                            <span>{item.availability.version ?? (item.descriptor.id === "peony" ? "默认内置" : "外部接入")}</span>
-                          </div>
-                        </div>
-                        <span
-                          className={`badge ${item.availability.isAvailable ? "badge-added" : "badge-restored"}`}
-                        >
-                          {item.availability.isAvailable ? t.common.available : t.common.unavailable}
-                        </span>
-                      </div>
-                      <p className="agent-card-desc">
-                        {item.availability.isAvailable
-                          ? item.descriptor.description
-                          : item.availability.message}
-                      </p>
-                    </article>
-                  ))}
+                  {adapters.map(renderAdapterCard)}
                 </div>
               </>
             )

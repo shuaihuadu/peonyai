@@ -33,14 +33,30 @@ export function SkillsView() {
     { id: "connectors", label: t.skills.navConnectors },
   ];
 
-  const handleAddPath = async () => {
-    const trimmed = newPath.trim();
+  const handleAddPath = async (explicitPath?: string) => {
+    const trimmed = (explicitPath ?? newPath).trim();
     if (!trimmed) return;
     try {
       await hostClient.addSkillPath(trimmed);
       setNewPath("");
       await queryClient.invalidateQueries({ queryKey: ["skill-paths"] });
+      await queryClient.invalidateQueries({ queryKey: ["skills"] });
       showToast(`已添加技能目录：${trimmed}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleBrowseSkillPath = async () => {
+    try {
+      let picked: string | null = null;
+      if (window.peonyai?.selectDirectory) {
+        picked = await window.peonyai.selectDirectory();
+      } else {
+        picked = window.prompt("请输入本地技能目录绝对路径：", newPath)?.trim() || null;
+      }
+      if (!picked) return;
+      await handleAddPath(picked);
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err));
     }
@@ -158,13 +174,16 @@ export function SkillsView() {
               </div>
               <div className="studio-group">
                 <h3 className="studio-group-title">已配置的本地路径</h3>
-                <div className="path-add-bar">
+                <div className="path-add-bar" style={{ gridTemplateColumns: "minmax(0, 1fr) auto auto" }}>
                   <input
                     className="form-input"
                     value={newPath}
-                    placeholder="输入本地技能目录路径，例如：~/.agents/skills"
+                    placeholder="点击右侧「选择目录」，或粘贴本地技能目录路径（如 ~/.agents/skills）"
                     onChange={(e) => setNewPath(e.target.value)}
                   />
+                  <button className="btn-secondary" type="button" onClick={() => void handleBrowseSkillPath()}>
+                    选择目录
+                  </button>
                   <button className="btn-primary" type="button" onClick={() => void handleAddPath()}>
                     + {t.common.add}
                   </button>

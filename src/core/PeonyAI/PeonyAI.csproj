@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\PeonyAI.Abstractions\PeonyAI.Abstractions.csproj" />
+    <ProjectReference Include="..\PeonyAI.AgentClientProtocol\PeonyAI.AgentClientProtocol.csproj" />
     <ProjectReference Include="..\PeonyAI.Antigravity\PeonyAI.Antigravity.csproj" />
     <ProjectReference Include="..\PeonyAI.ClaudeCode\PeonyAI.ClaudeCode.csproj" />
     <ProjectReference Include="..\PeonyAI.Codex\PeonyAI.Codex.csproj" />

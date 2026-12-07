@@ -1,5 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -12,6 +13,32 @@ namespace PeonyAI.Abstractions.Processes;
 /// </summary>
 public static class ExternalCliProcessRunner
 {
+    private static readonly ConcurrentDictionary<string, string> preferredExecutables = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// 注册指定命令的首选绝对路径（例如通过内置安装器刚安装的最新版 CLI），避免被系统 PATH 中靠前的旧版本遮蔽。
+    /// </summary>
+    /// <param name="commandName">命令名称（如 claude / codex / copilot / pi / agy）。</param>
+    /// <param name="executablePath">可执行文件的绝对路径。</param>
+    public static void RegisterPreferredExecutable(string commandName, string executablePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(commandName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(executablePath);
+        preferredExecutables[commandName.Trim()] = executablePath.Trim();
+    }
+
+    /// <summary>
+    /// 清除指定命令的首选路径覆盖。
+    /// </summary>
+    /// <param name="commandName">命令名称。</param>
+    public static void ClearPreferredExecutable(string commandName)
+    {
+        if (!string.IsNullOrWhiteSpace(commandName))
+        {
+            preferredExecutables.TryRemove(commandName.Trim(), out _);
+        }
+    }
+
     /// <summary>
     /// 在系统 PATH 与常见用户安装目录中解析可执行文件路径。
     /// </summary>
@@ -23,6 +50,13 @@ public static class ExternalCliProcessRunner
         if (Path.IsPathRooted(commandName) && File.Exists(commandName))
         {
             return commandName;
+        }
+
+        if (preferredExecutables.TryGetValue(commandName.Trim(), out string? preferredPath)
+            && Path.IsPathRooted(preferredPath)
+            && File.Exists(preferredPath))
+        {
+            return preferredPath;
         }
 
         List<string> searchDirs = [];

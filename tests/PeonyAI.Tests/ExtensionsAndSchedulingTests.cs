@@ -176,4 +176,26 @@ public sealed class ExtensionsAndSchedulingTests
         Assert.IsTrue(allEvents.OfType<StepUpdatedEvent>().Any());
         Assert.IsTrue(allEvents.OfType<RunCompletedEvent>().Any());
     }
+
+    [TestMethod]
+    public async Task RuntimeEnvironmentService_DetectsCoreRuntimesAndPersistsCustomPathsAsync()
+    {
+        // Arrange
+        RuntimeEnvironmentService service = new(this._store);
+
+        // Act
+        IReadOnlyList<RuntimeEnvironmentStatus> detected = await service.DetectAllAsync().ConfigureAwait(false);
+        RuntimeEnvironmentStatus? updated = await service.SetCustomPathAsync("java", "/custom/jdk/bin/java").ConfigureAwait(false);
+        string resolvedJava = await service.ResolveExecutableAsync("java").ConfigureAwait(false);
+        RuntimeEnvironmentStatus? cleared = await service.SetCustomPathAsync("java", null).ConfigureAwait(false);
+
+        // Assert
+        Assert.AreEqual(6, detected.Count);
+        Assert.IsTrue(detected.Any(static e => e.Id == "dotnet" && e.IsAvailable));
+        Assert.IsNotNull(updated);
+        Assert.AreEqual("/custom/jdk/bin/java", updated.CustomPath);
+        Assert.AreEqual("/custom/jdk/bin/java", resolvedJava);
+        Assert.IsNotNull(cleared);
+        Assert.IsNull(cleared.CustomPath);
+    }
 }

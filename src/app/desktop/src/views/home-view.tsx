@@ -54,6 +54,7 @@ export function HomeView() {
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const foldersQuery = useQuery({ queryKey: ["folders"], queryFn: hostClient.listFolders });
+  const workspaceQuery = useQuery({ queryKey: ["workspace-settings"], queryFn: hostClient.getWorkspaceSettings });
   const tasksQuery = useQuery({ queryKey: ["tasks"], queryFn: hostClient.listTasks, refetchInterval: 5000 });
   const agentsQuery = useQuery({ queryKey: ["agents"], queryFn: hostClient.listAgents });
   const profilesQuery = useQuery({ queryKey: ["profiles"], queryFn: hostClient.listProfiles });
@@ -65,7 +66,8 @@ export function HomeView() {
     [selectedTaskId, tasks],
   );
 
-  const activeFolderId = activeTask?.folderId ?? (draftFolderId || folders[0]?.id || "");
+  const defaultFolderId = workspaceQuery.data?.defaultFolderId ?? "";
+  const activeFolderId = activeTask?.folderId ?? (draftFolderId || defaultFolderId || folders[0]?.id || "");
   const activeFolder = folders.find((f) => f.id === activeFolderId) ?? null;
 
   const filesQuery = useQuery({

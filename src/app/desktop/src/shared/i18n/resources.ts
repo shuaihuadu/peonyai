@@ -92,7 +92,7 @@ export const resources: Record<AppLocale, UiDictionary> = {
       schedules: "定时任务",
       settings: "设置",
       toggleTheme: "切换深浅模式",
-      profile: "个人资料",
+      profile: "个人设置",
     },
     common: {
       save: "保存",
@@ -166,7 +166,7 @@ export const resources: Record<AppLocale, UiDictionary> = {
     },
     settings: {
       title: "设置",
-      navProfile: "个人资料",
+      navProfile: "个人设置",
       navAgents: "智能体",
       navModels: "模型与密钥",
       navSafety: "文件安全",
@@ -179,7 +179,7 @@ export const resources: Record<AppLocale, UiDictionary> = {
       schedules: "Scheduled Tasks",
       settings: "Settings",
       toggleTheme: "Toggle theme",
-      profile: "Profile",
+      profile: "Personal Settings",
     },
     common: {
       save: "Save",
@@ -253,7 +253,7 @@ export const resources: Record<AppLocale, UiDictionary> = {
     },
     settings: {
       title: "Settings",
-      navProfile: "Profile",
+      navProfile: "Personal Settings",
       navAgents: "Agents",
       navModels: "Models & Keys",
       navSafety: "File Safety",

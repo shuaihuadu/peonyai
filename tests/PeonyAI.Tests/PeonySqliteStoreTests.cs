@@ -115,4 +115,30 @@ public sealed class PeonySqliteStoreTests
         Assert.AreEqual("生成周报草稿.md", schedules[0].LastRunSummary);
         Assert.AreEqual(1, runs.Count);
     }
+
+    [TestMethod]
+    public async Task InitializeAsync_ArchivesIncompatibleLegacyDatabaseAndCreatesV2SchemaAsync()
+    {
+        // Arrange
+        string legacyDbPath = Path.Combine(this._tempDirectory, "legacy.db");
+        await using (Microsoft.Data.Sqlite.SqliteConnection legacyConn = new($"Data Source={legacyDbPath}"))
+        {
+            await legacyConn.OpenAsync().ConfigureAwait(false);
+            await using Microsoft.Data.Sqlite.SqliteCommand cmd = legacyConn.CreateCommand();
+            cmd.CommandText = "CREATE TABLE tasks (id TEXT PRIMARY KEY, title TEXT NOT NULL);";
+            await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+        }
+
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        PeonySqliteStore migratedStore = new(legacyDbPath);
+
+        // Act
+        await migratedStore.InitializeAsync().ConfigureAwait(false);
+        IReadOnlyList<TaskRecord> tasks = await migratedStore.ListTasksAsync().ConfigureAwait(false);
+        string[] backups = Directory.GetFiles(this._tempDirectory, "legacy.db.legacy-*.bak");
+
+        // Assert
+        Assert.AreEqual(0, tasks.Count);
+        Assert.AreEqual(1, backups.Length);
+    }
 }

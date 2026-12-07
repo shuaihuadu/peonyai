@@ -109,15 +109,41 @@ const registerIpcHandlers = (): void => {
         token: localSidecarToken || null,
     }));
 
-    ipcMain.handle("peonyai:select-directory", async (): Promise<string | null> => {
+    ipcMain.handle("peonyai:select-directory", async (_event, defaultPath?: string): Promise<string | null> => {
         const result = await dialog.showOpenDialog({
-            properties: ["openDirectory", "createDirectory"],
+            defaultPath: defaultPath || undefined,
+            properties: ["openDirectory", "createDirectory", "showHiddenFiles"],
         });
         if (result.canceled || result.filePaths.length === 0) {
             return null;
         }
         return result.filePaths[0];
     });
+
+    ipcMain.handle(
+        "peonyai:select-path",
+        async (
+            _event,
+            options?: { mode?: "file" | "directory" | "any"; defaultPath?: string; title?: string },
+        ): Promise<string | null> => {
+            const mode = options?.mode ?? "file";
+            const properties: Array<"openFile" | "openDirectory" | "createDirectory" | "showHiddenFiles"> =
+                mode === "directory"
+                    ? ["openDirectory", "createDirectory", "showHiddenFiles"]
+                    : mode === "any" && process.platform === "darwin"
+                        ? ["openFile", "openDirectory", "showHiddenFiles"]
+                        : ["openFile", "showHiddenFiles"];
+            const result = await dialog.showOpenDialog({
+                title: options?.title,
+                defaultPath: options?.defaultPath || undefined,
+                properties,
+            });
+            if (result.canceled || result.filePaths.length === 0) {
+                return null;
+            }
+            return result.filePaths[0];
+        },
+    );
 
     ipcMain.handle("peonyai:open-path", async (_event, targetPath: string): Promise<string> => {
         if (!targetPath) return "Empty path";
