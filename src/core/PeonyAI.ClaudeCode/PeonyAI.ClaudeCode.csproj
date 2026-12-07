@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>PeonyAI.ClaudeCode</RootNamespace>
+    <AssemblyName>PeonyAI.ClaudeCode</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PeonyAI.Abstractions\PeonyAI.Abstractions.csproj" />
+  </ItemGroup>
+
+</Project>

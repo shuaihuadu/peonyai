@@ -1,0 +1,358 @@
+export type ExecutionMode = "PlanOnly" | "AskBeforeEdit" | "AutoHandle";
+export type ModelProviderKind = "OpenAIChatCompletion" | "ClaudeMessages" | "OpenAICompatible";
+export type McpTransportType = "Stdio" | "Http";
+export type ApprovalAction = "AllowOnce" | "AllowSession" | "Deny";
+
+export interface AgentDescriptor {
+  id: string;
+  displayName: string;
+  description: string;
+  kind: "Builtin" | "External" | number;
+  accentColor: string;
+}
+
+export interface AgentAvailability {
+  isAvailable: boolean;
+  version: string | null;
+  message: string | null;
+}
+
+export interface RegisteredAgentStatus {
+  descriptor: AgentDescriptor;
+  availability: AgentAvailability;
+}
+
+export interface CustomAgentDefinition {
+  id: string;
+  name: string;
+  description: string;
+  accentColor: string;
+  modelProviderId: string | null;
+  modelId: string | null;
+  instructions: string;
+  skillIds: string[];
+  updatedAt: string;
+}
+
+export interface AgentsResponse {
+  adapters: RegisteredAgentStatus[];
+  customAgents: CustomAgentDefinition[];
+}
+
+export interface UserProfile {
+  id: string;
+  name: string;
+  role: string;
+  tone: string;
+  bio: string;
+  isActive: boolean;
+  updatedAt: string;
+}
+
+export interface ModelProviderConfig {
+  id: string;
+  name: string;
+  kind: ModelProviderKind | number;
+  baseUrl: string | null;
+  defaultModel: string;
+  enabled: boolean;
+  updatedAt: string;
+}
+
+export interface FolderInfo {
+  id: string;
+  name: string;
+  path: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TaskRecord {
+  id: string;
+  folderId: string;
+  title: string;
+  agentId: string;
+  executionMode: ExecutionMode | number;
+  status: string;
+  externalSessionId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FileChangeRecord {
+  id: string;
+  taskId: string;
+  relativePath: string;
+  changeType: "Added" | "Modified" | "Deleted" | number;
+  backupBlobPath: string | null;
+  diffPreview: string | null;
+  restored: boolean;
+  createdAt: string;
+}
+
+export interface BuiltInToolDescriptor {
+  id: string;
+  name: string;
+  description: string;
+  enabled: boolean;
+}
+
+export interface SkillPathRecord {
+  id: string;
+  path: string;
+  enabled: boolean;
+  builtIn: boolean;
+  createdAt: string;
+}
+
+export interface McpServerDefinition {
+  id: string;
+  name: string;
+  transportType: McpTransportType | number;
+  endpoint: string;
+  enabled: boolean;
+  createdAt: string;
+}
+
+export interface ScheduleDefinition {
+  id: string;
+  name: string;
+  cadence: string;
+  agentId: string;
+  folderId: string;
+  prompt: string;
+  enabled: boolean;
+  lastRunSummary: string | null;
+  updatedAt: string;
+}
+
+export interface ScheduleRunRecord {
+  id: string;
+  scheduleId: string;
+  status: string;
+  summary: string;
+  executedAt: string;
+}
+
+export interface StreamedTaskEvent {
+  seq: number;
+  eventType: string;
+  payload: Record<string, unknown>;
+}
+
+let cachedConnection: { baseUrl: string; token: string | null } | null = null;
+
+async function getConnection(): Promise<{ baseUrl: string; token: string | null }> {
+  if (cachedConnection) return cachedConnection;
+  if (window.peonyai?.getHostConnection) {
+    cachedConnection = await window.peonyai.getHostConnection();
+  } else {
+    cachedConnection = { baseUrl: "http://127.0.0.1:7845", token: null };
+  }
+  return cachedConnection;
+}
+
+async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const { baseUrl, token } = await getConnection();
+  const headers = new Headers(init?.headers);
+  if (token) headers.set("X-PeonyAI-Token", token);
+  if (init?.body && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  const response = await fetch(`${baseUrl}${path}`, { ...init, headers });
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `HTTP ${response.status}`);
+  }
+  if (response.status === 204) {
+    return undefined as T;
+  }
+  return (await response.json()) as T;
+}
+
+export const hostClient = {
+  healthz: () => requestJson<{ status: string; database: string }>("/healthz"),
+
+  listAgents: () => requestJson<AgentsResponse>("/api/agents"),
+  saveCustomAgent: (def: Omit<CustomAgentDefinition, "updatedAt">) =>
+    requestJson<CustomAgentDefinition>(
+      def.id ? `/api/agents/custom/${encodeURIComponent(def.id)}` : "/api/agents/custom",
+      {
+        method: def.id ? "PUT" : "POST",
+        body: JSON.stringify({ ...def, updatedAt: new Date().toISOString() }),
+      },
+    ),
+  deleteCustomAgent: (id: string) =>
+    requestJson<void>(`/api/agents/custom/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  listProfiles: () => requestJson<UserProfile[]>("/api/profiles"),
+  saveProfile: (profile: UserProfile) =>
+    requestJson<UserProfile>(`/api/profiles/${encodeURIComponent(profile.id)}`, {
+      method: "PUT",
+      body: JSON.stringify(profile),
+    }),
+
+  listModelProviders: () => requestJson<ModelProviderConfig[]>("/api/models/providers"),
+  saveModelProvider: (config: Omit<ModelProviderConfig, "updatedAt">) =>
+    requestJson<ModelProviderConfig>(
+      config.id ? `/api/models/providers/${encodeURIComponent(config.id)}` : "/api/models/providers",
+      {
+        method: config.id ? "PUT" : "POST",
+        body: JSON.stringify({ ...config, updatedAt: new Date().toISOString() }),
+      },
+    ),
+  deleteModelProvider: (id: string) =>
+    requestJson<void>(`/api/models/providers/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  setModelSecret: (id: string, apiKey: string | null) =>
+    requestJson<{ providerId: string; hasSecret: boolean }>(
+      `/api/models/providers/${encodeURIComponent(id)}/secret`,
+      {
+        method: "PUT",
+        body: JSON.stringify({ apiKey }),
+      },
+    ),
+  testModelProvider: (id: string) =>
+    requestJson<{ success: boolean; message: string }>(
+      `/api/models/providers/${encodeURIComponent(id)}/test`,
+      { method: "POST" },
+    ),
+
+  listFolders: () => requestJson<FolderInfo[]>("/api/folders"),
+  addFolder: (path: string, name?: string) =>
+    requestJson<FolderInfo>("/api/folders", {
+      method: "POST",
+      body: JSON.stringify({ path, name }),
+    }),
+  listFolderFiles: (folderId: string) =>
+    requestJson<string[]>(`/api/folders/${encodeURIComponent(folderId)}/files`),
+
+  listTasks: () => requestJson<TaskRecord[]>("/api/tasks"),
+  createTask: (payload: {
+    folderId: string;
+    prompt: string;
+    agentId: string;
+    executionMode: ExecutionMode;
+    contextFiles?: string[];
+  }) =>
+    requestJson<TaskRecord>("/api/tasks", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  sendTaskMessage: (taskId: string, prompt: string, contextFiles?: string[]) =>
+    requestJson<TaskRecord>(`/api/tasks/${encodeURIComponent(taskId)}/messages`, {
+      method: "POST",
+      body: JSON.stringify({ prompt, contextFiles }),
+    }),
+  cancelTask: (taskId: string) =>
+    requestJson<{ cancelled: boolean }>(`/api/tasks/${encodeURIComponent(taskId)}/cancel`, {
+      method: "POST",
+    }),
+  submitApproval: (approvalId: string, action: ApprovalAction, comment?: string) =>
+    requestJson<{ resolved: boolean }>(`/api/approvals/${encodeURIComponent(approvalId)}`, {
+      method: "POST",
+      body: JSON.stringify({ action, comment }),
+    }),
+  listFileChanges: (taskId: string) =>
+    requestJson<FileChangeRecord[]>(`/api/tasks/${encodeURIComponent(taskId)}/changes`),
+  restoreTaskChanges: (taskId: string, changeId?: string) =>
+    requestJson<{ restored: number }>(`/api/tasks/${encodeURIComponent(taskId)}/restore`, {
+      method: "POST",
+      body: JSON.stringify({ changeId: changeId ?? null }),
+    }),
+
+  listTools: () => requestJson<BuiltInToolDescriptor[]>("/api/tools"),
+  toggleTool: (id: string, enabled: boolean) =>
+    requestJson<BuiltInToolDescriptor>(`/api/tools/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ enabled }),
+    }),
+
+  listSkillPaths: () => requestJson<SkillPathRecord[]>("/api/skills/paths"),
+  addSkillPath: (path: string) =>
+    requestJson<SkillPathRecord>("/api/skills/paths", {
+      method: "POST",
+      body: JSON.stringify({ path }),
+    }),
+  toggleSkillPath: (id: string, enabled: boolean) =>
+    requestJson<void>(`/api/skills/paths/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ enabled }),
+    }),
+  deleteSkillPath: (id: string) =>
+    requestJson<void>(`/api/skills/paths/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  listMcpServers: () => requestJson<McpServerDefinition[]>("/api/mcp"),
+  saveMcpServer: (server: Omit<McpServerDefinition, "createdAt">) =>
+    requestJson<McpServerDefinition>("/api/mcp", {
+      method: "POST",
+      body: JSON.stringify({ ...server, createdAt: new Date().toISOString() }),
+    }),
+  deleteMcpServer: (id: string) =>
+    requestJson<void>(`/api/mcp/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  listSchedules: () => requestJson<ScheduleDefinition[]>("/api/schedules"),
+  saveSchedule: (schedule: Omit<ScheduleDefinition, "updatedAt">) =>
+    requestJson<ScheduleDefinition>("/api/schedules", {
+      method: "POST",
+      body: JSON.stringify({ ...schedule, updatedAt: new Date().toISOString() }),
+    }),
+  deleteSchedule: (id: string) =>
+    requestJson<void>(`/api/schedules/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  listScheduleRuns: () => requestJson<ScheduleRunRecord[]>("/api/schedules/runs"),
+
+  async streamTaskEvents(
+    taskId: string,
+    afterSeq: number,
+    onEvent: (evt: StreamedTaskEvent) => void,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const { baseUrl, token } = await getConnection();
+    const headers = new Headers();
+    if (token) headers.set("X-PeonyAI-Token", token);
+
+    const response = await fetch(
+      `${baseUrl}/api/tasks/${encodeURIComponent(taskId)}/events?afterSeq=${afterSeq}`,
+      { headers, signal },
+    );
+    if (!response.ok || !response.body) return;
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+
+    while (!signal.aborted) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      let boundary = buffer.indexOf("\n\n");
+      while (boundary !== -1) {
+        const block = buffer.slice(0, boundary);
+        buffer = buffer.slice(boundary + 2);
+        boundary = buffer.indexOf("\n\n");
+
+        let seq = 0;
+        let eventType = "";
+        let dataLine = "";
+        for (const line of block.split("\n")) {
+          if (line.startsWith("id:")) seq = Number(line.slice(3).trim());
+          else if (line.startsWith("event:")) eventType = line.slice(6).trim();
+          else if (line.startsWith("data:")) dataLine += line.slice(5).trim();
+        }
+
+        if (eventType && dataLine) {
+          try {
+            onEvent({
+              seq,
+              eventType,
+              payload: JSON.parse(dataLine) as Record<string, unknown>,
+            });
+          } catch {
+            // Ignore malformed SSE frames.
+          }
+        }
+      }
+    }
+  },
+};
