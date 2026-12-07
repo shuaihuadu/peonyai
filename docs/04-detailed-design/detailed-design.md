@@ -1,5 +1,5 @@
 ---
-id: detailed-design-peonyai-local-workbench
+id: detailed-design-peonyai-desktop-agent
 stage: H3
 status: draft
 authors:
@@ -9,13 +9,13 @@ reviewers: []
 created: 2026-12-05
 updated: 2026-12-06
 upstream:
-  - REQ-peonyai-local-workbench
-  - architecture-peonyai-local-workbench
+  - REQ-peonyai-desktop-agent
+  - architecture-peonyai-desktop-agent
 ---
 
 # Peony AI · 详细设计
 
-> 本文档细化 `PeonyAI.Abstractions` 契约、外部智能体适配器协议、内置 `Peony` 智能体（MAF + 工具 + 多路径 Skills + MCP）、定时调度器、SQLite 数据模型、本地 HTTP/SSE 接口、Electron 进程边界与桌面工作台 UI 规范。`status` 与 `reviewers` 由 Owner 人工确认，AI 不代签。
+> 本文档细化 `PeonyAI.Abstractions` 契约、多模型 Provider 接入、内置 `Peony Agent`（MAF + 系统内置 Tools + 多路径 Skills + MCP）、外部 Agent 运行时适配器、定时调度器、SQLite 数据模型、本地 HTTP/SSE 接口、Electron 进程边界与桌面端 UI 规范。`status` 与 `reviewers` 由 Owner 人工确认，AI 不代签。
 
 ## 1. 核心抽象层设计（`PeonyAI.Abstractions`）
 
@@ -33,6 +33,12 @@ src/core/PeonyAI.Abstractions/
 │   ├── AgentRunEvent.cs
 │   ├── CustomAgentDefinition.cs
 │   └── ExecutionMode.cs
+├── Models/
+│   ├── ModelProviderKind.cs        # OpenAIChatCompletion / ClaudeMessages / OpenAICompatible
+│   └── ModelProviderConfig.cs
+├── Tools/
+│   ├── IBuiltInToolProvider.cs     # 系统内置 Tools 扩展契约
+│   └── BuiltInToolDescriptor.cs
 ├── Approvals/
 │   ├── IApprovalBroker.cs
 │   ├── ApprovalRequest.cs
@@ -52,8 +58,8 @@ src/core/PeonyAI.Abstractions/
 
 #### `IAgentAdapter`
 
-- `AgentDescriptor Descriptor { get; }`：返回 `Id`（`peony`、`codex`、`claude-code`、`github-copilot`）、展示名、类型（`Builtin` / `External`）及能力标记（`SupportsStreaming`、`SupportsApproval`、`SupportsSessionResume`、`SupportsCustomInstructions`）。
-- `Task<AgentAvailability> CheckAvailabilityAsync(CancellationToken cancellationToken = default)`：探测当前智能体是否可用，返回 `IsAvailable`、检测到的版本号与安装提示。
+- `AgentDescriptor Descriptor { get; }`：返回 `Id`（`peony`、`codex`、`claude-code`、`github-copilot`、`pi-agent`、`antigravity`）、展示名、类型（`Builtin` / `External`）及能力标记（`SupportsStreaming`、`SupportsApproval`、`SupportsSessionResume`、`SupportsCustomInstructions`）。
+- `Task<AgentAvailability> CheckAvailabilityAsync(CancellationToken cancellationToken = default)`：探测当前 Agent 运行时是否可用，返回 `IsAvailable`、检测到的版本号与安装提示。
 - `IAsyncEnumerable<AgentRunEvent> RunAsync(AgentRunRequest request, CancellationToken cancellationToken = default)`：以统一流式事件执行任务，由宿主消费事件、持久化至 SQLite 并经 SSE 推送给前端。
 
 #### `AgentRunRequest`
@@ -64,10 +70,11 @@ src/core/PeonyAI.Abstractions/
 | `FolderPath` | `string` | 已规范化的本机文件夹绝对路径 |
 | `Prompt` | `string` | 本轮用户输入 |
 | `ExecutionMode` | `ExecutionMode` | `PlanOnly`（仅分析建议）/ `AskBeforeEdit`（修改前询问）/ `AutoHandle`（直接代办） |
-| `ModelId` | `string?` | 指定模型 ID（主要用于内置 `Peony` 及自定义智能体） |
-| `CustomAgent` | `CustomAgentDefinition?` | 自定义智能体的名称、指令与启用技能清单 |
-| `ProfileContext` | `string?` | 当前激活的用户个人资料摘要（称呼、角色、沟通偏好） |
-| `ExternalSessionId` | `string?` | 外部智能体的会话 ID，用于多轮续跑 |
+| `ModelProviderId` | `string?` | 指定模型 Provider 配置 ID（内置 `Peony Agent` 及自定义 Agent 使用） |
+| `ModelId` | `string?` | 指定模型名称 |
+| `CustomAgent` | `CustomAgentDefinition?` | 自定义 Agent 的名称、指令与启用技能清单 |
+| `ProfileContext` | `string?` | 本地用户信息摘要（称呼、角色、沟通偏好与背景） |
+| `ExternalSessionId` | `string?` | 外部 Agent 运行时的会话 ID，用于多轮续跑 |
 | `ContextFiles` | `IReadOnlyList<string>` | 用户引用的文件相对路径 |
 
 #### `AgentRunEvent`（统一多态事件流）
@@ -87,25 +94,25 @@ src/core/PeonyAI.Abstractions/
 
 - `Task<ApprovalDecision> RequestApprovalAsync(ApprovalRequest request, CancellationToken cancellationToken = default)`：通过 `TaskCompletionSource<ApprovalDecision>` 挂起当前工具或适配器执行。
 - `bool SubmitDecision(Guid approvalId, ApprovalDecision decision)`：由 `POST /api/approvals/{approvalId}` 唤醒等待中的任务（`AllowOnce` / `AllowSession` / `Deny`）。
-
-## 2. 内置智能体 `Peony` 与扩展实现（`src/core/PeonyAI`）
+ `Peony Agent`、模型 Provider 与扩展实现（`src/core/PeonyAI`）
 
 ### 2.1 模块划分
 
 ```text
 src/core/PeonyAI/
 ├── Agents/
-│   ├── PeonyMafAgentAdapter.cs     # 基于 Microsoft.Agents.AI 的默认与自定义智能体执行器
-│   ├── ChatClientFactory.cs        # OpenAI / Anthropic / Azure OpenAI / Ollama 直连工厂
-│   └── AgentRegistry.cs            # 汇总内置、自定义与外部适配器
+│   ├── PeonyMafAgentAdapter.cs     # 基于 Microsoft.Agents.AI 的 Peony Agent 与自定义 Agent 执行器
+│   └── AgentRegistry.cs            # 汇总内置、自定义与外部 Agent 运行时适配器
+├── Models/
+│   ├── ChatClientFactory.cs        # 按 ModelProviderKind 创建 IChatClient
+│   ├── OpenAIChatClientProvider.cs # OpenAI Chat Completion & OpenAI 兼容接口
+│   └── ClaudeMessagesClient.cs     # Anthropic Claude Messages API
 ├── Tools/
+│   ├── BuiltInToolRegistry.cs      # 系统内置 Tools 注册与开关管理（保留扩展位）
 │   ├── FileGuardService.cs         # 路径越界校验 + 修改前哈希备份 + 一键恢复原样
-│   ├── FolderFileTools.cs          # 列目录 / 读文件 / 精准修改 / 全文检索
-│   ├── OfficeDocumentTools.cs      # ClosedXML (CSV/XLSX) / OpenXML (DOCX) / PdfPig (PDF)
-│   ├── ScriptExecutionTool.cs      # 受控脚本执行 + 超时 + 审批拦截
-│   └── WebSearchTool.cs            # 联网资料检索（受常用工具开关控制）
+│   └── BuiltIn/                    # 内置工具实现（文件读写、办公文档、脚本执行、联网检索等，按需演进）
 ├── Extensions/
-│   ├── SkillDirectoryScanner.cs    # 多路径 Skill 扫描（默认 ~/.peonyai/skills + 用户追加路径）
+│   ├── SkillDirectoryScanner.cs    # 多路径本机 Skill 扫描（默认 ~/.peonyai/skills + 用户追加路径）
 │   └── McpClientManager.cs         # ModelContextProtocol 客户端管理（Stdio / HTTP）与 AIFunction 桥接
 ├── Scheduling/
 │   └── ScheduleRunnerService.cs    # BackgroundService 分钟级定时触发与执行记录落库
@@ -114,15 +121,18 @@ src/core/PeonyAI/
 └── Endpoints/                      # 本地 HTTP REST + SSE 端点分组
 ```
 
-### 2.2 外部智能体适配器规范
+### 2.2 外部 Agent 运行时适配器规范
 
 各适配器项目仅依赖 `PeonyAI.Abstractions`，并通过静态扩展方法注册：
 
-| 项目 | 扩展方法 | 默认命令与协议 |
+| 项目 | 扩展方法 | 默认协议与接入方式 |
 | --- | --- | --- |
-| `PeonyAI.Codex` | `AddPeonyAICodex()` | 优先 `codex app-server`（JSON-RPC over stdio，支持双向流式与审批），回退 `codex exec --json` |
+| `PeonyAI.Codex` | `AddPeonyAICodex()` | 优先 `codex app-server`（JSON-RPC over stdio，双向流式与审批），回退 `codex exec --json` |
 | `PeonyAI.ClaudeCode` | `AddPeonyAIClaudeCode()` | `claude -p --verbose --output-format stream-json`（提取 `session_id` 并通过 `--resume` 续跑） |
-| `PeonyAI.GithubCopilot` | `AddPeonyAIGithubCopilot()` | `copilot` CLI / Copilot SDK（ACP / JSON-RPC 流式事件映射） |
+| `PeonyAI.GithubCopilot` | `AddPeonyAIGithubCopilot()` | Copilot CLI / Copilot SDK（ACP / JSON-RPC 流式事件映射） |
+| `PeonyAI.PiAgent` | `AddPeonyAIPiAgent()` | Pi Agent CLI / 协议桥接 |
+| `PeonyAI.Antigravity` | `AddPeonyAIAntigravity()` | Google Antigravity CLI / 本地代理协议桥接 |
+| `PeonyAI.XXXXX` | `AddPeonyAI<Name>()` | 实现 `IAgentAdapter` 并注册后自动出现在前端切换列表ot SDK（ACP / JSON-RPC 流式事件映射） |
 | `PeonyAI.XXXXX` | `AddPeonyAI<Name>()` | 实现 `IAgentAdapter` 并注册后自动出现在前端智能体切换器中 |
 
 ## 3. SQLite 数据模型（`peonyai.db`，WAL 模式）
@@ -141,11 +151,22 @@ erDiagram
         TEXT role
         TEXT tone
         TEXT bio
-        INTEGER is_active
+    model_providers {
+        TEXT id PK
+        TEXT name
+        TEXT provider_kind
+        TEXT base_url
+        TEXT default_model
+        INTEGER enabled
         TEXT updated_at
     }
 
     custom_agents {
+        TEXT id PK
+        TEXT name
+        TEXT description
+        TEXT accent_color
+        TEXT model_provider_id
         TEXT id PK
         TEXT name
         TEXT description
@@ -238,8 +259,9 @@ erDiagram
         TEXT id PK
         TEXT schedule_id FK
         TEXT status
-        TEXT summary
-        TEXT executed_at
+        TEXT summary `Peony`、自定义 Agent 与外部运行时及本机可用性 |
+| 自定义智能体 | `POST /api/agents/custom` / `PUT /api/agents/custom/{id}` / `DELETE /api/agents/custom/{id}` | 创建、编辑、删除自定义 Agent |
+| 模型 Provider | `GET /api/models/providers` / `POST /api/models/providers` / `PUT /api/models/providers/{id}` / `DELETE /api/models/providers/{id}` / `POST /api/models/providers/{id}/test` | 管理 OpenAI Chat Completion、Claude Messages 与兼容接口并测试连通性
     }
 ```
 
@@ -288,29 +310,29 @@ sequenceDiagram
     Main->>Host: 发送 SIGTERM 优雅停止并回收子进程树
 ```
 
-## 6. 桌面工作台 UI 规范（与原型对齐）
+## 6. 桌面端 UI 规范（与原型对齐）
 
-界面采用简洁、低干扰的现代工作台设计，支持浅色 / 深色模式与 `zh-CN` / `en-US` 双语，所有轻提示统一显示在右下角。
+支持浅色 / 深色模式与 `zh-CN` / `en-US` 双语，所有轻提示统一显示在右下角。
 
 - **最左侧固定一级图标栏（60px）**：
   - 顶部：Peony AI 品牌图标
   - 主导航（icon + tooltip）：**主页**、**技能和工具**、**定时任务**、**设置**
   - 底部固定：**语言切换（EN / 中）**、**深浅主题切换**、**用户头像**（点击直达个人资料）
 - **主页**：
-  - 可收起任务列表（256px）：`+ 新建任务 (⌘N)` + 按时间分组的任务（每条显示智能体标签与绑定文件夹名）
-  - 主任务画布：对话消息、可折叠步骤、内联确认卡片、成果快捷芯片、底部悬浮输入框（文件夹切换、引用文件、智能体切换、协作模式切换、发送）
+  - 可收起任务列表（256px）：`+ 新建任务 (⌘N)` + 按时间分组的任务（每条显示所用 Agent 标签与绑定文件夹名）
+  - 主任务画布：对话消息、可折叠步骤、内联确认卡片、成果快捷芯片、底部悬浮输入框（文件夹切换、引用文件、切换 Agent、协作模式切换、发送）
   - 右侧按需抽屉（368px，默认收起）：`成果预览`（Markdown / 表格 / 用默认应用打开）与 `文件改动`（Diff / 单文件与全部恢复原样）
 - **技能和工具**（左侧二级菜单 210px + 右侧全页）：
-  - `技能列表` / `技能目录`（多路径增删与启停）/ `常用工具` / `MCP 服务`（添加 Stdio 或 HTTP、测试、启停、移除）/ `外部连接`
+  - `技能列表` / `技能目录`（多路径增删与启停）/ `常用工具`（系统内置 Tools）/ `MCP 服务`（添加 Stdio 或 HTTP、测试、启停、移除）/ `外部连接`
 - **定时任务**（左侧二级菜单 210px + 右侧全页）：
   - `全部计划` / `运行中` / `已暂停` / `执行记录`（支持内联新建定时任务、立即运行、启停与删除）
 - **设置**（左侧二级菜单 210px + 右侧全页）：
-  - `个人资料`（支持多身份切换）/ `智能体`（卡片管理 + 双栏自定义智能体设计工坊与实时预览）/ `模型与密钥` / `文件安全`
+  - `个人资料`（本地用户信息与多身份切换）/ `智能体`（卡片管理 + 双栏自定义 Agent 设计工坊与实时预览）/ `模型与密钥`（OpenAI Chat Completion / Claude Messages / 兼容接口）/ `文件安全`
 
 ## 7. 实施分期
 
-1. **Phase 1（骨架与数据层）**：建立 `PeonyAI.Abstractions`、`PeonyAI`、`PeonyAI.Codex`、`PeonyAI.ClaudeCode`、`PeonyAI.GithubCopilot` 多项目拓扑、SQLite WAL 存储、核心 REST + SSE 接口与 Electron Sidecar 握手联调。
-2. **Phase 2（内置 `Peony` 端到端闭环）**：基于 MAF 落地内置智能体 `Peony` 与自定义智能体、直连模型工厂、文件夹读写与办公文档/表格工具、审批代理与 `FileGuardService` 一键恢复。
-3. **Phase 3（新版前端全量接入）**：将 [prototypes/peonyai-workbench/](../../prototypes/peonyai-workbench/index.html) 完整迁入 `src/app/desktop`（React 19 + Zustand + SSE + 双语/深浅主题），联调全部四大一级视图。
-4. **Phase 4（外部智能体、多路径 Skills、MCP 与定时任务）**：落地 Codex / Claude Code / GitHub Copilot 适配器、多路径 `SkillDirectoryScanner`、`McpClientManager` 与 `ScheduleRunnerService`。
-5. **Phase 5（打包与验收）**：完成 `mac-arm64` / `win-x64` 自包含单包构建、核心单元测试与端到端冒烟验证。
+1. **Phase 1（骨架与数据层）**：建立 `PeonyAI.Abstractions`、`PeonyAI` 及外部运行时项目拓扑、SQLite WAL 存储、本地用户信息与核心 REST + SSE 接口。
+2. **Phase 2（内置 `Peony Agent` 与多模型 Provider）**：基于 MAF 落地 `Peony Agent` 与自定义 Agent、OpenAI Chat Completion / Claude Messages / 兼容接口工厂、系统内置 Tools 扩展框架、审批代理与文件备份恢复。
+3. **Phase 3（桌面端全量接入）**：将 [prototypes/peonyai-workbench/](../../prototypes/peonyai-workbench/index.html) 完整迁入 `src/app/desktop`（React 19 + Zustand + SSE + 双语/深浅主题），联调全部四大一级视图。
+4. **Phase 4（外部运行时、本机 Skills / MCP 与定时任务）**：落地 Codex / Claude Code / GitHub Copilot / Pi Agent / Google Antigravity 适配器、多路径 `SkillDirectoryScanner`、`McpClientManager` 与 `ScheduleRunnerService`。
+5. **Phase 5（三平台打包与验收）**：完成 Windows（x64 `.exe`）、Linux（x64 `.AppImage` / `.deb` / `.rpm`）、macOS（arm64 / x64 `.dmg` / `.zip`）自包含打包、核心单元测试与端到端冒烟验证。
