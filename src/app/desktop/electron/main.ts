@@ -1,5 +1,8 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from "electron";
 import { spawn, type ChildProcess } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { join } from "node:path";
 
 declare const __PEONYAI_BUILD_NUMBER__: string;
@@ -7,43 +10,85 @@ declare const __PEONYAI_COMMIT_SHA__: string;
 
 app.setName("Peony AI");
 
-const localSidecarUrl = "http://127.0.0.1:7845";
+let localSidecarUrl = process.env.PEONYAI_HOST_URL || "http://127.0.0.1:7845";
+let localSidecarToken = process.env.PEONYAI_HOST_TOKEN || "";
+
 const applicationIconPath = app.isPackaged
     ? join(__dirname, "../renderer/logo.png")
     : join(__dirname, "../../public/logo.png");
 let localSidecarProcess: ChildProcess | null = null;
 
+const getSecretsFilePath = (): string => {
+    const dir = app.getPath("userData");
+    mkdirSync(dir, { recursive: true });
+    return join(dir, "secrets.enc.json");
+};
+
+const readEncryptedSecrets = (): Record<string, string> => {
+    const filePath = getSecretsFilePath();
+    if (!existsSync(filePath)) return {};
+    try {
+        const raw = readFileSync(filePath, "utf8");
+        const parsed = JSON.parse(raw) as Record<string, string>;
+        return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+        return {};
+    }
+};
+
+const writeEncryptedSecrets = (records: Record<string, string>): void => {
+    const filePath = getSecretsFilePath();
+    writeFileSync(filePath, JSON.stringify(records, null, 2), "utf8");
+};
+
+const allocateFreePort = async (): Promise<number> =>
+    new Promise((resolve, reject) => {
+        const server = createServer();
+        server.unref();
+        server.on("error", reject);
+        server.listen(0, "127.0.0.1", () => {
+            const address = server.address();
+            if (!address || typeof address === "string") {
+                server.close();
+                reject(new Error("Failed to allocate local port."));
+                return;
+            }
+            const port = address.port;
+            server.close(() => resolve(port));
+        });
+    });
+
 const startLocalSidecar = async (): Promise<void> => {
     if (!app.isPackaged) return;
 
-    const executableName =
-        process.platform === "win32" ? "PeonyAI.exe" : "PeonyAI";
-    const executablePath = join(
-        process.resourcesPath,
-        "local-host",
-        executableName,
-    );
+    const port = await allocateFreePort();
+    localSidecarUrl = `http://127.0.0.1:${port}`;
+    localSidecarToken = randomBytes(24).toString("hex");
+
+    const executableName = process.platform === "win32" ? "PeonyAI.exe" : "PeonyAI";
+    const executablePath = join(process.resourcesPath, "local-host", executableName);
 
     localSidecarProcess = spawn(executablePath, [], {
         env: {
             ...process.env,
-            ASPNETCORE_URLS: localSidecarUrl,
+            PEONYAI_HOST_URL: localSidecarUrl,
+            PEONYAI_HOST_TOKEN: localSidecarToken,
+            PEONYAI_DATA_DIR: app.getPath("userData"),
         },
         stdio: "ignore",
     });
 
-    for (let attempt = 0; attempt < 50; attempt += 1) {
+    for (let attempt = 0; attempt < 60; attempt += 1) {
         try {
             const response = await fetch(`${localSidecarUrl}/healthz`);
             if (response.ok) return;
         } catch {
-            // Wait for the self-contained local host to bind.
+            // Wait for the embedded .NET 11 host to bind.
         }
-
         await new Promise((resolve) => setTimeout(resolve, 100));
     }
 
-    throw new Error("PeonyAI sidecar failed to start.");
+    throw new Error("PeonyAI local host failed to start.");
 };
 
 const stopLocalSidecar = (): void => {
@@ -59,6 +104,11 @@ const registerIpcHandlers = (): void => {
         commit: __PEONYAI_COMMIT_SHA__ || null,
     }));
 
+    ipcMain.handle("peonyai:host-connection", () => ({
+        baseUrl: localSidecarUrl,
+        token: localSidecarToken || null,
+    }));
+
     ipcMain.handle("peonyai:select-directory", async (): Promise<string | null> => {
         const result = await dialog.showOpenDialog({
             properties: ["openDirectory", "createDirectory"],
@@ -69,10 +119,54 @@ const registerIpcHandlers = (): void => {
         return result.filePaths[0];
     });
 
+    ipcMain.handle("peonyai:open-path", async (_event, targetPath: string): Promise<string> => {
+        if (!targetPath) return "Empty path";
+        return shell.openPath(targetPath);
+    });
+
     ipcMain.handle("peonyai:open-external", async (_event, url: string): Promise<void> => {
         if (url.startsWith("https://") || url.startsWith("http://")) {
             await shell.openExternal(url);
         }
+    });
+
+    ipcMain.handle("peonyai:secret-save", (_event, key: string, value: string): boolean => {
+        if (!key) return false;
+        const records = readEncryptedSecrets();
+        if (!value) {
+            delete records[key];
+        } else if (safeStorage.isEncryptionAvailable()) {
+            records[key] = safeStorage.encryptString(value).toString("base64");
+        } else {
+            records[key] = Buffer.from(value, "utf8").toString("base64");
+        }
+        writeEncryptedSecrets(records);
+        return true;
+    });
+
+    ipcMain.handle("peonyai:secret-load-all", (): Record<string, string> => {
+        const records = readEncryptedSecrets();
+        const result: Record<string, string> = {};
+        const encrypted = safeStorage.isEncryptionAvailable();
+        for (const [key, encoded] of Object.entries(records)) {
+            try {
+                const buffer = Buffer.from(encoded, "base64");
+                result[key] = encrypted
+                    ? safeStorage.decryptString(buffer)
+                    : buffer.toString("utf8");
+            } catch {
+                // Skip unreadable entries.
+            }
+        }
+        return result;
+    });
+
+    ipcMain.handle("peonyai:secret-delete", (_event, key: string): boolean => {
+        const records = readEncryptedSecrets();
+        if (!(key in records)) return false;
+        delete records[key];
+        writeEncryptedSecrets(records);
+        return true;
     });
 };
 

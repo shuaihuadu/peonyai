@@ -121,18 +121,27 @@ src/core/PeonyAI/
 └── Endpoints/                      # 本地 HTTP REST + SSE 端点分组
 ```
 
-### 2.2 外部 Agent 运行时适配器规范
+### 2.2 外部 Agent 运行时适配器规范与落地建议
 
 各适配器项目仅依赖 `PeonyAI.Abstractions`，并通过静态扩展方法注册：
 
-| 项目 | 扩展方法 | 默认协议与接入方式 |
-| --- | --- | --- |
-| `PeonyAI.Codex` | `AddPeonyAICodex()` | 优先 `codex app-server`（JSON-RPC over stdio，双向流式与审批），回退 `codex exec --json` |
-| `PeonyAI.ClaudeCode` | `AddPeonyAIClaudeCode()` | `claude -p --verbose --output-format stream-json`（提取 `session_id` 并通过 `--resume` 续跑） |
-| `PeonyAI.GithubCopilot` | `AddPeonyAIGithubCopilot()` | Copilot CLI / Copilot SDK（ACP / JSON-RPC 流式事件映射） |
-| `PeonyAI.PiAgent` | `AddPeonyAIPiAgent()` | Pi Agent CLI / 协议桥接 |
-| `PeonyAI.Antigravity` | `AddPeonyAIAntigravity()` | Google Antigravity CLI / 本地代理协议桥接 |
-| `PeonyAI.XXXXX` | `AddPeonyAI<Name>()` | 实现 `IAgentAdapter` 并注册后自动出现在前端切换列表ot SDK（ACP / JSON-RPC 流式事件映射） |
+| 项目 | 扩展方法 | 是否有官方 .NET SDK | 推荐协议与落地方式 |
+| --- | --- | --- | --- |
+| `PeonyAI.GithubCopilot` | `AddPeonyAIGithubCopilot()` | 有（`GitHub.Copilot.SDK`） | 优先集成官方 `GitHub.Copilot.SDK`（或 Copilot CLI ACP / JSON-RPC），原生支持流式与工具审批 |
+| `PeonyAI.Codex` | `AddPeonyAICodex()` | 无（仅 TS SDK） | 进程外子进程对接 `codex app-server`（JSON-RPC 2.0 over stdio，双向流式与审批），简单场景回退 `codex exec --json` |
+| `PeonyAI.ClaudeCode` | `AddPeonyAIClaudeCode()` | 无（仅 TS / Python SDK） | 进程外子进程对接 `claude -p --verbose --output-format stream-json`（提取 `session_id` 并通过 `--resume` 续跑） |
+| `PeonyAI.PiAgent` | `AddPeonyAIPiAgent()` | 无（Node/TS 生态） | 进程外子进程对接 `pi --mode rpc`（JSON-RPC over stdio） |
+| `PeonyAI.Antigravity` | `AddPeonyAIAntigravity()` | 无（暂无公开 SDK） | 先保留适配器占位与可用性探测，待官方开放 CLI / ACP 协议后接入 |
+| `PeonyAI.XXXXX` | `AddPeonyAI<Name>()` | 按需 | 实现 `IAgentAdapter`（或复用 ACP / Stdio JSON-RPC 基座）并注册后自动出现在前端切换列表中 |
+
+#### 无官方 .NET SDK 时的行业最佳实践（统一进程基座）
+
+主流桌面端（Zed、JetBrains、VS Code、Codex App）对接外部 Agent 均采用 **Out-of-Process Protocol over Stdio**（而非解析终端 PTY 文本或强绑定 Node 运行时）。在 Phase 4 落地适配器时，统一封装以下公共能力：
+
+1. **Stdio 协议基座（JSON-RPC / JSONL / ACP）**：`stdout` 严格只读结构化 JSON 帧并映射为 `AgentRunEvent`，`stderr` 独立异步读取写入诊断日志，避免缓冲区满造成死锁。
+2. **审批反转（Host-owned Approval）**：外部进程发起的工具/文件修改审批统一桥接到 `IApprovalBroker`，由前端弹出一致的内联确认卡片并回传结果。
+3. **跨平台可执行文件探测**：桌面应用（尤其是 macOS `.app`）启动时系统 `PATH` 可能缺少 `/opt/homebrew/bin`、`~/.local/bin`、`~/.npm-global/bin` 等目录，探测器需自动补充常见安装路径并支持用户在设置中自定义可执行文件路径。
+4. **整棵进程树回收与懒启动**：仅在用户选择对应运行时才按需启动子进程，取消任务或退出应用时统一执行 `Process.Kill(entireProcessTree: true)` 防止僵尸进程。
 | `PeonyAI.XXXXX` | `AddPeonyAI<Name>()` | 实现 `IAgentAdapter` 并注册后自动出现在前端智能体切换器中 |
 
 ## 3. SQLite 数据模型（`peonyai.db`，WAL 模式）

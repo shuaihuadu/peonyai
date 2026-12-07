@@ -1,29 +1,70 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
+using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Data.Sqlite;
-using PeonyAI;
-using System.Diagnostics;
+using PeonyAI.Abstractions.Agents;
+using PeonyAI.Abstractions.Approvals;
+using PeonyAI.Abstractions.Extensions;
+using PeonyAI.Abstractions.Folders;
+using PeonyAI.Abstractions.Models;
+using PeonyAI.Abstractions.Profiles;
+using PeonyAI.Abstractions.Tools;
+using PeonyAI.Agents;
+using PeonyAI.Antigravity;
+using PeonyAI.Approvals;
+using PeonyAI.ClaudeCode;
+using PeonyAI.Codex;
+using PeonyAI.Endpoints.Requests;
+using PeonyAI.Execution;
+using PeonyAI.Extensions;
+using PeonyAI.GithubCopilot;
+using PeonyAI.Models;
+using PeonyAI.PiAgent;
+using PeonyAI.Scheduling;
+using PeonyAI.Storage;
+using PeonyAI.Tools;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
-builder.WebHost.UseUrls("http://127.0.0.1:7845");
 
-string dataDirectory = builder.Configuration["PeonyAI:DataDirectory"]
+string configuredUrl = builder.Configuration["PEONYAI_HOST_URL"]
+    ?? builder.Configuration["PeonyAI:HostUrl"]
+    ?? "http://127.0.0.1:7845";
+builder.WebHost.UseUrls(configuredUrl);
+
+string dataDirectory = builder.Configuration["PEONYAI_DATA_DIR"]
+    ?? builder.Configuration["PeonyAI:DataDirectory"]
     ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PeonyAI");
-Directory.CreateDirectory(dataDirectory);
 string databasePath = Path.Combine(dataDirectory, "peonyai.db");
-string connectionString = new SqliteConnectionStringBuilder
-{
-    DataSource = databasePath,
-}.ToString();
+string checkpointsRoot = Path.Combine(dataDirectory, "checkpoints");
+string? hostToken = builder.Configuration["PEONYAI_HOST_TOKEN"];
 
-await InitializeDatabaseAsync(connectionString).ConfigureAwait(false);
+PeonySqliteStore sqliteStore = new(databasePath);
+await sqliteStore.InitializeAsync().ConfigureAwait(false);
 
-builder.Services.AddSingleton(new RuntimeRegistry());
+builder.Services.AddHttpClient();
+builder.Services.AddSingleton(sqliteStore);
+builder.Services.AddSingleton<IModelSecretStore, InMemoryModelSecretStore>();
+builder.Services.AddSingleton<ChatClientFactory>();
+builder.Services.AddSingleton(new FileGuardService(sqliteStore, checkpointsRoot));
+builder.Services.AddSingleton<IApprovalBroker, InMemoryApprovalBroker>();
+builder.Services.AddSingleton<BuiltInToolRegistry>();
+builder.Services.AddSingleton<SkillDirectoryScanner>();
+builder.Services.AddSingleton<McpClientManager>();
+builder.Services.AddSingleton<IAgentAdapter, PeonyBuiltInAgentAdapter>();
+builder.Services.AddPeonyAICodex();
+builder.Services.AddPeonyAIClaudeCode();
+builder.Services.AddPeonyAIGithubCopilot();
+builder.Services.AddPeonyAIPiAgent();
+builder.Services.AddPeonyAIAntigravity();
+builder.Services.AddSingleton<AgentRegistry>();
+builder.Services.AddSingleton<TaskExecutionCoordinator>();
+builder.Services.AddSingleton<ScheduleExecutor>();
+builder.Services.AddHostedService<ScheduleRunnerService>();
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("local-electron", policy => policy
-        .WithOrigins("http://localhost:6888", "http://127.0.0.1:6888")
+        .WithOrigins("http://localhost:6888", "http://127.0.0.1:6888", "http://127.0.0.1:6800")
         .AllowAnyHeader()
         .AllowAnyMethod());
 });
@@ -31,330 +72,418 @@ builder.Services.AddCors(options =>
 WebApplication app = builder.Build();
 app.UseCors("local-electron");
 
+if (!string.IsNullOrWhiteSpace(hostToken))
+{
+    app.Use(async (context, next) =>
+    {
+        if (context.Request.Path.Equals("/healthz", StringComparison.OrdinalIgnoreCase))
+        {
+            await next().ConfigureAwait(false);
+            return;
+        }
+
+        string? provided = context.Request.Headers["X-PeonyAI-Token"].FirstOrDefault();
+        if (!string.Equals(provided, hostToken, StringComparison.Ordinal))
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            await context.Response.WriteAsJsonAsync(new { error = "Unauthorized host request." }).ConfigureAwait(false);
+            return;
+        }
+
+        await next().ConfigureAwait(false);
+    });
+}
+
 app.MapGet("/healthz", () => Results.Ok(new
 {
     status = "healthy",
-    runtime = "local",
-    database = databasePath,
+    database = sqliteStore.DatabasePath,
 }));
 
-app.MapGet("/api/runtimes", (RuntimeRegistry runtimes) => Results.Ok(runtimes.GetAvailable()));
-
-app.MapPost("/api/runtimes/{runtimeId}/select", (string runtimeId, RuntimeRegistry runtimes) =>
+app.MapGet("/api/agents", async (AgentRegistry registry, PeonySqliteStore store, CancellationToken ct) =>
 {
-    bool selected = runtimes.Select(runtimeId);
-    return selected ? Results.Ok(runtimes.GetSelected()) : Results.NotFound(new { error = $"Unknown runtime: {runtimeId}" });
+    IReadOnlyList<RegisteredAgentStatus> adapters = await registry.GetStatusesAsync(ct).ConfigureAwait(false);
+    IReadOnlyList<CustomAgentDefinition> customAgents = await store.ListCustomAgentsAsync(ct).ConfigureAwait(false);
+    return Results.Ok(new { adapters, customAgents });
 });
 
-app.MapGet("/api/workspaces", async () =>
+app.MapPost("/api/agents/custom", async ([FromBody] CustomAgentDefinition definition, PeonySqliteStore store, CancellationToken ct) =>
 {
-    List<WorkspaceResponse> workspaces = await ListWorkspacesAsync(connectionString).ConfigureAwait(false);
-    return Results.Ok(workspaces);
+    if (string.IsNullOrWhiteSpace(definition.Name))
+    {
+        return Results.BadRequest(new { error = "Agent name is required." });
+    }
+
+    CustomAgentDefinition normalized = string.IsNullOrWhiteSpace(definition.Id)
+        ? definition with { Id = $"custom-{Guid.CreateVersion7():N}" }
+        : definition;
+    CustomAgentDefinition saved = await store.UpsertCustomAgentAsync(normalized, ct).ConfigureAwait(false);
+    return Results.Ok(saved);
 });
 
-app.MapPost("/api/workspaces", async ([FromBody] CreateWorkspaceRequest request) =>
+app.MapPut("/api/agents/custom/{id}", async (string id, [FromBody] CustomAgentDefinition definition, PeonySqliteStore store, CancellationToken ct) =>
+{
+    CustomAgentDefinition saved = await store.UpsertCustomAgentAsync(definition with { Id = id }, ct).ConfigureAwait(false);
+    return Results.Ok(saved);
+});
+
+app.MapDelete("/api/agents/custom/{id}", async (string id, PeonySqliteStore store, CancellationToken ct) =>
+{
+    bool deleted = await store.DeleteCustomAgentAsync(id, ct).ConfigureAwait(false);
+    return deleted ? Results.NoContent() : Results.NotFound();
+});
+
+app.MapGet("/api/profiles", async (PeonySqliteStore store, CancellationToken ct) =>
+    Results.Ok(await store.ListProfilesAsync(ct).ConfigureAwait(false)));
+
+app.MapPut("/api/profiles/{id}", async (string id, [FromBody] UserProfile profile, PeonySqliteStore store, CancellationToken ct) =>
+{
+    UserProfile saved = await store.UpsertProfileAsync(profile with { Id = id }, ct).ConfigureAwait(false);
+    return Results.Ok(saved);
+});
+
+app.MapGet("/api/models/providers", async (PeonySqliteStore store, CancellationToken ct) =>
+    Results.Ok(await store.ListModelProvidersAsync(ct).ConfigureAwait(false)));
+
+app.MapPost("/api/models/providers", async ([FromBody] ModelProviderConfig config, PeonySqliteStore store, CancellationToken ct) =>
+{
+    ModelProviderConfig normalized = string.IsNullOrWhiteSpace(config.Id)
+        ? config with { Id = $"provider-{Guid.CreateVersion7():N}" }
+        : config;
+    ModelProviderConfig saved = await store.UpsertModelProviderAsync(normalized, ct).ConfigureAwait(false);
+    return Results.Ok(saved);
+});
+
+app.MapPut("/api/models/providers/{id}", async (string id, [FromBody] ModelProviderConfig config, PeonySqliteStore store, CancellationToken ct) =>
+{
+    ModelProviderConfig saved = await store.UpsertModelProviderAsync(config with { Id = id }, ct).ConfigureAwait(false);
+    return Results.Ok(saved);
+});
+
+app.MapDelete("/api/models/providers/{id}", async (string id, PeonySqliteStore store, IModelSecretStore secrets, CancellationToken ct) =>
+{
+    secrets.SetSecret(id, null);
+    bool deleted = await store.DeleteModelProviderAsync(id, ct).ConfigureAwait(false);
+    return deleted ? Results.NoContent() : Results.NotFound();
+});
+
+app.MapPut("/api/models/providers/{id}/secret", (string id, [FromBody] SetModelSecretRequest request, IModelSecretStore secrets) =>
+{
+    secrets.SetSecret(id, request.ApiKey);
+    return Results.Ok(new { providerId = id, hasSecret = secrets.HasSecret(id) });
+});
+
+app.MapPost("/api/models/providers/{id}/test", async (string id, PeonySqliteStore store, ChatClientFactory factory, CancellationToken ct) =>
+{
+    IReadOnlyList<ModelProviderConfig> providers = await store.ListModelProvidersAsync(ct).ConfigureAwait(false);
+    ModelProviderConfig? config = providers.FirstOrDefault(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase));
+    if (config is null)
+    {
+        return Results.NotFound();
+    }
+
+    ModelConnectionTestResult result = await factory.TestConnectionAsync(config, ct).ConfigureAwait(false);
+    return Results.Ok(result);
+});
+
+app.MapGet("/api/folders", async (PeonySqliteStore store, CancellationToken ct) =>
+    Results.Ok(await store.ListFoldersAsync(ct).ConfigureAwait(false)));
+
+app.MapPost("/api/folders", async ([FromBody] CreateFolderRequest request, PeonySqliteStore store, CancellationToken ct) =>
 {
     if (string.IsNullOrWhiteSpace(request.Path))
     {
-        return Results.BadRequest(new { error = "Workspace path is required." });
+        return Results.BadRequest(new { error = "Folder path is required." });
     }
 
     string fullPath = Path.GetFullPath(request.Path);
     if (!Directory.Exists(fullPath))
     {
-        return Results.BadRequest(new { error = "Workspace directory does not exist." });
+        return Results.BadRequest(new { error = "Target directory does not exist." });
     }
 
-    WorkspaceResponse workspace = await CreateWorkspaceAsync(connectionString, fullPath).ConfigureAwait(false);
-    return Results.Created($"/api/workspaces/{workspace.Id}", workspace);
+    FolderInfo folder = await store.UpsertFolderAsync(fullPath, request.Name, ct).ConfigureAwait(false);
+    return Results.Created($"/api/folders/{folder.Id}", folder);
 });
 
-app.MapGet("/api/workspaces/{workspaceId}/tasks", async (Guid workspaceId) =>
+app.MapDelete("/api/folders/{id:guid}", async (Guid id, PeonySqliteStore store, CancellationToken ct) =>
 {
-    List<TaskResponse> tasks = await ListTasksAsync(connectionString, workspaceId).ConfigureAwait(false);
-    return Results.Ok(tasks);
+    bool deleted = await store.DeleteFolderAsync(id, ct).ConfigureAwait(false);
+    return deleted ? Results.NoContent() : Results.NotFound();
 });
 
-app.MapPost("/api/workspaces/{workspaceId}/tasks", async (Guid workspaceId, [FromBody] CreateTaskRequest request, RuntimeRegistry runtimes) =>
+app.MapGet("/api/folders/{id:guid}/files", async (Guid id, PeonySqliteStore store, CancellationToken ct) =>
 {
-    if (string.IsNullOrWhiteSpace(request.Prompt))
+    FolderInfo? folder = await store.GetFolderAsync(id, ct).ConfigureAwait(false);
+    if (folder is null || !Directory.Exists(folder.Path))
     {
-        return Results.BadRequest(new { error = "Task prompt is required." });
+        return Results.NotFound();
     }
 
-    WorkspaceResponse? workspace = await GetWorkspaceAsync(connectionString, workspaceId).ConfigureAwait(false);
-    if (workspace is null)
-    {
-        return Results.NotFound(new { error = "Workspace not found." });
-    }
-
-    RuntimeDescriptor runtime = runtimes.GetSelected();
-    TaskResponse task = await CreateTaskAsync(connectionString, workspaceId, request.Prompt, runtime.Id).ConfigureAwait(false);
-
-    _ = ExecuteTaskAsync(connectionString, task, workspace.Path, runtime);
-
-    return Results.Accepted($"/api/tasks/{task.Id}", task);
+    List<string> files = Directory.EnumerateFiles(folder.Path, "*", SearchOption.TopDirectoryOnly)
+        .Select(static f => Path.GetFileName(f))
+        .OrderBy(static name => name, StringComparer.OrdinalIgnoreCase)
+        .Take(200)
+        .ToList();
+    return Results.Ok(files);
 });
 
-app.MapGet("/api/tasks/{taskId}", async (Guid taskId) =>
+app.MapGet("/api/tasks", async (PeonySqliteStore store, CancellationToken ct) =>
+    Results.Ok(await store.ListTasksAsync(ct).ConfigureAwait(false)));
+
+app.MapGet("/api/tasks/{id:guid}", async (Guid id, PeonySqliteStore store, CancellationToken ct) =>
 {
-    TaskResponse? task = await GetTaskAsync(connectionString, taskId).ConfigureAwait(false);
+    TaskRecord? task = await store.GetTaskAsync(id, ct).ConfigureAwait(false);
     return task is null ? Results.NotFound() : Results.Ok(task);
 });
 
+app.MapPost("/api/tasks", async (
+    [FromBody] CreateTaskRequest request,
+    PeonySqliteStore store,
+    TaskExecutionCoordinator coordinator,
+    CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(request.Prompt))
+    {
+        return Results.BadRequest(new { error = "Prompt is required." });
+    }
+
+    FolderInfo? folder = await store.GetFolderAsync(request.FolderId, ct).ConfigureAwait(false);
+    if (folder is null)
+    {
+        return Results.NotFound(new { error = "Folder not found." });
+    }
+
+    string agentId = string.IsNullOrWhiteSpace(request.AgentId) ? "peony" : request.AgentId.Trim();
+    string title = request.Prompt.Length > 32 ? request.Prompt[..32] : request.Prompt;
+    TaskRecord task = await store.CreateTaskAsync(folder.Id, title, agentId, request.ExecutionMode, ct).ConfigureAwait(false);
+
+    IReadOnlyList<UserProfile> profiles = await store.ListProfilesAsync(ct).ConfigureAwait(false);
+    UserProfile? activeProfile = profiles.FirstOrDefault(static p => p.IsActive) ?? profiles.FirstOrDefault();
+    string? profileContext = activeProfile is null
+        ? null
+        : $"{activeProfile.Name} ({activeProfile.Role}, tone={activeProfile.Tone}): {activeProfile.Bio}";
+
+    IReadOnlyList<CustomAgentDefinition> customAgents = await store.ListCustomAgentsAsync(ct).ConfigureAwait(false);
+    CustomAgentDefinition? customAgent = customAgents.FirstOrDefault(a => string.Equals(a.Id, agentId, StringComparison.OrdinalIgnoreCase));
+
+    AgentRunRequest runRequest = new(
+        task.Id,
+        folder.Path,
+        request.Prompt,
+        request.ExecutionMode,
+        request.ModelProviderId ?? customAgent?.ModelProviderId,
+        request.ModelId ?? customAgent?.ModelId,
+        customAgent,
+        profileContext,
+        null,
+        request.ContextFiles);
+
+    coordinator.StartRun(runRequest, customAgent is not null ? "peony" : agentId);
+    return Results.Accepted($"/api/tasks/{task.Id}", task);
+});
+
+app.MapPost("/api/tasks/{id:guid}/messages", async (
+    Guid id,
+    [FromBody] SendTaskMessageRequest request,
+    PeonySqliteStore store,
+    TaskExecutionCoordinator coordinator,
+    CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(request.Prompt))
+    {
+        return Results.BadRequest(new { error = "Prompt is required." });
+    }
+
+    TaskRecord? task = await store.GetTaskAsync(id, ct).ConfigureAwait(false);
+    if (task is null)
+    {
+        return Results.NotFound();
+    }
+
+    FolderInfo? folder = await store.GetFolderAsync(task.FolderId, ct).ConfigureAwait(false);
+    if (folder is null)
+    {
+        return Results.NotFound(new { error = "Folder not found." });
+    }
+
+    AgentRunRequest runRequest = new(
+        task.Id,
+        folder.Path,
+        request.Prompt,
+        task.ExecutionMode,
+        ExternalSessionId: task.ExternalSessionId,
+        ContextFiles: request.ContextFiles);
+
+    coordinator.StartRun(runRequest, task.AgentId);
+    return Results.Accepted($"/api/tasks/{task.Id}", task);
+});
+
+app.MapPost("/api/tasks/{id:guid}/cancel", (Guid id, TaskExecutionCoordinator coordinator) =>
+{
+    bool cancelled = coordinator.Cancel(id);
+    return cancelled ? Results.Ok(new { cancelled = true }) : Results.NotFound();
+});
+
+app.MapGet("/api/tasks/{id:guid}/events", async (
+    Guid id,
+    long? afterSeq,
+    HttpContext httpContext,
+    TaskExecutionCoordinator coordinator,
+    CancellationToken ct) =>
+{
+    httpContext.Response.Headers.ContentType = "text/event-stream";
+    httpContext.Response.Headers.CacheControl = "no-cache";
+
+    await foreach (TaskEventRecord evt in coordinator.SubscribeAsync(id, afterSeq ?? 0, ct).ConfigureAwait(false))
+    {
+        string line = $"id: {evt.Seq.ToString(CultureInfo.InvariantCulture)}\nevent: {evt.EventType}\ndata: {evt.PayloadJson}\n\n";
+        await httpContext.Response.WriteAsync(line, ct).ConfigureAwait(false);
+        await httpContext.Response.Body.FlushAsync(ct).ConfigureAwait(false);
+    }
+});
+
+app.MapGet("/api/tasks/{id:guid}/changes", async (Guid id, PeonySqliteStore store, CancellationToken ct) =>
+    Results.Ok(await store.ListFileChangesAsync(id, ct).ConfigureAwait(false)));
+
+app.MapPost("/api/tasks/{id:guid}/restore", async (
+    Guid id,
+    [FromBody] RestoreTaskChangesRequest? request,
+    PeonySqliteStore store,
+    FileGuardService fileGuard,
+    CancellationToken ct) =>
+{
+    TaskRecord? task = await store.GetTaskAsync(id, ct).ConfigureAwait(false);
+    if (task is null)
+    {
+        return Results.NotFound();
+    }
+
+    FolderInfo? folder = await store.GetFolderAsync(task.FolderId, ct).ConfigureAwait(false);
+    if (folder is null)
+    {
+        return Results.NotFound(new { error = "Folder not found." });
+    }
+
+    int restored = await fileGuard.RestoreAsync(id, folder.Path, request?.ChangeId, ct).ConfigureAwait(false);
+    return Results.Ok(new { restored });
+});
+
+app.MapPost("/api/approvals/{approvalId:guid}", (Guid approvalId, [FromBody] ApprovalDecision decision, IApprovalBroker broker) =>
+{
+    bool resolved = broker.SubmitDecision(approvalId, decision);
+    return resolved ? Results.Ok(new { resolved = true }) : Results.NotFound();
+});
+
+app.MapGet("/api/tools", (BuiltInToolRegistry registry) => Results.Ok(registry.ListTools()));
+
+app.MapPatch("/api/tools/{id}", (string id, [FromBody] ToggleEnabledRequest request, BuiltInToolRegistry registry) =>
+{
+    BuiltInToolDescriptor? updated = registry.SetEnabled(id, request.Enabled);
+    return updated is null ? Results.NotFound() : Results.Ok(updated);
+});
+
+app.MapGet("/api/skills", async (SkillDirectoryScanner scanner, CancellationToken ct) =>
+    Results.Ok(await scanner.ScanAsync(ct).ConfigureAwait(false)));
+
+app.MapPost("/api/skills/rescan", async (SkillDirectoryScanner scanner, CancellationToken ct) =>
+    Results.Ok(await scanner.ScanAsync(ct).ConfigureAwait(false)));
+
+app.MapPatch("/api/skills/{id}", async (string id, [FromBody] ToggleEnabledRequest request, SkillDirectoryScanner scanner, CancellationToken ct) =>
+{
+    await scanner.SetSkillEnabledAsync(id, request.Enabled, ct).ConfigureAwait(false);
+    return Results.NoContent();
+});
+
+app.MapGet("/api/skills/paths", async (PeonySqliteStore store, CancellationToken ct) =>
+    Results.Ok(await store.ListSkillPathsAsync(ct).ConfigureAwait(false)));
+
+app.MapPost("/api/skills/paths", async ([FromBody] AddSkillPathRequest request, PeonySqliteStore store, CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(request.Path))
+    {
+        return Results.BadRequest(new { error = "Skill path is required." });
+    }
+
+    SkillPathRecord saved = await store.AddSkillPathAsync(request.Path, ct).ConfigureAwait(false);
+    return Results.Ok(saved);
+});
+
+app.MapPatch("/api/skills/paths/{id}", async (string id, [FromBody] ToggleEnabledRequest request, PeonySqliteStore store, CancellationToken ct) =>
+{
+    bool updated = await store.SetSkillPathEnabledAsync(id, request.Enabled, ct).ConfigureAwait(false);
+    return updated ? Results.NoContent() : Results.NotFound();
+});
+
+app.MapDelete("/api/skills/paths/{id}", async (string id, PeonySqliteStore store, CancellationToken ct) =>
+{
+    bool deleted = await store.DeleteSkillPathAsync(id, ct).ConfigureAwait(false);
+    return deleted ? Results.NoContent() : Results.NotFound();
+});
+
+app.MapGet("/api/mcp", async (PeonySqliteStore store, CancellationToken ct) =>
+    Results.Ok(await store.ListMcpServersAsync(ct).ConfigureAwait(false)));
+
+app.MapPost("/api/mcp", async ([FromBody] McpServerDefinition server, PeonySqliteStore store, CancellationToken ct) =>
+{
+    McpServerDefinition normalized = string.IsNullOrWhiteSpace(server.Id)
+        ? server with { Id = $"mcp-{Guid.CreateVersion7():N}", CreatedAt = DateTimeOffset.UtcNow }
+        : server;
+    McpServerDefinition saved = await store.UpsertMcpServerAsync(normalized, ct).ConfigureAwait(false);
+    return Results.Ok(saved);
+});
+
+app.MapDelete("/api/mcp/{id}", async (string id, PeonySqliteStore store, CancellationToken ct) =>
+{
+    bool deleted = await store.DeleteMcpServerAsync(id, ct).ConfigureAwait(false);
+    return deleted ? Results.NoContent() : Results.NotFound();
+});
+
+app.MapPost("/api/mcp/{id}/test", async (string id, PeonySqliteStore store, McpClientManager manager, CancellationToken ct) =>
+{
+    IReadOnlyList<McpServerDefinition> servers = await store.ListMcpServersAsync(ct).ConfigureAwait(false);
+    McpServerDefinition? server = servers.FirstOrDefault(s => string.Equals(s.Id, id, StringComparison.OrdinalIgnoreCase));
+    if (server is null)
+    {
+        return Results.NotFound();
+    }
+
+    McpTestResult result = await manager.TestServerAsync(server, ct).ConfigureAwait(false);
+    return Results.Ok(result);
+});
+
+app.MapGet("/api/schedules", async (PeonySqliteStore store, CancellationToken ct) =>
+    Results.Ok(await store.ListSchedulesAsync(ct).ConfigureAwait(false)));
+
+app.MapPost("/api/schedules", async ([FromBody] ScheduleDefinition schedule, PeonySqliteStore store, CancellationToken ct) =>
+{
+    ScheduleDefinition normalized = string.IsNullOrWhiteSpace(schedule.Id)
+        ? schedule with { Id = $"sch-{Guid.CreateVersion7():N}" }
+        : schedule;
+    ScheduleDefinition saved = await store.UpsertScheduleAsync(normalized, ct).ConfigureAwait(false);
+    return Results.Ok(saved);
+});
+
+app.MapDelete("/api/schedules/{id}", async (string id, PeonySqliteStore store, CancellationToken ct) =>
+{
+    bool deleted = await store.DeleteScheduleAsync(id, ct).ConfigureAwait(false);
+    return deleted ? Results.NoContent() : Results.NotFound();
+});
+
+app.MapPost("/api/schedules/{id}/run", async (string id, PeonySqliteStore store, ScheduleExecutor executor, CancellationToken ct) =>
+{
+    IReadOnlyList<ScheduleDefinition> schedules = await store.ListSchedulesAsync(ct).ConfigureAwait(false);
+    ScheduleDefinition? target = schedules.FirstOrDefault(s => string.Equals(s.Id, id, StringComparison.OrdinalIgnoreCase));
+    if (target is null)
+    {
+        return Results.NotFound();
+    }
+
+    ScheduleRunRecord run = await executor.ExecuteAsync(target, ct).ConfigureAwait(false);
+    return Results.Ok(run);
+});
+
+app.MapGet("/api/schedules/runs", async (PeonySqliteStore store, CancellationToken ct) =>
+    Results.Ok(await store.ListScheduleRunsAsync(50, ct).ConfigureAwait(false)));
+
 await app.RunAsync().ConfigureAwait(false);
-
-static async Task InitializeDatabaseAsync(string connectionString)
-{
-    await using SqliteConnection connection = new(connectionString);
-    await connection.OpenAsync().ConfigureAwait(false);
-
-    await using SqliteCommand command = connection.CreateCommand();
-    command.CommandText = """
-        CREATE TABLE IF NOT EXISTS workspaces (
-            id TEXT PRIMARY KEY,
-            path TEXT NOT NULL UNIQUE,
-            name TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL
-        );
-
-        CREATE TABLE IF NOT EXISTS tasks (
-            id TEXT PRIMARY KEY,
-            workspace_id TEXT NOT NULL,
-            prompt TEXT NOT NULL,
-            status TEXT NOT NULL,
-            output TEXT NOT NULL,
-            runtime_id TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            FOREIGN KEY (workspace_id) REFERENCES workspaces(id)
-        );
-        """;
-    await command.ExecuteNonQueryAsync().ConfigureAwait(false);
-}
-
-static async Task<List<WorkspaceResponse>> ListWorkspacesAsync(string connectionString)
-{
-    List<WorkspaceResponse> result = [];
-    await using SqliteConnection connection = new(connectionString);
-    await connection.OpenAsync().ConfigureAwait(false);
-    await using SqliteCommand command = connection.CreateCommand();
-    command.CommandText = "SELECT id, path, name, created_at, updated_at FROM workspaces ORDER BY updated_at DESC";
-    await using SqliteDataReader reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
-
-    while (await reader.ReadAsync().ConfigureAwait(false))
-    {
-        result.Add(ReadWorkspace(reader));
-    }
-
-    return result;
-}
-
-static async Task<WorkspaceResponse?> GetWorkspaceAsync(string connectionString, Guid workspaceId)
-{
-    await using SqliteConnection connection = new(connectionString);
-    await connection.OpenAsync().ConfigureAwait(false);
-    await using SqliteCommand command = connection.CreateCommand();
-    command.CommandText = "SELECT id, path, name, created_at, updated_at FROM workspaces WHERE id = $id";
-    command.Parameters.AddWithValue("$id", workspaceId.ToString("D"));
-    await using SqliteDataReader reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
-    return await reader.ReadAsync().ConfigureAwait(false) ? ReadWorkspace(reader) : null;
-}
-
-static async Task<WorkspaceResponse> CreateWorkspaceAsync(string connectionString, string path)
-{
-    WorkspaceResponse workspace = new(
-        Guid.CreateVersion7(),
-        Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar)),
-        path,
-        DateTimeOffset.UtcNow,
-        DateTimeOffset.UtcNow);
-
-    await using SqliteConnection connection = new(connectionString);
-    await connection.OpenAsync().ConfigureAwait(false);
-    await using SqliteCommand command = connection.CreateCommand();
-    command.CommandText = """
-        INSERT INTO workspaces (id, path, name, created_at, updated_at)
-        VALUES ($id, $path, $name, $created, $updated)
-        ON CONFLICT(path) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at
-        RETURNING id, path, name, created_at, updated_at
-        """;
-    command.Parameters.AddWithValue("$id", workspace.Id.ToString("D"));
-    command.Parameters.AddWithValue("$path", path);
-    command.Parameters.AddWithValue("$name", workspace.Name);
-    command.Parameters.AddWithValue("$created", workspace.CreatedAt.ToString("O"));
-    command.Parameters.AddWithValue("$updated", workspace.UpdatedAt.ToString("O"));
-
-    await using SqliteDataReader reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
-    if (await reader.ReadAsync().ConfigureAwait(false))
-    {
-        return ReadWorkspace(reader);
-    }
-
-    return workspace;
-}
-
-static async Task<List<TaskResponse>> ListTasksAsync(string connectionString, Guid workspaceId)
-{
-    List<TaskResponse> result = [];
-    await using SqliteConnection connection = new(connectionString);
-    await connection.OpenAsync().ConfigureAwait(false);
-    await using SqliteCommand command = connection.CreateCommand();
-    command.CommandText = "SELECT id, workspace_id, prompt, status, output, runtime_id, created_at, updated_at FROM tasks WHERE workspace_id = $workspace ORDER BY created_at DESC";
-    command.Parameters.AddWithValue("$workspace", workspaceId.ToString("D"));
-    await using SqliteDataReader reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
-
-    while (await reader.ReadAsync().ConfigureAwait(false))
-    {
-        result.Add(ReadTask(reader));
-    }
-
-    return result;
-}
-
-static async Task<TaskResponse> CreateTaskAsync(string connectionString, Guid workspaceId, string prompt, string runtimeId)
-{
-    TaskResponse task = new(Guid.CreateVersion7(), workspaceId, prompt, "running", string.Empty, runtimeId, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
-
-    await using SqliteConnection connection = new(connectionString);
-    await connection.OpenAsync().ConfigureAwait(false);
-    await using SqliteCommand command = connection.CreateCommand();
-    command.CommandText = """
-        INSERT INTO tasks (id, workspace_id, prompt, status, output, runtime_id, created_at, updated_at)
-        VALUES ($id, $workspace, $prompt, $status, $output, $runtime, $created, $updated)
-        """;
-    command.Parameters.AddWithValue("$id", task.Id.ToString("D"));
-    command.Parameters.AddWithValue("$workspace", workspaceId.ToString("D"));
-    command.Parameters.AddWithValue("$prompt", task.Prompt);
-    command.Parameters.AddWithValue("$status", task.Status);
-    command.Parameters.AddWithValue("$output", task.Output);
-    command.Parameters.AddWithValue("$runtime", task.RuntimeId);
-    command.Parameters.AddWithValue("$created", task.CreatedAt.ToString("O"));
-    command.Parameters.AddWithValue("$updated", task.UpdatedAt.ToString("O"));
-    await command.ExecuteNonQueryAsync().ConfigureAwait(false);
-
-    return task;
-}
-
-static async Task<TaskResponse?> GetTaskAsync(string connectionString, Guid taskId)
-{
-    await using SqliteConnection connection = new(connectionString);
-    await connection.OpenAsync().ConfigureAwait(false);
-    await using SqliteCommand command = connection.CreateCommand();
-    command.CommandText = "SELECT id, workspace_id, prompt, status, output, runtime_id, created_at, updated_at FROM tasks WHERE id = $id";
-    command.Parameters.AddWithValue("$id", taskId.ToString("D"));
-    await using SqliteDataReader reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
-    return await reader.ReadAsync().ConfigureAwait(false) ? ReadTask(reader) : null;
-}
-
-static async Task ExecuteTaskAsync(string connectionString, TaskResponse task, string workspacePath, RuntimeDescriptor runtime)
-{
-    string output;
-    string status;
-
-    if (runtime.Id == "maf")
-    {
-        output = "MAF runtime selected. Configure a local model endpoint to execute tasks.";
-        status = "waiting";
-    }
-    else if (runtime.Id == "codex" || runtime.Id == "claude")
-    {
-        (status, output) = await RunCliRuntimeAsync(runtime, workspacePath, task.Prompt).ConfigureAwait(false);
-    }
-    else
-    {
-        output = "Runtime is not installed or not supported yet.";
-        status = "failed";
-    }
-
-    await using SqliteConnection connection = new(connectionString);
-    await connection.OpenAsync().ConfigureAwait(false);
-    await using SqliteCommand command = connection.CreateCommand();
-    command.CommandText = "UPDATE tasks SET status = $status, output = $output, runtime_id = $runtime, updated_at = $updated WHERE id = $id";
-    command.Parameters.AddWithValue("$status", status);
-    command.Parameters.AddWithValue("$output", output);
-    command.Parameters.AddWithValue("$runtime", runtime.Id);
-    command.Parameters.AddWithValue("$updated", DateTimeOffset.UtcNow.ToString("O"));
-    command.Parameters.AddWithValue("$id", task.Id.ToString("D"));
-    await command.ExecuteNonQueryAsync().ConfigureAwait(false);
-}
-
-static async Task<(string Status, string Output)> RunCliRuntimeAsync(RuntimeDescriptor runtime, string workspacePath, string prompt)
-{
-    if (string.IsNullOrWhiteSpace(runtime.Command))
-    {
-        return ("failed", "Runtime command is not configured.");
-    }
-
-    ProcessStartInfo startInfo = new()
-    {
-        FileName = runtime.Command,
-        WorkingDirectory = workspacePath,
-        RedirectStandardOutput = true,
-        RedirectStandardError = true,
-        UseShellExecute = false,
-        CreateNoWindow = true,
-    };
-
-    foreach (string argument in runtime.Arguments)
-    {
-        startInfo.ArgumentList.Add(argument);
-    }
-
-    startInfo.ArgumentList.Add(prompt);
-
-    try
-    {
-        using Process process = new() { StartInfo = startInfo };
-        if (!process.Start())
-        {
-            return ("failed", "Runtime process could not start.");
-        }
-
-        Task<string> standardOutput = process.StandardOutput.ReadToEndAsync();
-        Task<string> standardError = process.StandardError.ReadToEndAsync();
-        using CancellationTokenSource timeout = new(TimeSpan.FromMinutes(5));
-
-        try
-        {
-            await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            process.Kill(entireProcessTree: true);
-            return ("failed", "Runtime timed out after 5 minutes.");
-        }
-
-        string output = await standardOutput.ConfigureAwait(false);
-        string error = await standardError.ConfigureAwait(false);
-
-        if (process.ExitCode == 0)
-        {
-            return ("completed", string.IsNullOrWhiteSpace(output) ? error : output);
-        }
-
-        return ("failed", string.IsNullOrWhiteSpace(error) ? $"Runtime exited with code {process.ExitCode}." : error);
-    }
-    catch (Exception exception)
-    {
-        return ("failed", $"Runtime could not start: {exception.Message}");
-    }
-}
-
-static WorkspaceResponse ReadWorkspace(SqliteDataReader reader) => new(
-    Guid.Parse(reader.GetString(0)),
-    reader.GetString(2),
-    reader.GetString(1),
-    DateTimeOffset.Parse(reader.GetString(3)),
-    DateTimeOffset.Parse(reader.GetString(4)));
-
-static TaskResponse ReadTask(SqliteDataReader reader) => new(
-    Guid.Parse(reader.GetString(0)),
-    Guid.Parse(reader.GetString(1)),
-    reader.GetString(2),
-    reader.GetString(3),
-    reader.GetString(4),
-    reader.GetString(5),
-    DateTimeOffset.Parse(reader.GetString(6)),
-    DateTimeOffset.Parse(reader.GetString(7)));

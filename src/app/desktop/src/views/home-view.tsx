@@ -1,0 +1,756 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { resources } from "../shared/i18n/resources";
+import {
+  hostClient,
+  type ApprovalAction,
+  type ExecutionMode,
+  type StreamedTaskEvent,
+} from "../shared/network/host-client";
+import { useAppStore } from "../stores/app-store";
+
+interface TimelineEntry {
+  key: string;
+  kind: "step" | "text" | "approval" | "error";
+  title?: string;
+  body: string;
+  detail?: string;
+  approvalId?: string;
+  preview?: string;
+  resolved?: boolean;
+}
+
+const normalizeMode = (raw: ExecutionMode | number): ExecutionMode => {
+  if (raw === 0 || raw === "PlanOnly") return "PlanOnly";
+  if (raw === 2 || raw === "AutoHandle") return "AutoHandle";
+  return "AskBeforeEdit";
+};
+
+export function HomeView() {
+  const queryClient = useQueryClient();
+  const {
+    locale,
+    taskSidebarCollapsed,
+    setTaskSidebarCollapsed,
+    drawerOpen,
+    setDrawerOpen,
+    drawerTab,
+    setDrawerTab,
+    selectedTaskId,
+    setSelectedTaskId,
+    setActiveView,
+    setSettingsSection,
+    showToast,
+  } = useAppStore();
+
+  const t = resources[locale];
+  const [draftFolderId, setDraftFolderId] = useState<string>("");
+  const [draftAgentId, setDraftAgentId] = useState<string>("peony");
+  const [draftMode, setDraftMode] = useState<ExecutionMode>("AskBeforeEdit");
+  const [prompt, setPrompt] = useState("");
+  const [attachedFiles, setAttachedFiles] = useState<string[]>([]);
+  const [openPopover, setOpenPopover] = useState<"folder" | "file" | "agent" | "mode" | null>(null);
+  const [eventsByTask, setEventsByTask] = useState<Record<string, StreamedTaskEvent[]>>({});
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  const foldersQuery = useQuery({ queryKey: ["folders"], queryFn: hostClient.listFolders });
+  const tasksQuery = useQuery({ queryKey: ["tasks"], queryFn: hostClient.listTasks, refetchInterval: 5000 });
+  const agentsQuery = useQuery({ queryKey: ["agents"], queryFn: hostClient.listAgents });
+  const profilesQuery = useQuery({ queryKey: ["profiles"], queryFn: hostClient.listProfiles });
+
+  const folders = foldersQuery.data ?? [];
+  const tasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data]);
+  const activeTask = useMemo(
+    () => (selectedTaskId ? tasks.find((item) => item.id === selectedTaskId) ?? null : null),
+    [selectedTaskId, tasks],
+  );
+
+  const activeFolderId = activeTask?.folderId ?? (draftFolderId || folders[0]?.id || "");
+  const activeFolder = folders.find((f) => f.id === activeFolderId) ?? null;
+
+  const filesQuery = useQuery({
+    queryKey: ["folder-files", activeFolderId],
+    queryFn: () => hostClient.listFolderFiles(activeFolderId),
+    enabled: Boolean(activeFolderId),
+  });
+
+  const changesQuery = useQuery({
+    queryKey: ["task-changes", activeTask?.id],
+    queryFn: () => hostClient.listFileChanges(activeTask!.id),
+    enabled: Boolean(activeTask?.id),
+    refetchInterval: activeTask?.status === "running" ? 3000 : false,
+  });
+
+  const activeProfile = useMemo(() => {
+    const list = profilesQuery.data ?? [];
+    return list.find((p) => p.isActive) ?? list[0] ?? null;
+  }, [profilesQuery.data]);
+
+  const allAgents = useMemo(() => {
+    const adapters = (agentsQuery.data?.adapters ?? []).map((item) => ({
+      id: item.descriptor.id,
+      name: item.descriptor.displayName,
+      desc: item.availability.isAvailable
+        ? item.descriptor.description
+        : item.availability.message ?? t.common.unavailable,
+      available: item.availability.isAvailable,
+      color: item.descriptor.accentColor,
+    }));
+    const custom = (agentsQuery.data?.customAgents ?? []).map((item) => ({
+      id: item.id,
+      name: item.name,
+      desc: item.description,
+      available: true,
+      color: item.accentColor,
+    }));
+    return [...adapters, ...custom];
+  }, [agentsQuery.data, t.common.unavailable]);
+
+  const activeAgentId = activeTask?.agentId ?? draftAgentId;
+  const activeAgent = allAgents.find((a) => a.id === activeAgentId) ?? allAgents[0];
+  const activeMode: ExecutionMode = activeTask ? normalizeMode(activeTask.executionMode) : draftMode;
+
+  useEffect(() => {
+    if (!activeTask?.id) return;
+    const controller = new AbortController();
+    const taskId = activeTask.id;
+
+    void hostClient
+      .streamTaskEvents(
+        taskId,
+        0,
+        (evt) => {
+          setEventsByTask((prev) => {
+            const current = prev[taskId] ?? [];
+            if (current.some((item) => item.seq === evt.seq)) return prev;
+            return { ...prev, [taskId]: [...current, evt] };
+          });
+          if (evt.eventType === "RunCompletedEvent" || evt.eventType === "RunFailedEvent") {
+            void queryClient.invalidateQueries({ queryKey: ["tasks"] });
+            void queryClient.invalidateQueries({ queryKey: ["task-changes", taskId] });
+          }
+        },
+        controller.signal,
+      )
+      .catch(() => {
+        // Stream aborted on task switch or unmount.
+      });
+
+    return () => controller.abort();
+  }, [activeTask?.id, queryClient]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "n") {
+        event.preventDefault();
+        setSelectedTaskId(null);
+        setDrawerOpen(false);
+        setAttachedFiles([]);
+      }
+    };
+    const onWindowClick = () => setOpenPopover(null);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("click", onWindowClick);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("click", onWindowClick);
+    };
+  }, [setDrawerOpen, setSelectedTaskId]);
+
+  const timeline = useMemo<TimelineEntry[]>(() => {
+    if (!activeTask) return [];
+    const raw = eventsByTask[activeTask.id] ?? [];
+    const entries: TimelineEntry[] = [];
+
+    for (const evt of raw) {
+      if (evt.eventType === "TextDeltaEvent") {
+        const delta = String(evt.payload.delta ?? "");
+        const last = entries[entries.length - 1];
+        if (last && last.kind === "text") {
+          last.body += delta;
+        } else {
+          entries.push({ key: `text-${evt.seq}`, kind: "text", body: delta });
+        }
+      } else if (evt.eventType === "StepUpdatedEvent") {
+        entries.push({
+          key: `step-${evt.seq}`,
+          kind: "step",
+          body: String(evt.payload.summary ?? ""),
+          detail: evt.payload.detail ? String(evt.payload.detail) : undefined,
+        });
+      } else if (evt.eventType === "ApprovalRequiredEvent") {
+        entries.push({
+          key: `approval-${evt.seq}`,
+          kind: "approval",
+          title: String(evt.payload.title ?? ""),
+          body: String(evt.payload.description ?? ""),
+          preview: String(evt.payload.preview ?? ""),
+          approvalId: String(evt.payload.approvalId ?? ""),
+        });
+      } else if (evt.eventType === "RunFailedEvent") {
+        entries.push({
+          key: `err-${evt.seq}`,
+          kind: "error",
+          title: String(evt.payload.errorCode ?? "Error"),
+          body: String(evt.payload.message ?? ""),
+        });
+      }
+    }
+    return entries;
+  }, [activeTask, eventsByTask]);
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [timeline.length]);
+
+  const handleAddFolder = async () => {
+    setOpenPopover(null);
+    try {
+      const selected = window.peonyai?.selectDirectory
+        ? await window.peonyai.selectDirectory()
+        : window.prompt("请输入本地文件夹绝对路径");
+      if (!selected) return;
+      const saved = await hostClient.addFolder(selected);
+      await queryClient.invalidateQueries({ queryKey: ["folders"] });
+      setDraftFolderId(saved.id);
+      setAttachedFiles([]);
+      showToast(`${t.home.selectFolder}：${saved.name}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleSend = async () => {
+    const trimmed = prompt.trim();
+    if (!trimmed) return;
+    if (!activeFolderId) {
+      showToast(t.home.selectFolder);
+      return;
+    }
+
+    try {
+      setPrompt("");
+      if (!activeTask) {
+        const created = await hostClient.createTask({
+          folderId: activeFolderId,
+          prompt: trimmed,
+          agentId: draftAgentId,
+          executionMode: draftMode,
+          contextFiles: attachedFiles,
+        });
+        setAttachedFiles([]);
+        await queryClient.invalidateQueries({ queryKey: ["tasks"] });
+        setSelectedTaskId(created.id);
+      } else {
+        await hostClient.sendTaskMessage(activeTask.id, trimmed, attachedFiles);
+        setAttachedFiles([]);
+        await queryClient.invalidateQueries({ queryKey: ["tasks"] });
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleApproval = async (approvalId: string, action: ApprovalAction) => {
+    try {
+      await hostClient.submitApproval(approvalId, action);
+      showToast(action === "Deny" ? "已取消执行" : "已确认执行");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleRestore = async (changeId?: string) => {
+    if (!activeTask) return;
+    try {
+      const res = await hostClient.restoreTaskChanges(activeTask.id, changeId);
+      await queryClient.invalidateQueries({ queryKey: ["task-changes", activeTask.id] });
+      showToast(`已恢复 ${res.restored} 项文件改动`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const changes = changesQuery.data ?? [];
+  const activeChangesCount = changes.filter((c) => !c.restored).length;
+  const hostOffline = foldersQuery.isError || tasksQuery.isError;
+
+  const homeClasses = [
+    "home-view",
+    taskSidebarCollapsed ? "task-sidebar-collapsed" : "",
+    drawerOpen ? "" : "drawer-closed",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return (
+    <div className={homeClasses}>
+      <aside className="task-sidebar">
+        <div className="sidebar-header">
+          <span className="sidebar-title">{t.home.title}</span>
+          <button
+            className="icon-btn"
+            type="button"
+            title={t.home.title}
+            onClick={() => setTaskSidebarCollapsed(true)}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <rect x="3" y="4" width="18" height="16" rx="3" />
+              <line x1="9" y1="4" x2="9" y2="20" />
+            </svg>
+          </button>
+        </div>
+
+        <div className="sidebar-primary-action">
+          <button
+            className="new-task-btn"
+            type="button"
+            onClick={() => {
+              setSelectedTaskId(null);
+              setDrawerOpen(false);
+              setAttachedFiles([]);
+            }}
+          >
+            <span className="new-task-left">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              <span>{t.home.newTask}</span>
+            </span>
+            <kbd className="shortcut">⌘N</kbd>
+          </button>
+        </div>
+
+        <div className="task-nav">
+          {tasks.length === 0 ? (
+            <div className="empty-drawer">{t.home.emptyTasks}</div>
+          ) : (
+            <div className="task-group">
+              <div className="task-group-label">{t.home.today}</div>
+              {tasks.map((task) => {
+                const folder = folders.find((f) => f.id === task.folderId);
+                const agent = allAgents.find((a) => a.id === task.agentId);
+                return (
+                  <button
+                    key={task.id}
+                    className={`task-row ${activeTask?.id === task.id ? "active" : ""}`}
+                    type="button"
+                    onClick={() => setSelectedTaskId(task.id)}
+                  >
+                    <div className="task-row-top">
+                      <span className={`dot dot-${task.status}`} />
+                      <span className="task-row-title">{task.title}</span>
+                    </div>
+                    <div className="task-row-sub">
+                      <span className="task-agent-tag">{agent?.name ?? task.agentId}</span>
+                      <span className="task-folder-name">{folder?.name ?? ""}</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </aside>
+
+      <main className="stage">
+        <header className="stage-header">
+          <div className="stage-header-left">
+            {taskSidebarCollapsed && (
+              <button
+                className="icon-btn"
+                type="button"
+                onClick={() => setTaskSidebarCollapsed(false)}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                  <rect x="3" y="4" width="18" height="16" rx="3" />
+                  <line x1="9" y1="4" x2="9" y2="20" />
+                </svg>
+              </button>
+            )}
+            <div className="stage-title-group">
+              <h1 className="stage-title">{activeTask ? activeTask.title : t.home.newTask}</h1>
+              {activeFolder && <span className="stage-folder-pill">{activeFolder.name}</span>}
+            </div>
+          </div>
+
+          <div className="row-actions">
+            {activeTask?.status === "running" && (
+              <button
+                className="btn-ghost-danger"
+                type="button"
+                onClick={() => void hostClient.cancelTask(activeTask.id)}
+              >
+                {t.common.stop}
+              </button>
+            )}
+            <button
+              className={`drawer-toggle-btn ${drawerOpen ? "active" : ""}`}
+              type="button"
+              onClick={() => setDrawerOpen(!drawerOpen)}
+            >
+              <span>{t.home.drawerLabel}</span>
+              {activeChangesCount > 0 && <span className="drawer-badge">{activeChangesCount}</span>}
+            </button>
+          </div>
+        </header>
+
+        <div className="stage-scroll" ref={scrollRef}>
+          <div className="stage-inner">
+            {hostOffline && (
+              <div className="confirm-card error-card">
+                <div className="confirm-title">{t.home.hostOffline}</div>
+              </div>
+            )}
+
+            {!activeTask ? (
+              <div className="welcome-view">
+                <h2 className="welcome-title">
+                  {t.home.welcomePrefix}
+                  {activeProfile?.name ?? "Peony"}，{t.home.welcomeSuffix}
+                </h2>
+                <p className="welcome-sub">{t.home.welcomeSub}</p>
+                <div className="suggestion-grid">
+                  {t.home.suggestions.map((item) => (
+                    <button
+                      key={item.title}
+                      className="suggestion-card"
+                      type="button"
+                      onClick={() => setPrompt(item.desc)}
+                    >
+                      <strong>{item.title}</strong>
+                      <span>{item.desc}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="msg-user">{activeTask.title}</div>
+                {timeline.map((entry) => {
+                  if (entry.kind === "step") {
+                    return (
+                      <details key={entry.key} className="step-item">
+                        <summary>
+                          <span className="step-check">✓</span>
+                          <span>{entry.body}</span>
+                        </summary>
+                        {entry.detail && <div className="step-detail">{entry.detail}</div>}
+                      </details>
+                    );
+                  }
+                  if (entry.kind === "approval" && entry.approvalId) {
+                    return (
+                      <div key={entry.key} className="confirm-card">
+                        <div className="confirm-title">{entry.title}</div>
+                        <p className="confirm-desc">{entry.body}</p>
+                        {entry.preview && <div className="confirm-preview">{entry.preview}</div>}
+                        <div className="confirm-actions">
+                          <button
+                            className="btn-primary"
+                            type="button"
+                            onClick={() => void handleApproval(entry.approvalId!, "AllowOnce")}
+                          >
+                            允许执行
+                          </button>
+                          <button
+                            className="btn-secondary"
+                            type="button"
+                            onClick={() => void handleApproval(entry.approvalId!, "AllowSession")}
+                          >
+                            本次任务都允许
+                          </button>
+                          <button
+                            className="btn-ghost-danger"
+                            type="button"
+                            onClick={() => void handleApproval(entry.approvalId!, "Deny")}
+                          >
+                            先不执行
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  }
+                  if (entry.kind === "error") {
+                    return (
+                      <div key={entry.key} className="confirm-card error-card">
+                        <div className="confirm-title">{entry.title}</div>
+                        <p className="confirm-desc">{entry.body}</p>
+                      </div>
+                    );
+                  }
+                  return (
+                    <div key={entry.key} className="msg-assistant">
+                      <div className="msg-assistant-head">{activeAgent?.name ?? "Peony"}</div>
+                      <div className="msg-assistant-body">{entry.body}</div>
+                    </div>
+                  );
+                })}
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="composer-area">
+          <div className="composer-box">
+            {attachedFiles.length > 0 && (
+              <div className="attached-files">
+                {attachedFiles.map((file) => (
+                  <span key={file} className="attached-chip">
+                    <span>{file}</span>
+                    <button
+                      type="button"
+                      onClick={() => setAttachedFiles((prev) => prev.filter((f) => f !== file))}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+
+            <textarea
+              rows={2}
+              value={prompt}
+              placeholder={t.home.placeholder}
+              onChange={(e) => setPrompt(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  void handleSend();
+                }
+              }}
+            />
+
+            <div className="composer-controls">
+              <div className="composer-left">
+                <div className="popover-anchor" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    className="pill-btn"
+                    type="button"
+                    onClick={() => setOpenPopover(openPopover === "folder" ? null : "folder")}
+                  >
+                    <span>{activeFolder?.name ?? t.home.selectFolder}</span>
+                  </button>
+                  {openPopover === "folder" && (
+                    <div className="popover">
+                      {folders.map((folder) => (
+                        <button
+                          key={folder.id}
+                          className={`popover-item ${folder.id === activeFolderId ? "selected" : ""}`}
+                          type="button"
+                          onClick={() => {
+                            setDraftFolderId(folder.id);
+                            setAttachedFiles([]);
+                            setOpenPopover(null);
+                          }}
+                        >
+                          <span className="popover-item-title">{folder.name}</span>
+                          <span className="popover-item-desc">{folder.path}</span>
+                        </button>
+                      ))}
+                      <div className="popover-divider" />
+                      <button className="popover-item" type="button" onClick={() => void handleAddFolder()}>
+                        <span className="popover-item-title">+ {t.home.addFolder}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="popover-anchor" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    className="pill-btn"
+                    type="button"
+                    onClick={() => setOpenPopover(openPopover === "file" ? null : "file")}
+                  >
+                    <span>{t.home.attachFile}</span>
+                  </button>
+                  {openPopover === "file" && (
+                    <div className="popover">
+                      {(filesQuery.data ?? []).length === 0 ? (
+                        <div className="popover-item-desc" style={{ padding: "8px 10px" }}>
+                          {activeFolder ? "文件夹为空" : t.home.selectFolder}
+                        </div>
+                      ) : (
+                        (filesQuery.data ?? []).map((file) => (
+                          <button
+                            key={file}
+                            className={`popover-item ${attachedFiles.includes(file) ? "selected" : ""}`}
+                            type="button"
+                            onClick={() => {
+                              if (!attachedFiles.includes(file)) {
+                                setAttachedFiles((prev) => [...prev, file]);
+                              }
+                              setOpenPopover(null);
+                            }}
+                          >
+                            <span className="popover-item-title">{file}</span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="popover-anchor" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    className="pill-btn"
+                    type="button"
+                    onClick={() => setOpenPopover(openPopover === "agent" ? null : "agent")}
+                  >
+                    <span className="agent-dot" style={{ background: activeAgent?.color }} />
+                    <span>{activeAgent?.name ?? "Peony"}</span>
+                  </button>
+                  {openPopover === "agent" && (
+                    <div className="popover">
+                      {allAgents.map((agent) => (
+                        <button
+                          key={agent.id}
+                          className={`popover-item ${agent.id === activeAgentId ? "selected" : ""}`}
+                          type="button"
+                          disabled={!agent.available}
+                          onClick={() => {
+                            setDraftAgentId(agent.id);
+                            setOpenPopover(null);
+                          }}
+                        >
+                          <span className="popover-item-title">{agent.name}</span>
+                          <span className="popover-item-desc">{agent.desc}</span>
+                        </button>
+                      ))}
+                      <div className="popover-divider" />
+                      <button
+                        className="popover-item"
+                        type="button"
+                        onClick={() => {
+                          setOpenPopover(null);
+                          setActiveView("settings");
+                          setSettingsSection("agents");
+                        }}
+                      >
+                        <span className="popover-item-title">+ 设计新智能体</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="popover-anchor" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    className="pill-btn"
+                    type="button"
+                    onClick={() => setOpenPopover(openPopover === "mode" ? null : "mode")}
+                  >
+                    <span>{t.home.modes[activeMode].label}</span>
+                  </button>
+                  {openPopover === "mode" && (
+                    <div className="popover">
+                      {(["PlanOnly", "AskBeforeEdit", "AutoHandle"] as ExecutionMode[]).map((mode) => (
+                        <button
+                          key={mode}
+                          className={`popover-item ${mode === activeMode ? "selected" : ""}`}
+                          type="button"
+                          onClick={() => {
+                            setDraftMode(mode);
+                            setOpenPopover(null);
+                          }}
+                        >
+                          <span className="popover-item-title">{t.home.modes[mode].label}</span>
+                          <span className="popover-item-desc">{t.home.modes[mode].desc}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <button
+                className="send-btn"
+                type="button"
+                aria-label={t.common.send}
+                disabled={prompt.trim().length === 0}
+                onClick={() => void handleSend()}
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                  <line x1="12" y1="19" x2="12" y2="5" />
+                  <polyline points="5 12 12 5 19 12" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <aside className="drawer">
+        <div className="drawer-header">
+          <div className="drawer-tabs">
+            <button
+              className={`drawer-tab ${drawerTab === "artifacts" ? "active" : ""}`}
+              type="button"
+              onClick={() => setDrawerTab("artifacts")}
+            >
+              {t.home.tabArtifacts}
+            </button>
+            <button
+              className={`drawer-tab ${drawerTab === "changes" ? "active" : ""}`}
+              type="button"
+              onClick={() => setDrawerTab("changes")}
+            >
+              {t.home.tabChanges}
+            </button>
+          </div>
+          <button className="icon-btn" type="button" onClick={() => setDrawerOpen(false)}>
+            ×
+          </button>
+        </div>
+
+        <div className="drawer-body">
+          {drawerTab === "artifacts" ? (
+            <div className="empty-drawer">{t.home.emptyArtifacts}</div>
+          ) : changes.length === 0 ? (
+            <div className="empty-drawer">{t.home.emptyChanges}</div>
+          ) : (
+            <>
+              <div className="restore-banner">
+                <div>
+                  <strong>{t.home.restoreBannerTitle}</strong>
+                  <span>{t.home.restoreBannerDesc}</span>
+                </div>
+                <button
+                  className="btn-ghost-danger"
+                  type="button"
+                  disabled={activeChangesCount === 0}
+                  onClick={() => void handleRestore()}
+                >
+                  {t.common.restoreAll}
+                </button>
+              </div>
+              {changes.map((c) => (
+                <div key={c.id} className="change-card">
+                  <div className="change-head">
+                    <span className="change-name">{c.relativePath}</span>
+                    <div className="row-actions">
+                      <span className={`badge ${c.restored ? "badge-restored" : "badge-modified"}`}>
+                        {c.restored ? "已恢复" : String(c.changeType)}
+                      </span>
+                      {!c.restored && (
+                        <button
+                          className="btn-secondary"
+                          type="button"
+                          onClick={() => void handleRestore(c.id)}
+                        >
+                          {t.common.restore}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </>
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}

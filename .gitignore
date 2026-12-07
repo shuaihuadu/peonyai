@@ -12,6 +12,7 @@ dotnet/.config
 *.userosscache
 *.sln.docstates
 src/core/PeonyAI.AppHost/appsettings.Development.json
+src/app/desktop/resources/local-host/
 
 # User-specific files (MonoDevelop/Xamarin Studio)
 *.userprefs

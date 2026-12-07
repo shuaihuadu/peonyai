@@ -1,0 +1,19 @@
+<Project Sdk="MSTest.Sdk/4.3.2">
+
+  <PropertyGroup>
+    <RootNamespace>PeonyAI.Tests</RootNamespace>
+    <AssemblyName>PeonyAI.Tests</AssemblyName>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\core\PeonyAI.Abstractions\PeonyAI.Abstractions.csproj" />
+    <ProjectReference Include="..\..\src\core\PeonyAI\PeonyAI.csproj" />
+    <ProjectReference Include="..\..\src\core\PeonyAI.Codex\PeonyAI.Codex.csproj" />
+    <ProjectReference Include="..\..\src\core\PeonyAI.ClaudeCode\PeonyAI.ClaudeCode.csproj" />
+    <ProjectReference Include="..\..\src\core\PeonyAI.GithubCopilot\PeonyAI.GithubCopilot.csproj" />
+    <ProjectReference Include="..\..\src\core\PeonyAI.PiAgent\PeonyAI.PiAgent.csproj" />
+    <ProjectReference Include="..\..\src\core\PeonyAI.Antigravity\PeonyAI.Antigravity.csproj" />
+  </ItemGroup>
+
+</Project>

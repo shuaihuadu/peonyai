@@ -36,7 +36,16 @@
     <Folder Name="/src/" />
     <Folder Name="/src/app/" />
     <Folder Name="/src/core/">
+        <Project Path="src/core/PeonyAI.Abstractions/PeonyAI.Abstractions.csproj" />
         <Project Path="src/core/PeonyAI/PeonyAI.csproj" />
+        <Project Path="src/core/PeonyAI.Codex/PeonyAI.Codex.csproj" />
+        <Project Path="src/core/PeonyAI.ClaudeCode/PeonyAI.ClaudeCode.csproj" />
+        <Project Path="src/core/PeonyAI.GithubCopilot/PeonyAI.GithubCopilot.csproj" />
+        <Project Path="src/core/PeonyAI.PiAgent/PeonyAI.PiAgent.csproj" />
+        <Project Path="src/core/PeonyAI.Antigravity/PeonyAI.Antigravity.csproj" />
+    </Folder>
+    <Folder Name="/tests/">
+        <Project Path="tests/PeonyAI.Tests/PeonyAI.Tests.csproj" />
     </Folder>
 
 </Solution>

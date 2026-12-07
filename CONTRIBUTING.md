@@ -1,63 +1,35 @@
 # Peony AI 开发与分支工作流
 
-本文档说明 Peony AI 的日常开发、Pull Request、发布和紧急修复流程。仓库采用轻量双分支模型：`dev` 用于功能集成，`main` 用于稳定发布；实际开发必须在短生命周期分支上进行。
+本文档说明 Peony AI 的日常开发、提交验证与发布流程。仓库采用轻量化双分支模型：`dev` 为**默认开发分支**（可直接开发与推送），`main` 为**受保护的稳定与发布分支**（必须通过 Pull Request 合入）。
 
 ## 1. 分支模型
 
 ```mermaid
 flowchart LR
-    Feature[feature/* 或 fix/*] -->|Pull Request / Squash merge| Dev[dev]
-    Dev -->|发布 Pull Request / Merge commit| Main[main]
-    Hotfix[hotfix/*] -->|紧急修复 Pull Request| Main
-    Main -->|修复同步| Dev
+    Dev["dev (默认开发分支)"] -->|发布 Pull Request / Merge commit| Main["main (受保护发布分支)"]
     Main -->|Desktop 相关变更| Release[GitHub prerelease]
 ```
 
-| 分支         | 用途                 | 是否允许直接开发 | 合并方式                         |
-| ------------ | -------------------- | ---------------- | -------------------------------- |
-| `main`       | 稳定与发布分支       | 否               | `dev` 发布 PR 使用 Merge commit  |
-| `dev`        | 日常功能集成分支     | 否               | 功能 PR 通常使用 Squash merge    |
-| `feature/*`  | 新功能开发           | 是               | PR 到 `dev`                      |
-| `fix/*`      | 非紧急缺陷修复       | 是               | PR 到 `dev`                      |
-| `refactor/*` | 不改变外部行为的重构 | 是               | PR 到 `dev`                      |
-| `docs/*`     | 文档修改             | 是               | PR 到 `dev`                      |
-| `chore/*`    | 依赖、构建和工程维护 | 是               | PR 到 `dev`                      |
-| `hotfix/*`   | 已发布版本的紧急修复 | 是               | PR 到 `main`，合并后同步回 `dev` |
+| 分支 | 用途 | 是否允许直接开发 / 推送 | 合并方式 |
+| --- | --- | --- | --- |
+| `dev` | 默认分支，日常开发与集成 | 是 | 直接提交与推送（多人协作或大型实验性改动也可按需开临时分支） |
+| `main` | 稳定与发布分支（受 ruleset 保护） | 否 | `dev -> main` 发布 PR 使用 Merge commit |
+| `hotfix/*` | 紧急生产修复（按需） | 是 | PR 到 `main`，合并后同步回 `dev` |
 
-`main` 和 `dev` 均受 GitHub ruleset 保护：禁止删除和强制推送，修改必须通过 Pull Request，并要求 `encoding-check` 成功和 Review 对话全部解决。仓库当前不要求批准票数，避免单维护者无法批准自己的 PR。
+`main` 受 GitHub ruleset 保护：禁止删除和强制推送，修改必须通过 Pull Request，并要求 `encoding-check` 成功与 Review 对话全部解决。`dev` 不设保护，便于单人快速迭代。
 
-## 2. 开始新功能
+## 2. 日常开发（在 `dev` 分支）
 
-### 2.1 更新本地 `dev`
-
-开始任何常规开发前，先从远端更新 `dev`：
+开始开发前，确保处于最新 `dev`：
 
 ```bash
 git switch dev
 git pull --ff-only origin dev
 ```
 
-`--ff-only` 可以防止一次普通拉取意外创建本地 merge commit。如果命令失败，先检查本地是否有未提交改动或分支是否已经产生分叉，不要直接改用强制操作。
+日常改动可直接在 `dev` 上开发、验证、提交并推送。如涉及大型探索性实验或多人协作，也可自行从 `dev` 创建短生命周期分支并在完成后合并回 `dev`。
 
-### 2.2 创建功能分支
-
-从最新 `dev` 创建短生命周期分支：
-
-```bash
-git switch -c feature/agent-management
-```
-
-分支名使用小写 kebab-case，并表达具体目的，例如：
-
-```text
-feature/agent-management
-fix/conversation-title
-refactor/model-registry
-docs/local-development
-chore/update-electron
-```
-
-不要直接在 `dev` 或 `main` 上开发。一个分支应只承担一个可独立审查的目标。
+不要直接在 `main` 上开发或尝试强制推送。
 
 ## 3. 开发与本地验证
 
@@ -132,92 +104,9 @@ Risk: agent authorization path changed
 Task: TASK-042
 ```
 
-## 5. 推送并创建功能 PR
+## 5. 从 `dev` 发布到 `main`
 
-首次推送功能分支：
-
-```bash
-git push --set-upstream origin feature/agent-management
-```
-
-创建目标为 `dev` 的 Pull Request：
-
-```bash
-gh pr create \
-  --base dev \
-  --head feature/agent-management \
-  --title "feat: add agent management" \
-  --body "实现 Agent 管理功能，并补充对应测试。"
-```
-
-PR 描述至少包含：
-
-- 改动内容和目的；
-- 关键实现或设计取舍；
-- 实际运行的验证命令和结果；
-- 已知风险、未覆盖范围或后续工作；
-- 适用时关联 `REQ-NNN`、`HD-NNN`、`API-NNN`、`DB-NNN` 或 Issue。
-
-PR 创建后：
-
-1. 等待 required checks 成功；
-2. 处理 Review 意见并解决所有对话；
-3. 如果 `dev` 已前进，先更新功能分支并重新验证；
-4. 使用 **Squash and merge** 合入 `dev`，让一个功能在集成分支上形成一个清晰提交。
-
-不要将面向 `dev` 的普通功能 PR 改为面向 `main`，这样会绕过集成阶段并可能触发发布。
-
-### 5.1 CI/CD 触发规则
-
-Workflow 由事件类型、目标分支和路径过滤共同决定。“PR 到 `dev`”表示 `pull_request` 事件的目标分支（base branch）是 `dev`，不等于合并后由一次 `push dev` 事件触发。
-
-| 操作 | `encoding-check` | Desktop 构建 / 发布 | GitHub Pages |
-| --- | --- | --- | --- |
-| 首次 push 尚未创建 PR 的短生命周期分支 | 不触发 | 不触发 | 不触发 |
-| 创建或更新目标为 `dev` / `main` 的 PR | 必定运行 | 仅改动 `src/app/desktop/**` 或 Desktop workflow 自身时构建三平台 Artifact；不发布 | 不触发 |
-| PR 合入 `dev` | 不因 `push dev` 重跑 | 不因 `push dev` 重跑 | 不触发 |
-| PR 合入 `main`，或其他合规方式产生 `push main` | 必定运行 | 路径匹配时构建并创建 GitHub prerelease | 路径匹配时构建并部署站点 |
-
-PR 创建后继续向 Head 分支 push，会产生 PR 更新事件，并重新运行该 PR 适用的检查。当前 ruleset 的 required check 只有 `encoding-check`；Desktop 三平台构建即使不是 required check，涉及 Desktop 的 PR 也应在合并前确认其成功。
-
-Pages 自动发布仅在 `main` 收到 push 且改动包含 `site/**` 或 [Pages workflow](.github/workflows/pages.yml) 自身时触发。常规流程中，这通常发生在相关改动通过 `dev -> main` 发布 PR 合入之后；面向 `dev` 或 `main` 的 PR 本身不会构建或发布 Pages，合入 `dev` 也不会发布。
-
-Pages 还支持从 GitHub Actions 页面手动运行（`workflow_dispatch`）。手动运行不受路径过滤限制，并会构建所选 Git ref 的 `site/` 内容；正式站点发布应选择 `main`，避免把未进入稳定分支的内容部署到线上。
-
-## 6. 更新存在冲突的功能分支
-
-优先使用 rebase 将最新 `dev` 整理到尚未共享或只有自己使用的功能分支：
-
-```bash
-git fetch origin
-git switch feature/agent-management
-git rebase origin/dev
-```
-
-解决冲突并验证后，因为 rebase 改写了功能分支历史，需要安全地更新远端：
-
-```bash
-git push --force-with-lease
-```
-
-`--force-with-lease` 只适用于不受保护的短生命周期分支。禁止对 `main` 或 `dev` 使用 force push。多人共享同一功能分支时，不要擅自 rebase；改用合并 `origin/dev` 或先与协作者确认。
-
-## 7. 功能合入后的清理
-
-PR 合入 `dev` 后更新本地分支并删除已完成的功能分支：
-
-```bash
-git switch dev
-git pull --ff-only origin dev
-git branch -d feature/agent-management
-git push origin --delete feature/agent-management
-```
-
-如果 `git branch -d` 提示分支未合并，先确认 PR 是否确实合入以及是否采用了 Squash merge。Squash merge 后 Git 可能无法根据提交祖先关系识别原分支；确认内容已合入后可以删除本地功能分支，但不要在未核实前使用强制删除。
-
-## 8. 从 `dev` 发布到 `main`
-
-当 `dev` 上的一组功能已经完成集成验证后，创建发布 PR：
+当 `dev` 上的一组功能完成验证需要发布时，创建 `dev -> main` 发布 PR：
 
 ```bash
 gh pr create \
@@ -227,107 +116,36 @@ gh pr create \
   --body "将 dev 中已完成验证的改动发布到 main。"
 ```
 
-发布 PR 应汇总本批次功能、验证结果、数据库或配置变化、部署注意事项和已知风险。等待所有检查成功后，使用 **Create a merge commit** 合入，保留 `dev` 到 `main` 的清晰祖先关系；不要对整个 `dev -> main` 发布 PR 使用 Squash merge。
+等待 required checks（`encoding-check`；涉及 Desktop 时确认三平台构建通过）成功后，使用 **Create a merge commit** 合入 `main`，保留清晰的发布记录。
 
-Desktop 相关改动进入 `main` 后，[desktop-release workflow](.github/workflows/desktop-release.yml) 会自动：
+### 5.1 CI/CD 触发规则
 
-1. 生成 `v<base-version>.<7位提交号>` 格式的 Tag；
-2. 构建 Windows、macOS 和 Linux 安装包；
-3. 生成 `SHA256SUMS.txt`；
-4. 创建 GitHub prerelease。
+| 操作 | `encoding-check` | Desktop 构建 / 发布 | GitHub Pages |
+| --- | --- | --- | --- |
+| 直接 push 到 `dev` | 不触发 | 不触发 | 不触发 |
+| 创建或更新目标为 `main` 的 PR | 必定运行 | 仅改动 `src/app/desktop/**` 或 Desktop workflow 自身时构建三平台 Artifact；不发布 | 不触发 |
+| PR 合入 `main` | 必定运行 | 路径匹配时构建并创建 GitHub prerelease | 路径匹配时构建并部署站点 |
 
-面向 `dev` 或 `main` 的 Desktop PR 只构建验证 Artifact，不创建 Tag 或 Release。各 workflow 的完整触发条件见 [§5.1 CI/CD 触发规则](#51-cicd-触发规则)。
+### 5.2 发布后同步 `dev`
 
-## 9. 发布后同步 `dev`
-
-`dev -> main` 使用 merge commit 后，`main` 会比 `dev` 多一个发布合并提交。为了让后续发布 PR 保持最新，可通过 GitHub 的 **Update branch** 将 `main` 同步回 `dev`，或创建一个 `main -> dev` 同步 PR。
-
-由于 `dev` 受保护，不能直接将本地同步结果 push 到 `dev`。推荐创建同步分支：
-
-```bash
-git fetch origin
-git switch -c chore/sync-main-to-dev origin/main
-git push --set-upstream origin chore/sync-main-to-dev
-gh pr create \
-  --base dev \
-  --head chore/sync-main-to-dev \
-  --title "chore: sync main into dev" \
-  --body "同步最新发布合并提交到 dev。"
-```
-
-如果 `main` 除发布 merge commit 外没有独立改动，短期内 `main` 和 `dev` 的文件内容仍可能完全一致；提交图不同并不代表代码丢失。
-
-## 10. 紧急修复
-
-只有需要绕过正常发布批次的紧急生产问题才使用 `hotfix/*`。从最新 `main` 创建分支：
-
-```bash
-git switch main
-git pull --ff-only origin main
-git switch -c hotfix/login-crash
-```
-
-完成修改、测试并推送后，创建 `hotfix/login-crash -> main` PR。检查通过后合入 `main`，让发布工作流生成修复版本。随后必须将修复同步到 `dev`，可创建 `main -> dev` 同步 PR，避免下一次发布覆盖或丢失热修复。
-
-普通缺陷仍从 `dev` 创建 `fix/*`，不要滥用 hotfix 流程。
-
-## 11. 常见场景
-
-### 当前在 `main`，准备开发
-
-不要直接修改。执行：
+`dev -> main` 合并后，可直接将 `origin/main` 同步回本地 `dev` 并推送：
 
 ```bash
 git switch dev
-git pull --ff-only origin dev
-git switch -c feature/<功能名称>
+git merge origin/main
+git push origin dev
 ```
 
-### 已经在 `main` 上产生未提交修改
+## 6. 紧急修复
 
-如果修改尚未提交，可以直接创建功能分支保留工作区内容：
+只有需要绕过 `dev` 常规发布节奏的紧急问题才使用 `hotfix/*`：从最新 `main` 创建分支，PR 到 `main` 合入后，再将 `origin/main` 合并回 `dev`。
 
-```bash
-git switch -c feature/<功能名称>
-```
+## 7. 禁止事项
 
-然后确认该分支是否确实基于合适的 `dev` 提交。如果 `main` 与 `dev` 已有内容差异，应先暂存或提交工作，再基于 `dev` 整理分支，避免把仅属于 `main` 的提交带入功能 PR。
-
-### PR 显示分支落后
-
-先获取远端并更新功能分支：
-
-```bash
-git fetch origin
-git switch feature/<功能名称>
-git rebase origin/dev
-git push --force-with-lease
-```
-
-如果是 `dev -> main` 发布 PR，优先使用 GitHub 的 **Update branch** 或按第 9 节创建同步 PR，不要强推受保护分支。
-
-### 直接 push 被拒绝
-
-这是分支保护的预期行为。确认当前分支：
-
-```bash
-git branch --show-current
-```
-
-如果在 `main` 或 `dev`，创建新的功能分支后再提交和推送。不要尝试关闭保护规则或使用 force push 绕过流程。
-
-### 只有 Desktop 文件变化时 CI 很慢
-
-Desktop PR 会构建 Windows、macOS 和 Linux 安装包，这是发布前的真实验证。三平台构建成功后，PR Artifact 可用于测试；只有改动进入 `main` 才会创建 prerelease。
-
-## 12. 禁止事项
-
-- 不直接在 `main` 或 `dev` 上开发或 push；
-- 不对 `main` 或 `dev` force push；
+- 不直接在 `main` 上开发或 push；
+- 不对 `main` 使用 force push；
 - 不绕过失败的 required checks；
-- 不把普通功能 PR 直接提交到 `main`；
-- 不把多个无关功能塞进同一个分支或 PR；
-- 不提交密钥、Token、密码、`.env` 私密内容或本地 User Secrets；
+- 不提交密钥、Token、密码、`.env` 私密内容或本地 User Secrets。
 - 不为通过当前 PR 而修改无关代码或测试；
 - 不在没有同步回 `dev` 的情况下结束 hotfix 流程。
 
