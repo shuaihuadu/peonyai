@@ -2,10 +2,14 @@
 
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Threading.Channels;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using PeonyAI.Abstractions.Agents;
+using PeonyAI.Abstractions.Approvals;
+using PeonyAI.Abstractions.Extensions;
 using PeonyAI.Abstractions.Models;
+using PeonyAI.Extensions;
 using PeonyAI.Models;
 using PeonyAI.Storage;
 using PeonyAI.Tools;
@@ -17,9 +21,15 @@ namespace PeonyAI.Agents;
 /// </summary>
 /// <param name="store">本地 SQLite 存储。</param>
 /// <param name="chatClientFactory">多模型 Provider 客户端工厂。</param>
+/// <param name="fileGuard">文件夹边界保护与备份服务。</param>
+/// <param name="approvalBroker">人机确认审批代理。</param>
+/// <param name="skillScanner">本机多路径技能扫描器。</param>
 public sealed class PeonyBuiltInAgentAdapter(
     PeonySqliteStore store,
-    ChatClientFactory chatClientFactory) : IAgentAdapter
+    ChatClientFactory chatClientFactory,
+    FileGuardService fileGuard,
+    IApprovalBroker approvalBroker,
+    SkillDirectoryScanner skillScanner) : IAgentAdapter
 {
     private const int MaxContextFileBytes = 32 * 1024;
 
@@ -74,20 +84,66 @@ public sealed class PeonyBuiltInAgentAdapter(
             yield break;
         }
 
-        string instructions = BuildInstructions(request);
+        IReadOnlyList<SkillDescriptor> activeSkills = await this.LoadActiveSkillsAsync(request, cancellationToken).ConfigureAwait(false);
+        string instructions = BuildInstructions(request, activeSkills);
         string userPrompt = await BuildPromptWithContextFilesAsync(request, cancellationToken).ConfigureAwait(false);
 
-        ChatClientAgent mafAgent = new(chatClient, instructions: instructions, name: agentName);
+        Channel<AgentRunEvent> eventChannel = Channel.CreateUnbounded<AgentRunEvent>();
+        PeonyFolderTools folderTools = new(request, fileGuard, approvalBroker, evt => eventChannel.Writer.TryWrite(evt));
+        IList<AITool> tools = folderTools.CreateTools();
 
-        await foreach (AgentResponseUpdate update in mafAgent.RunStreamingAsync(userPrompt, cancellationToken: cancellationToken).ConfigureAwait(false))
-        {
-            if (!string.IsNullOrEmpty(update.Text))
+        Task runTask = Task.Run(
+            async () =>
             {
-                yield return new TextDeltaEvent(update.Text);
-            }
+                try
+                {
+                    ChatClientAgent mafAgent = new(chatClient, instructions: instructions, name: agentName, tools: tools);
+                    await foreach (AgentResponseUpdate update in mafAgent.RunStreamingAsync(userPrompt, cancellationToken: cancellationToken).ConfigureAwait(false))
+                    {
+                        if (!string.IsNullOrEmpty(update.Text))
+                        {
+                            eventChannel.Writer.TryWrite(new TextDeltaEvent(update.Text));
+                        }
+                    }
+
+                    eventChannel.Writer.TryWrite(new RunCompletedEvent("Completed"));
+                }
+                catch (OperationCanceledException)
+                {
+                    eventChannel.Writer.TryWrite(new RunFailedEvent("cancelled", "Task execution was cancelled."));
+                }
+                catch (Exception ex)
+                {
+                    eventChannel.Writer.TryWrite(new RunFailedEvent("agent_execution_error", ex.Message));
+                }
+                finally
+                {
+                    eventChannel.Writer.TryComplete();
+                }
+            },
+            CancellationToken.None);
+
+        await foreach (AgentRunEvent evt in eventChannel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+        {
+            yield return evt;
         }
 
-        yield return new RunCompletedEvent("Completed");
+        await runTask.ConfigureAwait(false);
+    }
+
+    private async Task<IReadOnlyList<SkillDescriptor>> LoadActiveSkillsAsync(
+        AgentRunRequest request,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<SkillDescriptor> all = await skillScanner.ScanAsync(cancellationToken).ConfigureAwait(false);
+        IEnumerable<SkillDescriptor> enabled = all.Where(static s => s.Enabled);
+        if (request.CustomAgent?.SkillIds is { Count: > 0 } allowedIds)
+        {
+            HashSet<string> allowed = new(allowedIds, StringComparer.OrdinalIgnoreCase);
+            enabled = enabled.Where(s => allowed.Contains(s.Id));
+        }
+
+        return enabled.Take(20).ToList();
     }
 
     private IChatClient? TryCreateClient(ModelProviderConfig provider, string modelId, out string? errorMessage)
@@ -119,7 +175,7 @@ public sealed class PeonyBuiltInAgentAdapter(
         return providers.FirstOrDefault(static p => p.Enabled);
     }
 
-    private static string BuildInstructions(AgentRunRequest request)
+    private static string BuildInstructions(AgentRunRequest request, IReadOnlyList<SkillDescriptor> activeSkills)
     {
         StringBuilder builder = new();
         builder.AppendLine("You are Peony, a helpful desktop AI agent assisting the user with files, documents, spreadsheets, scripts, and research.");
@@ -135,6 +191,15 @@ public sealed class PeonyBuiltInAgentAdapter(
         {
             builder.AppendLine("Custom agent instructions:");
             builder.AppendLine(request.CustomAgent.Instructions);
+        }
+
+        if (activeSkills.Count > 0)
+        {
+            builder.AppendLine("Available local skills:");
+            foreach (SkillDescriptor skill in activeSkills)
+            {
+                builder.AppendLine($"- {skill.Name}: {skill.Description}");
+            }
         }
 
         return builder.ToString().Trim();

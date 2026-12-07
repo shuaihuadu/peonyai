@@ -6,6 +6,7 @@ using PeonyAI.Abstractions.Extensions;
 using PeonyAI.Abstractions.Folders;
 using PeonyAI.Abstractions.Profiles;
 using PeonyAI.Agents;
+using PeonyAI.Models;
 using PeonyAI.Storage;
 
 namespace PeonyAI.Scheduling;
@@ -15,7 +16,11 @@ namespace PeonyAI.Scheduling;
 /// </summary>
 /// <param name="store">本地 SQLite 存储。</param>
 /// <param name="agentRegistry">智能体适配器注册表。</param>
-public sealed class ScheduleExecutor(PeonySqliteStore store, AgentRegistry agentRegistry)
+/// <param name="environmentResolver">可选的外部运行时环境变量解析器。</param>
+public sealed class ScheduleExecutor(
+    PeonySqliteStore store,
+    AgentRegistry agentRegistry,
+    ExternalAgentEnvironmentResolver? environmentResolver = null)
 {
     /// <summary>
     /// 立即执行指定定时任务计划。
@@ -82,7 +87,19 @@ public sealed class ScheduleExecutor(PeonySqliteStore store, AgentRegistry agent
 
         try
         {
-            await foreach (AgentRunEvent evt in adapter.RunAsync(request, cancellationToken).ConfigureAwait(false))
+            AgentRunRequest effectiveRequest = request;
+            if (environmentResolver is not null)
+            {
+                IReadOnlyDictionary<string, string>? envVars = await environmentResolver
+                    .ResolveAsync(adapter.Descriptor.Id, request, cancellationToken)
+                    .ConfigureAwait(false);
+                if (envVars is not null)
+                {
+                    effectiveRequest = request with { EnvironmentVariables = envVars };
+                }
+            }
+
+            await foreach (AgentRunEvent evt in adapter.RunAsync(effectiveRequest, cancellationToken).ConfigureAwait(false))
             {
                 if (evt is TextDeltaEvent delta)
                 {

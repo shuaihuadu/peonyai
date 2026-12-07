@@ -7,10 +7,12 @@ using PeonyAI.Antigravity;
 using PeonyAI.Approvals;
 using PeonyAI.ClaudeCode;
 using PeonyAI.Codex;
+using PeonyAI.Extensions;
 using PeonyAI.GithubCopilot;
 using PeonyAI.Models;
 using PeonyAI.PiAgent;
 using PeonyAI.Storage;
+using PeonyAI.Tools;
 
 namespace PeonyAI.Tests;
 
@@ -21,16 +23,20 @@ public sealed class AgentRegistryAndApprovalTests
     public void AgentRegistry_ListsBuiltInPeonyFirstAndAllFiveExternalRuntimes()
     {
         // Arrange
-        PeonySqliteStore store = new(Path.Combine(Path.GetTempPath(), $"peonyai-reg-{Guid.NewGuid():N}.db"));
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"peonyai-reg-{Guid.NewGuid():N}");
+        PeonySqliteStore store = new(Path.Combine(tempRoot, "peonyai.db"));
         ChatClientFactory factory = new(new InMemoryModelSecretStore(), new StubHttpClientFactory());
+        FileGuardService fileGuard = new(store, Path.Combine(tempRoot, "checkpoints"));
+        InMemoryApprovalBroker approvalBroker = new();
+        SkillDirectoryScanner skillScanner = new(store);
         IAgentAdapter[] adapters =
         [
-            new CodexAgentAdapter(),
+            new CodexAgentAdapter(approvalBroker),
             new ClaudeCodeAgentAdapter(),
-            new GithubCopilotAgentAdapter(),
+            new GithubCopilotAgentAdapter(approvalBroker),
             new PiAgentAdapter(),
             new AntigravityAgentAdapter(),
-            new PeonyBuiltInAgentAdapter(store, factory),
+            new PeonyBuiltInAgentAdapter(store, factory, fileGuard, approvalBroker, skillScanner),
         ];
         AgentRegistry registry = new(adapters);
 

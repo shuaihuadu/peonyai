@@ -43,8 +43,11 @@ await sqliteStore.InitializeAsync().ConfigureAwait(false);
 
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton(sqliteStore);
+builder.Services.AddSingleton(new HostRuntimeEndpoint(configuredUrl.TrimEnd('/'), hostToken));
 builder.Services.AddSingleton<IModelSecretStore, InMemoryModelSecretStore>();
 builder.Services.AddSingleton<ChatClientFactory>();
+builder.Services.AddSingleton<ExternalAgentEnvironmentResolver>();
+builder.Services.AddSingleton<AnthropicMessagesBridge>();
 builder.Services.AddSingleton(new FileGuardService(sqliteStore, checkpointsRoot));
 builder.Services.AddSingleton<IApprovalBroker, InMemoryApprovalBroker>();
 builder.Services.AddSingleton<BuiltInToolRegistry>();
@@ -83,6 +86,21 @@ if (!string.IsNullOrWhiteSpace(hostToken))
         }
 
         string? provided = context.Request.Headers["X-PeonyAI-Token"].FirstOrDefault();
+        if (string.IsNullOrEmpty(provided)
+            && context.Request.Path.StartsWithSegments("/compat/anthropic", StringComparison.OrdinalIgnoreCase))
+        {
+            provided = context.Request.Headers["x-api-key"].FirstOrDefault();
+            if (string.IsNullOrEmpty(provided))
+            {
+                string? authHeader = context.Request.Headers.Authorization.FirstOrDefault();
+                if (!string.IsNullOrWhiteSpace(authHeader)
+                    && authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                {
+                    provided = authHeader["Bearer ".Length..].Trim();
+                }
+            }
+        }
+
         if (!string.Equals(provided, hostToken, StringComparison.Ordinal))
         {
             context.Response.StatusCode = StatusCodes.Status401Unauthorized;
@@ -93,6 +111,18 @@ if (!string.IsNullOrWhiteSpace(hostToken))
         await next().ConfigureAwait(false);
     });
 }
+
+app.MapPost("/compat/anthropic/{providerId}/v1/messages", (
+    string providerId,
+    HttpContext httpContext,
+    AnthropicMessagesBridge bridge,
+    CancellationToken ct) =>
+    bridge.HandleMessagesAsync(providerId, httpContext, ct));
+
+app.MapPost("/compat/anthropic/{providerId}/v1/messages/count_tokens", (
+    HttpContext httpContext,
+    CancellationToken ct) =>
+    AnthropicMessagesBridge.HandleCountTokensAsync(httpContext, ct));
 
 app.MapGet("/healthz", () => Results.Ok(new
 {

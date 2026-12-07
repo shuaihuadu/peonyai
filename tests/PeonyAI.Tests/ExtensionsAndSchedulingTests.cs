@@ -140,4 +140,40 @@ public sealed class ExtensionsAndSchedulingTests
         Assert.AreEqual("th-99", codexThreadEvents.OfType<SessionBoundEvent>().Single().ExternalSessionId);
         Assert.AreEqual("Done by Codex", codexMsgEvents.OfType<TextDeltaEvent>().Single().Delta);
     }
+
+    [TestMethod]
+    public void CodexAppServer_ReplayFramesBindThreadStreamDeltaAndExtractApprovalRequest()
+    {
+        // Arrange
+        string[] transcript =
+        [
+            """{"jsonrpc":"2.0","id":2,"result":{"thread":{"id":"thr-100"}}}""",
+            """{"jsonrpc":"2.0","method":"item/agentMessage/delta","params":{"delta":"Planning edits..."}}""",
+            """{"jsonrpc":"2.0","id":42,"method":"item/commandExecution/requestApproval","params":{"command":"python clean.py"}}""",
+            """{"jsonrpc":"2.0","method":"item/completed","params":{"item":{"type":"fileChange"}}}""",
+            """{"jsonrpc":"2.0","method":"turn/completed","params":{"status":"completed"}}""",
+        ];
+
+        // Act
+        List<AgentRunEvent> allEvents = [];
+        string? capturedThread = null;
+        CodexApprovalPrompt? capturedApproval = null;
+
+        foreach (string line in transcript)
+        {
+            CodexAppServerFrame frame = CodexAgentAdapter.ParseAppServerMessage(line);
+            allEvents.AddRange(frame.Events);
+            capturedThread ??= frame.ThreadId;
+            capturedApproval ??= frame.PendingApproval;
+        }
+
+        // Assert
+        Assert.AreEqual("thr-100", capturedThread);
+        Assert.AreEqual("Planning edits...", allEvents.OfType<TextDeltaEvent>().Single().Delta);
+        Assert.IsNotNull(capturedApproval);
+        Assert.AreEqual(42L, capturedApproval.JsonRpcId);
+        Assert.IsTrue(capturedApproval.Preview.Contains("python clean.py", StringComparison.Ordinal));
+        Assert.IsTrue(allEvents.OfType<StepUpdatedEvent>().Any());
+        Assert.IsTrue(allEvents.OfType<RunCompletedEvent>().Any());
+    }
 }

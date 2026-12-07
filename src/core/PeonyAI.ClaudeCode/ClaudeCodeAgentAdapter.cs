@@ -47,25 +47,20 @@ public sealed class ClaudeCodeAgentAdapter : IAgentAdapter
             yield break;
         }
 
-        List<string> args = ["-p", request.Prompt, "--verbose", "--output-format", "stream-json"];
-        if (!string.IsNullOrWhiteSpace(request.ExternalSessionId))
-        {
-            args.Add("--resume");
-            args.Add(request.ExternalSessionId);
-        }
-
-        if (request.ExecutionMode == ExecutionMode.PlanOnly)
-        {
-            args.Add("--permission-mode");
-            args.Add("plan");
-        }
+        IReadOnlyList<string> args = BuildArguments(request);
 
         yield return new StepUpdatedEvent("claude-start", "已启动本机 Claude Code", $"Working directory: {request.FolderPath}", true);
 
         StringBuilder stderr = new();
         bool emittedTerminal = false;
 
-        await foreach (string line in ExternalCliProcessRunner.StreamLinesAsync("claude", args, request.FolderPath, stderr, cancellationToken).ConfigureAwait(false))
+        await foreach (string line in ExternalCliProcessRunner.StreamLinesAsync(
+            "claude",
+            args,
+            request.FolderPath,
+            stderr,
+            request.EnvironmentVariables,
+            cancellationToken).ConfigureAwait(false))
         {
             foreach (AgentRunEvent mapped in ParseStreamJsonLine(line))
             {
@@ -89,6 +84,37 @@ public sealed class ClaudeCodeAgentAdapter : IAgentAdapter
                 yield return new RunCompletedEvent("Completed");
             }
         }
+    }
+
+    /// <summary>
+    /// 构造调用本机 `claude` CLI 的命令行参数列表。
+    /// </summary>
+    /// <param name="request">任务执行请求。</param>
+    /// <returns>命令行参数列表。</returns>
+    public static IReadOnlyList<string> BuildArguments(AgentRunRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        List<string> args = ["-p", request.Prompt, "--verbose", "--output-format", "stream-json"];
+        if (!string.IsNullOrWhiteSpace(request.ModelId))
+        {
+            args.Add("--model");
+            args.Add(request.ModelId.Trim());
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.ExternalSessionId))
+        {
+            args.Add("--resume");
+            args.Add(request.ExternalSessionId);
+        }
+
+        if (request.ExecutionMode == ExecutionMode.PlanOnly)
+        {
+            args.Add("--permission-mode");
+            args.Add("plan");
+        }
+
+        return args;
     }
 
     /// <summary>

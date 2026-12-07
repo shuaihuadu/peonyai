@@ -3,7 +3,12 @@
   <PropertyGroup>
     <RootNamespace>PeonyAI.GithubCopilot</RootNamespace>
     <AssemblyName>PeonyAI.GithubCopilot</AssemblyName>
+    <NoWarn>$(NoWarn);GHCP001</NoWarn>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="GitHub.Copilot.SDK" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\PeonyAI.Abstractions\PeonyAI.Abstractions.csproj" />

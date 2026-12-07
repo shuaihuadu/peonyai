@@ -20,12 +20,14 @@
     <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.10" />
     <PackageVersion Include="Microsoft.Extensions.VectorData.Abstractions" Version="10.8.0" />
     <PackageVersion Include="Microsoft.SemanticKernel.Connectors.InMemory" Version="1.74.0-preview" />
-    <PackageVersion Include="Microsoft.Extensions.AI" Version="10.8.1" />
-    <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="10.8.1" />
-    <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="10.8.1" />
+    <PackageVersion Include="Microsoft.Extensions.AI" Version="10.11.0" />
+    <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="10.11.0" />
+    <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="10.11.0" />
     <!-- Azure OpenAI Agent Runtime（PeonyAI.Core.AgentRuntime，与 microsoft/agent-framework 同版本对齐） -->
     <PackageVersion Include="Azure.AI.OpenAI" Version="2.9.0-beta.1" />
     <!-- Microsoft Agent Framework（MAF）—— NuGet.org 正式包，不再 ProjectReference 同级仓库源码 -->
+    <PackageVersion Include="Anthropic" Version="13.17.0" />
+    <PackageVersion Include="GitHub.Copilot.SDK" Version="1.0.34" />
     <PackageVersion Include="Microsoft.Agents.AI" Version="1.15.0" />
     <PackageVersion Include="Microsoft.Agents.AI.OpenAI" Version="1.15.0" />
     <!-- 以下 Hosting / DurableTask 包 MAF 尚未发布稳定版，锁定 NuGet.org 当前最新预发布版本 -->

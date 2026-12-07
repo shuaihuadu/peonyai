@@ -1,6 +1,7 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
 using System.ClientModel;
+using Anthropic;
 using Microsoft.Extensions.AI;
 using OpenAI;
 using PeonyAI.Abstractions.Models;
@@ -8,7 +9,7 @@ using PeonyAI.Abstractions.Models;
 namespace PeonyAI.Models;
 
 /// <summary>
-/// 根据模型提供方配置创建统一的 <see cref="IChatClient"/>，支持 OpenAI Chat Completion、Claude Messages 与兼容接口。
+/// 根据模型提供方配置创建统一的 <see cref="IChatClient"/>，支持 OpenAI Chat Completion、Claude Messages（官方 Anthropic SDK）与兼容接口。
 /// </summary>
 /// <param name="secretStore">进程内模型密钥存储。</param>
 /// <param name="httpClientFactory">HTTP 客户端工厂。</param>
@@ -91,28 +92,56 @@ public sealed class ChatClientFactory(
         return openAIClient.GetChatClient(modelId).AsIChatClient();
     }
 
-    private ClaudeMessagesChatClient CreateClaudeClient(string? apiKey, string? baseUrl, string modelId)
+    private OwnedChatClient CreateClaudeClient(string? apiKey, string? baseUrl, string modelId)
     {
         if (string.IsNullOrWhiteSpace(apiKey))
         {
             throw new InvalidOperationException("API key is required for Claude Messages provider.");
         }
 
-        Uri endpoint = ResolveClaudeMessagesEndpoint(baseUrl);
-        HttpClient httpClient = httpClientFactory.CreateClient("claude-messages");
-        return new ClaudeMessagesChatClient(httpClient, endpoint, apiKey, modelId);
-    }
-
-    private static Uri ResolveClaudeMessagesEndpoint(string? baseUrl)
-    {
-        string raw = string.IsNullOrWhiteSpace(baseUrl) ? DefaultClaudeBaseUrl : baseUrl.Trim().TrimEnd('/');
-        if (raw.EndsWith("/v1/messages", StringComparison.OrdinalIgnoreCase))
+        string effectiveBaseUrl = string.IsNullOrWhiteSpace(baseUrl)
+            ? DefaultClaudeBaseUrl
+            : baseUrl.Trim().TrimEnd('/');
+        if (effectiveBaseUrl.EndsWith("/v1/messages", StringComparison.OrdinalIgnoreCase))
         {
-            return new Uri(raw);
+            effectiveBaseUrl = effectiveBaseUrl[..^"/v1/messages".Length];
+        }
+        else if (effectiveBaseUrl.EndsWith("/v1", StringComparison.OrdinalIgnoreCase))
+        {
+            effectiveBaseUrl = effectiveBaseUrl[..^"/v1".Length];
         }
 
-        return raw.EndsWith("/v1", StringComparison.OrdinalIgnoreCase)
-            ? new Uri($"{raw}/messages")
-            : new Uri($"{raw}/v1/messages");
+        HttpClient httpClient = httpClientFactory.CreateClient("claude-messages");
+        AnthropicClient? anthropicClient = null;
+        try
+        {
+            anthropicClient = new AnthropicClient
+            {
+                ApiKey = apiKey,
+                BaseUrl = effectiveBaseUrl,
+                HttpClient = httpClient,
+            };
+            IChatClient inner = anthropicClient.AsIChatClient(modelId);
+            OwnedChatClient wrapped = new(inner, anthropicClient);
+            anthropicClient = null;
+            return wrapped;
+        }
+        finally
+        {
+            anthropicClient?.Dispose();
+        }
+    }
+
+    private sealed class OwnedChatClient(IChatClient innerClient, IDisposable owner) : DelegatingChatClient(innerClient)
+    {
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                owner.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
     }
 }

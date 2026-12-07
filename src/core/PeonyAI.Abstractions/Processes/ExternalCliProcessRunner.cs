@@ -136,11 +136,32 @@ public static class ExternalCliProcessRunner
     /// <param name="stderrBuffer">用于收集标准错误日志的缓冲区。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>标准输出逐行异步流。</returns>
+    public static IAsyncEnumerable<string> StreamLinesAsync(
+        string commandName,
+        IReadOnlyList<string> arguments,
+        string workingDirectory,
+        StringBuilder stderrBuffer,
+        CancellationToken cancellationToken = default)
+    {
+        return StreamLinesAsync(commandName, arguments, workingDirectory, stderrBuffer, environmentVariables: null, cancellationToken);
+    }
+
+    /// <summary>
+    /// 启动外部 CLI 子进程并注入可选环境变量，按行流式读取标准输出并在取消时回收整个进程树。
+    /// </summary>
+    /// <param name="commandName">命令名称。</param>
+    /// <param name="arguments">参数列表。</param>
+    /// <param name="workingDirectory">工作目录。</param>
+    /// <param name="stderrBuffer">用于收集标准错误日志的缓冲区。</param>
+    /// <param name="environmentVariables">可选的子进程环境变量覆盖项。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>标准输出逐行异步流。</returns>
     public static async IAsyncEnumerable<string> StreamLinesAsync(
         string commandName,
         IReadOnlyList<string> arguments,
         string workingDirectory,
         StringBuilder stderrBuffer,
+        IReadOnlyDictionary<string, string>? environmentVariables,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(arguments);
@@ -159,6 +180,17 @@ public static class ExternalCliProcessRunner
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
+
+        if (environmentVariables is not null)
+        {
+            foreach (KeyValuePair<string, string> pair in environmentVariables)
+            {
+                if (!string.IsNullOrWhiteSpace(pair.Key))
+                {
+                    startInfo.Environment[pair.Key] = pair.Value;
+                }
+            }
+        }
 
         foreach (string arg in arguments)
         {

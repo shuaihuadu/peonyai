@@ -1,21 +1,25 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
 using System.Runtime.CompilerServices;
-using System.Text;
+using System.Threading.Channels;
+using GitHub.Copilot;
+using GitHub.Copilot.Rpc;
 using PeonyAI.Abstractions.Agents;
+using PeonyAI.Abstractions.Approvals;
 using PeonyAI.Abstractions.Processes;
 
 namespace PeonyAI.GithubCopilot;
 
 /// <summary>
-/// GitHub Copilot 本机智能体运行时适配器，通过本机 `copilot` CLI 非交互流式执行（后续可平滑切换到 GitHub.Copilot.SDK）。
+/// GitHub Copilot 本机智能体运行时适配器，基于官方 <c>GitHub.Copilot.SDK</c> 实现流式输出、会话续跑与权限审批桥接。
 /// </summary>
-public sealed class GithubCopilotAgentAdapter : IAgentAdapter
+/// <param name="approvalBroker">可选人机确认审批代理。</param>
+public sealed class GithubCopilotAgentAdapter(IApprovalBroker? approvalBroker = null) : IAgentAdapter
 {
     private static readonly AgentDescriptor descriptorInstance = new(
         "github-copilot",
         "GitHub Copilot",
-        "GitHub Copilot 本机运行时",
+        "GitHub Copilot 官方 .NET SDK 运行时",
         AgentKind.External,
         "#0f8a5f",
         new AgentCapabilities(true, true, true, false));
@@ -46,24 +50,134 @@ public sealed class GithubCopilotAgentAdapter : IAgentAdapter
             yield break;
         }
 
-        List<string> args = ["-p", request.Prompt];
-        yield return new StepUpdatedEvent("copilot-start", "已启动本机 GitHub Copilot", $"Working directory: {request.FolderPath}", true);
+        Channel<AgentRunEvent> channel = Channel.CreateUnbounded<AgentRunEvent>();
+        Task runTask = Task.Run(() => this.RunWithSdkAsync(request, channel.Writer, cancellationToken), CancellationToken.None);
 
-        StringBuilder stderr = new();
-        bool receivedText = false;
-
-        await foreach (string line in ExternalCliProcessRunner.StreamLinesAsync("copilot", args, request.FolderPath, stderr, cancellationToken).ConfigureAwait(false))
+        await foreach (AgentRunEvent evt in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
         {
-            receivedText = true;
-            yield return new TextDeltaEvent(line + "\n");
+            yield return evt;
         }
 
-        if (!receivedText && stderr.Length > 0)
+        await runTask.ConfigureAwait(false);
+    }
+
+    private async Task RunWithSdkAsync(
+        AgentRunRequest request,
+        ChannelWriter<AgentRunEvent> writer,
+        CancellationToken cancellationToken)
+    {
+        bool sessionApproved = request.ExecutionMode == ExecutionMode.AutoHandle;
+        bool terminalEmitted = false;
+
+        async Task<PermissionDecision> HandlePermissionAsync(PermissionRequest permRequest, PermissionInvocation invocation)
         {
-            yield return new RunFailedEvent("copilot_cli_error", stderr.ToString().Trim());
-            yield break;
+            if (request.ExecutionMode == ExecutionMode.PlanOnly)
+            {
+                return new PermissionDecisionReject { Feedback = "Task is running in PlanOnly (read-only) mode." };
+            }
+
+            if (sessionApproved || approvalBroker is null)
+            {
+                return new PermissionDecisionApproved();
+            }
+
+            Guid approvalId = Guid.CreateVersion7();
+            string title = $"GitHub Copilot 请求权限：{permRequest.GetType().Name}";
+            string preview = $"session={invocation.SessionId}";
+            Task<ApprovalDecision> approvalTask = approvalBroker.RequestApprovalAsync(
+                new ApprovalRequest(approvalId, request.TaskId, title, "GitHub Copilot permission request", preview),
+                cancellationToken);
+
+            writer.TryWrite(new ApprovalRequiredEvent(approvalId, title, "GitHub Copilot 请求执行受控操作，请确认是否放行。", preview));
+
+            ApprovalDecision decision = await approvalTask.ConfigureAwait(false);
+
+            if (decision.Action == ApprovalAction.Deny)
+            {
+                return new PermissionDecisionReject { Feedback = decision.Comment ?? "Denied by user." };
+            }
+
+            if (decision.Action == ApprovalAction.AllowSession)
+            {
+                sessionApproved = true;
+                return new PermissionDecisionApproved();
+            }
+
+            return new PermissionDecisionApproveOnce();
         }
 
-        yield return new RunCompletedEvent("Completed");
+        try
+        {
+            await using CopilotClient client = new(new CopilotClientOptions
+            {
+                WorkingDirectory = request.FolderPath,
+            });
+            await client.StartAsync(cancellationToken).ConfigureAwait(false);
+
+            CopilotSession session = string.IsNullOrWhiteSpace(request.ExternalSessionId)
+                ? await client.CreateSessionAsync(
+                    new SessionConfig
+                    {
+                        WorkingDirectory = request.FolderPath,
+                        Streaming = true,
+                        OnPermissionRequest = HandlePermissionAsync,
+                    },
+                    cancellationToken).ConfigureAwait(false)
+                : await client.ResumeSessionAsync(
+                    request.ExternalSessionId,
+                    new ResumeSessionConfig
+                    {
+                        WorkingDirectory = request.FolderPath,
+                        Streaming = true,
+                        OnPermissionRequest = HandlePermissionAsync,
+                    },
+                    cancellationToken).ConfigureAwait(false);
+
+            writer.TryWrite(new SessionBoundEvent(session.SessionId));
+            writer.TryWrite(new StepUpdatedEvent("copilot-sdk", "已通过官方 SDK 连接 GitHub Copilot", $"Session: {session.SessionId}", true));
+
+            TaskCompletionSource idleSignal = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            using IDisposable subDelta = session.On<AssistantMessageDeltaEvent>(evt =>
+            {
+                if (!string.IsNullOrEmpty(evt.Data?.DeltaContent))
+                {
+                    writer.TryWrite(new TextDeltaEvent(evt.Data.DeltaContent));
+                }
+            });
+            using IDisposable subTool = session.On<ToolExecutionStartEvent>(evt =>
+            {
+                string toolName = evt.Data?.ToolName ?? "tool";
+                writer.TryWrite(new StepUpdatedEvent($"copilot-tool-{Guid.CreateVersion7():N}", $"Copilot 调用工具：{toolName}", null, true));
+            });
+            using IDisposable subError = session.On<SessionErrorEvent>(evt =>
+            {
+                terminalEmitted = true;
+                writer.TryWrite(new RunFailedEvent("copilot_sdk_error", evt.Data?.Message ?? "Copilot session error."));
+                idleSignal.TrySetResult();
+            });
+            using IDisposable subIdle = session.On<SessionIdleEvent>(_ => idleSignal.TrySetResult());
+
+            await using CancellationTokenRegistration cancelReg = cancellationToken.Register(() => idleSignal.TrySetCanceled(cancellationToken));
+
+            await session.SendAsync(request.Prompt, cancellationToken).ConfigureAwait(false);
+            await idleSignal.Task.ConfigureAwait(false);
+
+            if (!terminalEmitted)
+            {
+                writer.TryWrite(new RunCompletedEvent("Completed"));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            writer.TryWrite(new RunFailedEvent("cancelled", "GitHub Copilot execution was cancelled."));
+        }
+        catch (Exception ex)
+        {
+            writer.TryWrite(new RunFailedEvent("copilot_sdk_error", ex.Message));
+        }
+        finally
+        {
+            writer.TryComplete();
+        }
     }
 }

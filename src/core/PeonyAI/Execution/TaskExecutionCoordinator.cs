@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Threading.Channels;
 using PeonyAI.Abstractions.Agents;
 using PeonyAI.Agents;
+using PeonyAI.Models;
 using PeonyAI.Storage;
 
 namespace PeonyAI.Execution;
@@ -15,7 +16,11 @@ namespace PeonyAI.Execution;
 /// </summary>
 /// <param name="store">本地 SQLite 存储。</param>
 /// <param name="agentRegistry">智能体适配器注册表。</param>
-public sealed class TaskExecutionCoordinator(PeonySqliteStore store, AgentRegistry agentRegistry)
+/// <param name="environmentResolver">可选的外部运行时环境变量解析器。</param>
+public sealed class TaskExecutionCoordinator(
+    PeonySqliteStore store,
+    AgentRegistry agentRegistry,
+    ExternalAgentEnvironmentResolver? environmentResolver = null)
 {
     private static readonly JsonSerializerOptions serializerOptions = new(JsonSerializerDefaults.Web);
 
@@ -120,10 +125,22 @@ public sealed class TaskExecutionCoordinator(PeonySqliteStore store, AgentRegist
 
             await store.UpdateTaskStateAsync(request.TaskId, "running", null, CancellationToken.None).ConfigureAwait(false);
 
+            AgentRunRequest effectiveRequest = request;
+            if (environmentResolver is not null)
+            {
+                IReadOnlyDictionary<string, string>? envVars = await environmentResolver
+                    .ResolveAsync(adapter.Descriptor.Id, request, cts.Token)
+                    .ConfigureAwait(false);
+                if (envVars is not null)
+                {
+                    effectiveRequest = request with { EnvironmentVariables = envVars };
+                }
+            }
+
             string finalStatus = "completed";
             string? boundSessionId = null;
 
-            await foreach (AgentRunEvent runEvent in adapter.RunAsync(request, cts.Token).ConfigureAwait(false))
+            await foreach (AgentRunEvent runEvent in adapter.RunAsync(effectiveRequest, cts.Token).ConfigureAwait(false))
             {
                 if (runEvent is SessionBoundEvent sessionBound)
                 {
