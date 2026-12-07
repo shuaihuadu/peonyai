@@ -5,31 +5,34 @@
 > [!WARNING]
 > Peony AI 当前处于活跃开发阶段，尚未发布稳定版本。功能、配置、本地数据结构与内部接口都可能发生 Breaking Change。
 
-Peony AI 是一款**本地桌面优先、零 Docker 依赖、安装即用**的通用知识工作智能体工作台，面向文档起草、表格分析、自动化脚本与信息调研，直接围绕你的本地文件夹协作。
+Peony AI 是一款跨平台桌面 **AI Agent 应用**，支持 **Windows、Linux 与 macOS**。
 
-基于 **Electron + React + .NET 11 + [Microsoft Agent Framework](https://github.com/microsoft/agent-framework)** 构建，默认内置 **Peony** 智能体，并支持可插拔切换 **Claude Code**、**Codex**、**GitHub Copilot** 以及你自行设计的专属智能体。
+基于 **Electron + React + .NET 11 + [Microsoft Agent Framework](https://github.com/microsoft/agent-framework)** 构建，默认内置 **Peony Agent**，支持自定义专属 Agent，并可按需切换使用 **Codex、Claude Code、GitHub Copilot、Pi Agent、Google Antigravity** 等多种外部 Agent 运行时。
 
 ## 核心能力
 
-- **零 Docker，单包安装即用**：桌面安装包内嵌自包含 `.NET 11` 本地宿主与 SQLite 存储，无需安装 Docker、外部数据库或登录服务器。
-- **文件夹协作与一键恢复**：选择任意本地文件夹并直接引用文件，右侧按需预览成果文档、表格与改动差异，非 Git 目录也能一键恢复原文件。
-- **内置 + 自定义 + 可插拔外部智能体**：默认内置 **Peony**（Microsoft Agent Framework），支持在双栏设计工坊中定制专属智能体，也可随时切换本机已安装的 **Claude Code**、**Codex** 与 **GitHub Copilot**。
-- **可控的人机协作**：支持「仅分析建议 / 修改前询问 / 直接代办」三种模式，涉及高风险修改或脚本执行时弹出内联确认卡片。
-- **多路径 Skills、常用工具与 MCP**：支持配置多个本地 Skill 目录加载 `SKILL.md`、开关内置办公/联网工具，以及接入本地（Stdio）或远程（HTTP/SSE）MCP 服务。
-- **定时任务自动化**：按日、工作日、周或月自动执行周报汇总、竞品简报、对账提醒等重复任务，并保留完整执行记录。
+- **跨平台桌面应用**：支持 **Windows、Linux、macOS**，无需登录账号即可使用，用户信息保存在本地并支持多身份切换。
+- **默认内置 Peony Agent 与自定义 Agent**：默认采用 **Microsoft Agent Framework（MAF）** 实现 **Peony Agent**，并提供双栏设计工坊定制专属 Agent。
+- **多 Agent 运行时支持**：支持切换 **Peony Agent**、**Codex**、**Claude Code**、**GitHub Copilot**、**Pi Agent**、**Google Antigravity** 等多种运行时。
+- **多模型 Provider 接入**：支持 **OpenAI Chat Completion**、**Claude Messages（Anthropic）** 以及 **OpenAI Chat Completion 兼容接口**（如 Azure OpenAI、Ollama、DeepSeek 等）。
+- **本机 Skills、MCP 与系统内置 Tools**：支持多路径加载本机 `SKILL.md` 技能、接入本地（Stdio）或远程（HTTP/SSE）MCP 服务，并保留可扩展的系统内置 Tools。
+- **定时任务**：支持按计划自动执行重复任务并保留历史执行记录。
+- **文件夹协作与安全恢复**：直接围绕本机文件夹执行任务，支持协作模式选择、操作确认、成果预览与一键恢复原文件。
 - **双语与深浅主题**：支持简体中文（`zh-CN`）与英文（`en-US`），支持浅色与深色模式。
 
 ## 架构与目录结构
 
 ```text
 src/
-├── app/desktop/                # Electron + React 19 + Vite + TypeScript 桌面工作台
+├── app/desktop/                # Electron + React 19 + Vite + TypeScript 桌面端
 └── core/
-    ├── PeonyAI.Abstractions/   # 核心抽象层（IAgentAdapter、事件流、审批、Skills、MCP）
-    ├── PeonyAI/                # .NET 11 本地宿主、内置 Peony (MAF)、SQLite、定时调度
-    ├── PeonyAI.Codex/          # Codex 适配器（规划中）
-    ├── PeonyAI.ClaudeCode/     # Claude Code 适配器（规划中）
-    └── PeonyAI.GithubCopilot/  # GitHub Copilot 适配器（规划中）
+    ├── PeonyAI.Abstractions/   # 核心抽象层（IAgentAdapter、事件流、审批、内置 Tools、Skills、MCP）
+    ├── PeonyAI/                # .NET 11 本地宿主、内置 Peony Agent (MAF)、模型 Provider、SQLite、定时调度
+    ├── PeonyAI.Codex/          # Codex 运行时适配器（规划中）
+    ├── PeonyAI.ClaudeCode/     # Claude Code 运行时适配器（规划中）
+    ├── PeonyAI.GithubCopilot/  # GitHub Copilot 运行时适配器（规划中）
+    ├── PeonyAI.PiAgent/        # Pi Agent 运行时适配器（规划中）
+    └── PeonyAI.Antigravity/    # Google Antigravity 运行时适配器（规划中）
 ```
 
 详细文档：
@@ -74,10 +77,10 @@ python3 -m http.server 6800 --directory prototypes/peonyai-workbench
 
 ## Roadmap
 
-- ✅ 需求说明、架构设计、详细设计与完整交互原型
-- ✅ .NET 11 本地宿主基础骨架与 Electron 桌面端精简
-- 🚧 多项目抽象层（`PeonyAI.Abstractions`）与 SQLite 本地数据层
-- 🚧 内置 **Peony** 智能体（MAF）、办公文档工具、确认审批与一键恢复原文件
+- ✅ 需求说明、架构设计、详 Agent**（MAF）、多模型 Provider（OpenAI Chat Completion / Claude Messages / 兼容接口）、系统内置 Tools、确认审批与一键恢复原文件
+- 🚧 桌面端全量界面接入（主页、技能和工具、定时任务、设置）
+- 🚧 外部 Agent 运行时适配器（`Codex`、`Claude Code`、`GitHub Copilot`、`Pi Agent`、`Google Antigravity`）、MCP 客户端与定时任务调度器
+- 🚧 Windows（x64）、Linux（x64）与 macOS（arm64/x64）三平台一键恢复原文件
 - 🚧 新版桌面工作台全量接入（主页、技能和工具、定时任务、设置）
 - 🚧 外部智能体适配器（`Codex`、`Claude Code`、`GitHub Copilot`）、MCP 客户端与定时任务调度器
 - 🚧 macOS（arm64/x64）与 Windows（x64）单安装包打包分发

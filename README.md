@@ -5,31 +5,34 @@ English | [简体中文](README.zh-CN.md)
 > [!WARNING]
 > Peony AI is under active development and has not reached a stable release. Features, configuration, local storage schemas, and internal APIs may introduce breaking changes.
 
-Peony AI is a **local-first, zero-Docker, single-installer desktop agent workbench** for everyday knowledge work—drafting documents, analyzing spreadsheets, running scripts, and conducting research directly on your local folders.
+Peony AI is a cross-platform desktop **AI Agent application** for **Windows, Linux, and macOS**.
 
-Built with **Electron + React + .NET 11 + [Microsoft Agent Framework](https://github.com/microsoft/agent-framework)**, Peony AI comes with the built-in **Peony** agent out of the box and supports pluggable switching to **Claude Code**, **Codex**, **GitHub Copilot**, and custom agents you design.
+Built with **Electron + React + .NET 11 + [Microsoft Agent Framework](https://github.com/microsoft/agent-framework)**, Peony AI ships with the built-in **Peony Agent** by default and supports custom agents as well as pluggable external agent runtimes including **Codex**, **Claude Code**, **GitHub Copilot**, **Pi Agent**, and **Google Antigravity**.
 
 ## Features
 
-- **Zero-Docker, install and run**: Single desktop installer with an embedded self-contained .NET 11 local host and SQLite storage—no Docker, external database, or login server required.
-- **Folder-bound tasks & safe undo**: Bind any local folder, reference files directly, review changes in a side drawer, and restore original files with one click even outside Git repositories.
-- **Built-in & pluggable agents**: Use the built-in **Peony** agent (Microsoft Agent Framework), design your own custom agents in the Agent Studio, or switch seamlessly to locally installed **Claude Code**, **Codex**, and **GitHub Copilot**.
-- **Human-in-the-loop control**: Choose between advice-only, ask-before-editing, and automatic modes, with inline confirmation cards before risky edits or script runs.
-- **Skills, tools & MCP**: Load `SKILL.md` skills from multiple local directories, toggle built-in office/web tools, and connect local (Stdio) or remote (HTTP/SSE) MCP servers.
-- **Scheduled tasks**: Run recurring workflows (weekly reports, competitor briefs, reconciliation checks) on a schedule with full run history.
+- **Cross-platform desktop app**: Native installers for **Windows, Linux, and macOS** with local storage and no account login required (user profile is saved locally).
+- **Built-in Peony Agent & custom agents**: Powered by **Microsoft Agent Framework (MAF)** by default, with a visual Agent Studio to create and customize your own agents.
+- **Pluggable agent runtimes**: Switch seamlessly across **Peony Agent**, **Codex**, **Claude Code**, **GitHub Copilot**, **Pi Agent**, **Google Antigravity**, and future adapters.
+- **Multi-provider models**: Connect **OpenAI Chat Completion**, **Claude Messages (Anthropic)**, and **OpenAI Chat Completion–compatible** endpoints (such as Azure OpenAI, Ollama, DeepSeek, etc.).
+- **Local Skills, MCP & built-in Tools**: Load `SKILL.md` skills from multiple local directories, connect local (Stdio) or remote (HTTP/SSE) MCP servers, and toggle built-in system tools.
+- **Scheduled tasks**: Run recurring tasks on a schedule with full execution history.
+- **Folder tasks & safe undo**: Work directly on local folders with human-in-the-loop confirmations, result previews, and one-click file restore.
 - **Bilingual & themeable**: Supports `zh-CN` / `en-US` and light / dark themes.
 
 ## Architecture & Project Layout
 
 ```text
 src/
-├── app/desktop/                # Electron + React 19 + Vite + TypeScript desktop workbench
+├── app/desktop/                # Electron + React 19 + Vite + TypeScript desktop app
 └── core/
-    ├── PeonyAI.Abstractions/   # Core contracts (IAgentAdapter, events, approvals, skills, MCP)
-    ├── PeonyAI/                # .NET 11 local host, built-in Peony (MAF), SQLite, scheduler
-    ├── PeonyAI.Codex/          # Codex adapter (planned)
-    ├── PeonyAI.ClaudeCode/     # Claude Code adapter (planned)
-    └── PeonyAI.GithubCopilot/  # GitHub Copilot adapter (planned)
+    ├── PeonyAI.Abstractions/   # Core contracts (IAgentAdapter, events, approvals, tools, skills, MCP)
+    ├── PeonyAI/                # .NET 11 host, built-in Peony Agent (MAF), model providers, SQLite, scheduler
+    ├── PeonyAI.Codex/          # Codex runtime adapter (planned)
+    ├── PeonyAI.ClaudeCode/     # Claude Code runtime adapter (planned)
+    ├── PeonyAI.GithubCopilot/  # GitHub Copilot runtime adapter (planned)
+    ├── PeonyAI.PiAgent/        # Pi Agent runtime adapter (planned)
+    └── PeonyAI.Antigravity/    # Google Antigravity runtime adapter (planned)
 ```
 
 For full specifications, see:
@@ -74,10 +77,10 @@ Then open <http://localhost:6800/> in your browser.
 
 ## Roadmap
 
-- ✅ Requirements, architecture, detailed design, and interactive UI prototype
-- ✅ .NET 11 local host foundation & Electron desktop shell cleanup
-- 🚧 Multi-project abstraction layer (`PeonyAI.Abstractions`) & SQLite local store
-- 🚧 Built-in **Peony** agent (MAF), office document tools, approvals, and one-click file restore
+- ✅ Requirements, arc Agent** (MAF), multi-provider models (OpenAI Chat Completion / Claude Messages / compatible), built-in tools, approvals, and one-click file restore
+- 🚧 Full desktop app UI integration (Home, Skills & Tools, Scheduled Tasks, Settings)
+- 🚧 External agent runtime adapters (`Codex`, `Claude Code`, `GitHub Copilot`, `Pi Agent`, `Google Antigravity`), MCP client, and scheduler
+- 🚧 Cross-platform packaging for Windows (x64), Linux (x64), and macOS (arm64/ls, and one-click file restore
 - 🚧 Full desktop workbench UI integration (Home, Skills & Tools, Scheduled Tasks, Settings)
 - 🚧 External agent adapters (`Codex`, `Claude Code`, `GitHub Copilot`), MCP client, and scheduler
 - 🚧 Single-installer packaging for macOS (arm64/x64) and Windows (x64)
