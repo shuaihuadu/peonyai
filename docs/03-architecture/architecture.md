@@ -1,5 +1,5 @@
 ---
-id: architecture-peonyai-local-workbench
+id: architecture-peonyai-desktop-agent
 stage: H2
 status: draft
 authors:
@@ -9,20 +9,18 @@ reviewers: []
 created: 2026-12-05
 updated: 2026-12-06
 upstream:
-  - REQ-peonyai-local-workbench
+  - REQ-peonyai-desktop-agent
 downstream:
-  - detailed-design-peonyai-local-workbench
+  - detailed-design-peonyai-desktop-agent
 ---
 
 # Peony AI · 架构设计
 
-> 本文档定义 Peony AI 的总体架构、客户端双进程模型、.NET 11 多项目拓扑、可插拔多智能体边界、MCP/Skills/定时调度架构、安全边界与单安装包分发方案。`status` 与 `reviewers` 由 Owner 人工确认，AI 不代签。
+> 本文档定义 Peony AI 桌面 Agent 应用的总体架构、客户端双进程模型、.NET 11 多项目拓扑、多 Agent 运行时与模型 Provider 接入架构、Skills/MCP/内置 Tools/定时调度设计以及三平台打包分发方案。`status` 与 `reviewers` 由 Owner 人工确认，AI 不代签。
 
-## 1. 总体架构（客户端双进程模式）
+## 1. 总体架构
 
-与 Codex App、Claude Code Desktop、GitHub Copilot Agent Mode、Gemini CLI 等本机工作台一致，Peony AI 将 **Agent 编排循环、工具执行、文件备份、MCP 客户端、定时调度与会话持久化全部放在用户本机客户端**，仅大模型推理访问云端 API 或本机 Ollama。
-
-客户端采用 **Electron 桌面壳 + 内嵌 .NET 11 自包含本地宿主（Sidecar）** 双进程架构，零 Docker、零外部数据库，用户安装单包即可运行。
+Peony AI 是跨平台桌面 Agent 应用（Windows / Linux / macOS），采用 **Electron 桌面前端 + 内嵌 .NET 11 自包含宿主（Sidecar）** 的双进程架构：所有 Agent 编排循环、工具执行、文件备份、Skills 加载、MCP 客户端、定时调度与 SQLite 持久化都在本机宿主运行，大模型推理按用户配置的 Provider 调用云端或本机兼容接口。
 
 ```mermaid
 flowchart TB
@@ -33,19 +31,22 @@ flowchart TB
         Renderer <--> Preload <--> Main
     end
 
-    subgraph Host[".NET 11 内嵌本地宿主 (src/core/PeonyAI)"]
+    subgraph Host[".NET 11 内嵌宿主 (src/core/PeonyAI)"]
         Api["本地 HTTP + SSE 服务<br/>127.0.0.1 随机端口 + 启动 Token"]
-        Orchestrator["任务编排 / 审批代理 / FileGuard 备份 / 定时调度 / Skill 扫描 / MCP 客户端"]
-        Store["SQLite 本地库 (peonyai.db, WAL) + 本地备份目录"]
-        Abs["PeonyAI.Abstractions<br/>IAgentAdapter / AgentRunEvent / IApprovalBroker"]
-        Maf["内置智能体 Peony + 自定义智能体<br/>Microsoft Agent Framework + Microsoft.Extensions.AI"]
+        Orchestrator["任务编排 / 审批代理 / FileGuard 备份 / 定时调度 / Skill 扫描 / MCP 客户端 / 内置 Tools"]
+        Store["SQLite (peonyai.db, WAL) + 本地文件备份"]
+        Models["模型 Provider 层<br/>OpenAI Chat Completion / Claude Messages / OpenAI 兼容端点"]
+        Abs["PeonyAI.Abstractions<br/>IAgentAdapter / AgentRunEvent / IApprovalBroker / IBuiltInTool"]
+        Maf["默认内置 Peony Agent + 自定义 Agent<br/>Microsoft Agent Framework (MAF)"]
     end
 
-    subgraph Adapters["可插拔外部智能体适配器"]
+    subgraph Runtimes["可插拔外部 Agent 运行时适配器"]
         Codex["PeonyAI.Codex"]
         Claude["PeonyAI.ClaudeCode"]
         Copilot["PeonyAI.GithubCopilot"]
-        Future["PeonyAI.XXXXX (ACP / Gemini CLI / 其他)"]
+        Pi["PeonyAI.PiAgent"]
+        Antigravity["PeonyAI.Antigravity"]
+        Future["PeonyAI.XXXXX"]
     end
 
     Renderer -->|HTTP REST + SSE| Api
@@ -54,96 +55,94 @@ flowchart TB
     Orchestrator --> Store
     Orchestrator --> Abs
     Abs -.-> Maf
-    Abs -.-> Codex
-    Abs -.-> Claude
-    Abs -.-> Copilot
-    Abs -.-> Future
+    Maf --> Models
+    Abs -.-> Codex & Claude & Copilot & Pi & Antigravity & Future
 ```
 
 ## 2. 后端项目拓扑（.NET 11）
 
-后端统一使用 `.NET 11`（`net11.0`），采用**纯抽象层 + 本地宿主与默认实现 + 独立外部智能体适配器库**的清晰分层：
+后端统一使用 `.NET 11`（`net11.0`），采用**核心抽象层 + 主宿主与内置 Peony Agent + 独立外部运行时适配器库**的分层结构：
 
 ```text
 src/core/
-├── PeonyAI.Abstractions/       # 纯抽象层：IAgentAdapter、统一事件流、审批、工具/Skill/MCP 契约
-├── PeonyAI/                    # 宿主与默认实现：MAF 内置 Peony、自定义智能体、定时任务、SQLite、HTTP/SSE API
-├── PeonyAI.Codex/              # Codex 适配器（仅依赖 PeonyAI.Abstractions）
-├── PeonyAI.ClaudeCode/         # Claude Code 适配器（仅依赖 PeonyAI.Abstractions）
-├── PeonyAI.GithubCopilot/      # GitHub Copilot 适配器（仅依赖 PeonyAI.Abstractions）
-└── PeonyAI.XXXXX/              # 未来可扩展的其他智能体适配器
+├── PeonyAI.Abstractions/       # 纯抽象层：IAgentAdapter、统一事件流、审批、内置 Tools/Skills/MCP 契约
+├── PeonyAI/                    # 主宿主与默认实现：MAF Peony Agent、模型 Provider、自定义 Agent、定时调度、SQLite、HTTP/SSE API
+├── PeonyAI.Codex/              # Codex 运行时适配器（仅依赖 PeonyAI.Abstractions）
+├── PeonyAI.ClaudeCode/         # Claude Code 运行时适配器（仅依赖 PeonyAI.Abstractions）
+├── PeonyAI.GithubCopilot/      # GitHub Copilot 运行时适配器（仅依赖 PeonyAI.Abstractions）
+├── PeonyAI.PiAgent/            # Pi Agent 运行时适配器（仅依赖 PeonyAI.Abstractions）
+├── PeonyAI.Antigravity/        # Google Antigravity 运行时适配器（仅依赖 PeonyAI.Abstractions）
+└── PeonyAI.XXXXX/              # 未来可扩展的其他 Agent 运行时
 ```
 
 ### 2.1 依赖规则
 
-1. **单向依赖**：所有 `PeonyAI.<Adapter>` 项目**只能引用 `PeonyAI.Abstractions`** 及自身所需的轻量化协议/进程辅助库，禁止反向引用 `PeonyAI` 或互相引用。
-2. **宿主装配**：`PeonyAI` 引用 `PeonyAI.Abstractions` 和各适配器项目，通过 DI 扩展方法（`AddPeonyAICodex()`、`AddPeonyAIClaudeCode()`、`AddPeonyAIGithubCopilot()`）统一注册为 `IEnumerable<IAgentAdapter>`。
-3. **MAF 隔离**：`Microsoft.Agents.AI.*` 仅存在于 `PeonyAI` 的内置智能体模块中，不向 `PeonyAI.Abstractions` 或外部智能体适配器泄漏。
+1. **单向依赖**：所有 `PeonyAI.<Runtime>` 适配器项目**只能引用 `PeonyAI.Abstractions`** 及自身所需的轻量化协议/进程工具，禁止反向引用 `PeonyAI` 或互相引用。
+2. **宿主装配**：`PeonyAI` 通过 DI 扩展方法（如 `AddPeonyAICodex()`、`AddPeonyAIClaudeCode()`、`AddPeonyAIGithubCopilot()`、`AddPeonyAIPiAgent()`、`AddPeonyAIAntigravity()`）统一注册为 `IEnumerable<IAgentAdapter>`。
+3. **MAF 隔离**：`Microsoft.Agents.AI.*` 仅存在于 `PeonyAI` 内置 Agent 模块中，不向 `PeonyAI.Abstractions` 或外部运行时适配器泄漏。
 
-## 3. 多智能体与扩展能力架构
+## 3. 核心子系统架构
 
-### 3.1 内置智能体 `Peony` 与自定义智能体（MAF）
+### 3.1 内置 Peony Agent 与自定义 Agent（MAF）
 
-- 基于 `Microsoft.Agents.AI` + `Microsoft.Extensions.AI` 构建自主 Agent 循环。
-- **模型直连层（`IChatClient`）**：直连 OpenAI、Anthropic、Azure OpenAI、本机 Ollama 及自定义 OpenAI 兼容端点，无需 LiteLLM 容器。
-- **自定义智能体**：用户在「设置 → 智能体」双栏工坊中配置的名称、简介、配色、目标模型、工作说明与启用技能，运行时直接组装为定制版 MAF `AIAgent` 实例，并自动出现在主页的智能体切换器与定时任务选择器中。
-- **内置知识工作工具集（`AIFunction`）**：
-  - 文件夹安全读写工具（列目录、读文本、精准修改、写入、全文检索，强制路径边界校验）
-  - 办公文档与表格工具（基于 `ClosedXML`、`DocumentFormat.OpenXml`、`PdfPig` 处理 CSV/XLSX/DOCX/PDF/Markdown）
-  - 受控脚本执行工具（Python / Node / Shell，带工作目录限制、超时控制与审批拦截）
-  - 联网检索与网页抓取工具（受「常用工具」开关控制）
+- 默认使用 **Microsoft Agent Framework（MAF）** + `Microsoft.Extensions.AI` 构建 **Peony Agent**。
+- 用户在「设置 → 智能体」中创建的自定义 Agent（名称、简介、配色、模型、指令与启用技能）同样由 MAF 动态装配为 `AIAgent` 实例。
 
-### 3.2 多路径 Skills 与 MCP 服务架构
+### 3.2 多模型 Provider 接入层
 
-- **多路径 Skills 引擎**：支持用户在「技能和工具 → 技能目录」配置多个本地文件夹（默认 `~/.peonyai/skills`，可自由添加如 `~/.agents/skills` 等多路径）。扫描解析各目录下的 `SKILL.md`（YAML frontmatter + 正文指令），支持单独启停路径与单技能开关。
-- **MCP 客户端**：在 `PeonyAI` 中集成官方 .NET MCP Client（`ModelContextProtocol`），支持 **本地进程（Stdio）** 与 **远程地址（Streamable HTTP / SSE）** 接入；已启用的 MCP 服务工具动态包装为 `AIFunction` 注入 MAF，并受同样的审批与安全边界约束。
+基于 `Microsoft.Extensions.AI.IChatClient` 统一屏蔽不同协议差异，内置三类核心 Provider 适配：
+- **OpenAI Chat Completion**：直连 OpenAI 官方 `/v1/chat/completions`（含 Azure OpenAI）。
+- **Claude Messages**：直连 Anthropic 官方 `/v1/messages`（支持原生思考、工具调用与流式增量）。
+- **OpenAI Chat Completion 兼容接口**：支持自定义 `BaseUrl` + `ApiKey` + `ModelId`，覆盖 Ollama、DeepSeek、智谱、Qwen、自建代理网关等所有兼容服务。
 
-### 3.3 外部智能体适配机制
+### 3.3 外部 Agent 运行时适配机制
 
-每个外部智能体适配器负责三件事：
+每个外部运行时适配器实现统一的 `IAgentAdapter` 接口，负责：
+1. **本机可用性探测**：检测 CLI/本地运行时是否已安装，返回版本号或安装提示；未安装时在前端置灰，不影响内置 `Peony Agent` 使用。
+2. **协议桥接与事件映射**：以目标文件夹为工作目录启动或连接运行时，将各自原生协议（如 Codex `app-server` JSON-RPC / `exec --json`、Claude Code `stream-json`、Copilot CLI/SDK、Pi Agent / Antigravity 协议）实时转换为统一的 `AgentRunEvent` 流。
+3. **会话续跑与进程树回收**：记录外部 `ExternalSessionId` 支持多轮追问；取消、超时或退出时回收整个进程树（`Kill(entireProcessTree: true)`）。
 
-1. **可用性探测**：检测本机 CLI 可执行文件是否在 `PATH`（或用户自定义路径）中可用，返回版本与安装指引；未安装时仅在切换器中置灰，不影响内置 `Peony` 使用。
-2. **进程托管与协议转换**：以绑定文件夹为 `WorkingDirectory` 启动子进程，将原生流式协议实时映射为统一 `AgentRunEvent`：
-   - **Codex**：优先对接 `codex app-server`（JSON-RPC over stdio，支持双向流式与原生审批），必要时回退 `codex exec --json`。
-   - **Claude Code**：对接 `claude -p --verbose --output-format stream-json`，透传 `--resume <session_id>` 支持多轮续跑。
-   - **GitHub Copilot**：对接 Copilot CLI / Copilot SDK（ACP / JSON-RPC 流式桥接）。
-3. **会话与进程树回收**：记录外部 `ExternalSessionId` 支持多轮追问；收到取消信号、超时或应用退出时统一 `Kill(entireProcessTree: true)`。
+### 3.4 系统内置 Tools、本机 Skills 与本机 MCP
 
-### 3.4 定时任务调度引擎
+- **系统内置 Tools**：通过统一的 `IBuiltInToolProvider` / `AIFunction` 注册机制保留并管理系统内置工具（具体工具列表可按业务需求演进，如文件夹读写与搜索、办公文档/表格处理、受控脚本执行、联网检索等），每个内置工具均可独立启停并受协作模式与审批策略约束。
+- **本机 Skills**：支持配置多个本地 Skill 目录（默认 `~/.peonyai/skills`，可新增如 `~/.agents/skills` 或任意本机路径），扫描解析 `SKILL.md` 并按需注入 Agent 上下文。
+- **本机 MCP**：集成官方 .NET MCP Client（`ModelContextProtocol`），支持 **本地进程（Stdio）** 与 **远程地址（Streamable HTTP / SSE）**，发现的 MCP 工具自动包装为 `AIFunction` 供 Agent 调用。
 
-- 在 `PeonyAI` 宿主内运行 `BackgroundService`（`ScheduleRunnerService`），按分钟轮询到期计划（每天 / 工作日 / 每周 / 每月）。
-- 到点或手动「立即运行」时，通过同一套 `IAgentAdapter.RunAsync` 管道执行任务，将结果写入目标文件夹并在 `schedule_runs` 中保存执行摘要；默认采用非阻塞的文件夹内安全编辑策略。
+### 3.5 定时任务调度引擎
 
-## 4. 本地存储与文件安全备份
+- 在 `PeonyAI` 宿主内运行 `BackgroundService`（`ScheduleRunnerService`），按计划周期触发目标 Agent 与文件夹任务，并将结果摘要落库到 `schedule_runs`。
 
-- **SQLite 本地库（`Microsoft.Data.Sqlite` + WAL）**：位于用户数据目录（macOS `~/Library/Application Support/PeonyAI/peonyai.db`，Windows `%APPDATA%\PeonyAI\peonyai.db`），轻量无重型 ORM 启动开销，适合单文件自包含发布。
-- **无 Git 依赖的文件备份与一键恢复（`FileGuardService`）**：
-  - 任何修改或删除目标文件夹文件的操作前，按内容哈希将原文件备份到 `userData/checkpoints/<taskId>/`，并在 SQLite 记录 `file_changes` 与轻量 diff 摘要。
-  - 用户点击单文件「恢复」或「全部恢复原样」时按逆序还原原文件或删除本次新建文件。
+## 4. 本地数据存储与用户信息（无登录）
+
+- **本地 SQLite（`Microsoft.Data.Sqlite` + WAL）**：存放在各平台标准用户数据目录：
+  - macOS：`~/Library/Application Support/PeonyAI/peonyai.db`
+  - Windows：`%APPDATA%\PeonyAI\peonyai.db`
+  - Linux：`${XDG_CONFIG_HOME:-~/.config}/PeonyAI/peonyai.db`
+- **本地用户信息**：不设计登录与账号鉴权；用户信息（称呼、角色、沟通偏好、背景与多身份切换）保存在本地 `profiles` 表中，并在执行任务时注入 Agent 上下文。
+- **文件安全与一键恢复（`FileGuardService`）**：修改或删除目标文件夹文件前自动按内容哈希备份到 `userData/checkpoints/<taskId>/`，支持单文件与整任务一键恢复。
 
 ## 5. 前端与桌面端架构
 
 - **Renderer（React 19 + Vite + TypeScript + Zustand）**：
-  - 固定最左侧 `60px` 一级图标栏（主页 / 技能和工具 / 定时任务 / 设置；底部固定语言切换 / 主题切换 / 头像）。
-  - 技能和工具、定时任务、设置均采用统一的「左侧二级菜单 + 右侧全页内容区」布局，无重型弹窗。
-  - 所有反馈提示统一展示在右下角 Toast；固定 UI 文案通过 `zh-CN` / `en-US` 集中词典维护。
+  - 最左侧固定 `60px` 一级图标栏（主页 / 技能和工具 / 定时任务 / 设置 + 底部语言切换 / 主题切换 / 头像）。
+  - 技能和工具、定时任务、设置均采用「左侧二级菜单 + 右侧全页内容区」布局；轻提示统一在右下角展示。
+  - 所有固定 UI 文案走集中双语资源（`zh-CN` / `en-US`）。
 - **Main + Preload（Electron）**：
   - 保持 `contextIsolation: true`、`nodeIntegration: false`、`sandbox: true`。
-  - 仅通过 `contextBridge` 暴露原生能力：系统目录选择、用默认软件打开文件/目录（`shell.openPath`）、系统钥匙串（`safeStorage`）读写密钥、获取本地宿主地址与启动 Token。
-  - 托管内嵌 `.NET 11` 可执行文件生命周期：分配随机空闲端口与一次性 Token，轮询 `/healthz` 就绪后打开窗口；退出时优雅停止并清理子进程树。
+  - 暴露原生目录选择、`shell.openPath`、系统钥匙串（`safeStorage`）读写密钥，并托管内嵌 `.NET 11` 宿主生命周期。
 
 ## 6. 安全边界
 
-1. **本机通信保护**：本地宿主仅绑定 `127.0.0.1` 随机端口，除 `/healthz` 外所有请求均校验 `X-PeonyAI-Token` 请求头，防止本机其他网页或进程越权调用。
-2. **文件夹路径隔离**：所有文件工具强制规范化路径（`Path.GetFullPath`）并校验位于当前任务绑定文件夹根目录内，防止 `..` 路径穿越；跨目录访问必须走确认审批。
-3. **凭据隔离**：模型 API Key 与外部连接 Token 仅通过 Electron `safeStorage`（macOS Keychain / Windows DPAPI）加密保存，按需注入本地宿主内存，不落明文配置或 SQLite。
-4. **执行超时与防失控**：所有脚本、MCP 本地进程与外部 CLI 子进程均强制设置超时、取消令牌与进程树回收，避免僵尸进程。
+1. **本机通信保护**：本地宿主仅绑定 `127.0.0.1` 随机端口，除 `/healthz` 外所有请求均校验 `X-PeonyAI-Token`。
+2. **目录边界控制**：所有文件工具强制校验 `Path.GetFullPath` 落在当前任务绑定文件夹内，越界操作必须审批。
+3. **凭据隔离**：模型 API Key 与外部连接密钥仅经 Electron `safeStorage`（macOS Keychain / Windows DPAPI / Linux libsecret）加密保存，不落明文配置。
+4. **子进程可控**：所有脚本、MCP 进程与外部运行时子进程强制配置超时与取消回收，避免僵尸进程。
 
-## 7. 客户端打包与分发
+## 7. 三平台打包与分发（Windows / Linux / macOS）
 
-- **后端自包含发布**：使用 `dotnet publish src/core/PeonyAI/PeonyAI.csproj -c Release -r <rid> --self-contained true -p:PublishSingleFile=true`（或 ReadyToRun），产出不依赖用户预装 .NET 11 的可执行文件。
-- **Electron 集成**：通过 `electron-builder` 的 `extraResources` 将对应架构的 `PeonyAI` 发布产物打入安装包资源目录（不打入 `asar`）。
-- **目标产物**：
-  - macOS：`mac-arm64`（`.dmg` / `.zip`）与 `mac-x64` 分别构建（避免 Universal 合并原生 .NET 二进制冲突）
-  - Windows：`win-x64`（NSIS `.exe` 安装包）
-- **数据与升级分离**：应用更新仅替换程序本体，用户数据目录中的 SQLite、文件备份与配置保持向后兼容并自动迁移。
+- **后端自包含发布**：使用 `dotnet publish src/core/PeonyAI/PeonyAI.csproj -c Release -r <rid> --self-contained true -p:PublishSingleFile=true` 生成各平台无运行时依赖的可执行文件。
+- **Electron 集成**：通过 `electron-builder` 的 `extraResources` 将对应平台发布产物打入安装包：
+  - **Windows**：`win-x64`（NSIS `.exe` 安装包）
+  - **macOS**：`osx-arm64`、`osx-x64`（`.dmg` / `.zip` 分别构建）
+  - **Linux**：`linux-x64`（`.AppImage` / `.deb` / `.rpm`）
+- **数据与升级分离**：应用升级不覆盖用户数据目录中的 SQLite 数据库、用户信息与文件备份。
