@@ -14,10 +14,12 @@
   "scripts": {
     "dev": "node scripts/run-electron-vite.mjs dev",
     "build": "tsc -b && electron-vite build",
-    "dist": "npm run build && electron-builder",
-    "dist:win": "npm run build && electron-builder --win nsis msi --x64",
-    "dist:mac": "npm run build && electron-builder --mac dmg zip --universal",
-    "dist:linux": "npm run build && electron-builder --linux AppImage deb --x64",
+    "publish:host": "node scripts/publish-local-host.mjs",
+    "dist": "npm run publish:host && npm run build && electron-builder",
+    "dist:win": "node scripts/publish-local-host.mjs --rid win-x64 && npm run build && electron-builder --win nsis --x64",
+    "dist:mac:arm64": "node scripts/publish-local-host.mjs --rid osx-arm64 && npm run build && electron-builder --mac dmg zip --arm64",
+    "dist:mac:x64": "node scripts/publish-local-host.mjs --rid osx-x64 && npm run build && electron-builder --mac dmg zip --x64",
+    "dist:linux": "node scripts/publish-local-host.mjs --rid linux-x64 && npm run build && electron-builder --linux AppImage deb rpm --x64",
     "lint": "eslint .",
     "preview": "electron-vite preview",
     "test": "vitest run",
@@ -74,6 +76,12 @@
       "package.json",
       "!node_modules/**/*"
     ],
+    "extraResources": [
+      {
+        "from": "resources/local-host",
+        "to": "local-host"
+      }
+    ],
     "mac": {
       "category": "public.app-category.productivity",
       "icon": "public/logo.png",
@@ -81,13 +89,15 @@
         {
           "target": "dmg",
           "arch": [
-            "universal"
+            "arm64",
+            "x64"
           ]
         },
         {
           "target": "zip",
           "arch": [
-            "universal"
+            "arm64",
+            "x64"
           ]
         }
       ]
@@ -97,12 +107,6 @@
       "target": [
         {
           "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        },
-        {
-          "target": "msi",
           "arch": [
             "x64"
           ]
@@ -122,6 +126,12 @@
         },
         {
           "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "rpm",
           "arch": [
             "x64"
           ]
