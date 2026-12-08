@@ -1,11 +1,5 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using System.ClientModel;
-using Anthropic;
-using Microsoft.Extensions.AI;
-using OpenAI;
-using PeonyAI.Abstractions.Models;
-
 namespace PeonyAI.Models;
 
 /// <summary>

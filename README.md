@@ -25,9 +25,11 @@ Built with **Electron + React + .NET 11 + [Microsoft Agent Framework](https://gi
 ```text
 src/
 ├── app/desktop/                # Electron + React 19 + Vite + TypeScript desktop app
+├── webapi/
+│   └── PeonyAI.Api/            # ASP.NET Core executable host: HTTP/SSE, authentication, dependency composition
 └── core/
     ├── PeonyAI.Abstractions/   # Core contracts (IAgentAdapter, events, approvals, tools, skills, MCP)
-    ├── PeonyAI/                # .NET 11 host, built-in Peony Agent (MAF), model providers, SQLite, scheduler
+    ├── PeonyAI/                # Core library: built-in Peony Agent (MAF), model providers, SQLite, scheduler
     ├── PeonyAI.Codex/          # Codex runtime adapter (planned)
     ├── PeonyAI.ClaudeCode/     # Claude Code runtime adapter (planned)
     ├── PeonyAI.GithubCopilot/  # GitHub Copilot runtime adapter (planned)

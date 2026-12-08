@@ -65,7 +65,7 @@ const startLocalSidecar = async (): Promise<void> => {
     localSidecarUrl = `http://127.0.0.1:${port}`;
     localSidecarToken = randomBytes(24).toString("hex");
 
-    const executableName = process.platform === "win32" ? "PeonyAI.exe" : "PeonyAI";
+    const executableName = process.platform === "win32" ? "PeonyAI.Api.exe" : "PeonyAI.Api";
     const executablePath = join(process.resourcesPath, "local-host", executableName);
 
     localSidecarProcess = spawn(executablePath, [], {

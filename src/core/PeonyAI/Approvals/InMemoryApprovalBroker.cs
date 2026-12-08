@@ -1,8 +1,5 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using System.Collections.Concurrent;
-using PeonyAI.Abstractions.Approvals;
-
 namespace PeonyAI.Approvals;
 
 /// <summary>

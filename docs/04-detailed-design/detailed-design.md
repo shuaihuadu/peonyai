@@ -64,37 +64,38 @@ src/core/PeonyAI.Abstractions/
 
 #### `AgentRunRequest`
 
-| 字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `TaskId` | `Guid` | 当前任务 ID |
-| `FolderPath` | `string` | 已规范化的本机文件夹绝对路径 |
-| `Prompt` | `string` | 本轮用户输入 |
-| `ExecutionMode` | `ExecutionMode` | `PlanOnly`（仅分析建议）/ `AskBeforeEdit`（修改前询问）/ `AutoHandle`（直接代办） |
-| `ModelProviderId` | `string?` | 指定模型 Provider 配置 ID（内置 `Peony Agent` 及自定义 Agent 使用） |
-| `ModelId` | `string?` | 指定模型名称 |
-| `CustomAgent` | `CustomAgentDefinition?` | 自定义 Agent 的名称、指令与启用技能清单 |
-| `ProfileContext` | `string?` | 本地用户信息摘要（称呼、角色、沟通偏好与背景） |
-| `ExternalSessionId` | `string?` | 外部 Agent 运行时的会话 ID，用于多轮续跑 |
-| `ContextFiles` | `IReadOnlyList<string>` | 用户引用的文件相对路径 |
+| 字段                | 类型                     | 说明                                                                              |
+| ------------------- | ------------------------ | --------------------------------------------------------------------------------- |
+| `TaskId`            | `Guid`                   | 当前任务 ID                                                                       |
+| `FolderPath`        | `string`                 | 已规范化的本机文件夹绝对路径                                                      |
+| `Prompt`            | `string`                 | 本轮用户输入                                                                      |
+| `ExecutionMode`     | `ExecutionMode`          | `PlanOnly`（仅分析建议）/ `AskBeforeEdit`（修改前询问）/ `AutoHandle`（直接代办） |
+| `ModelProviderId`   | `string?`                | 指定模型 Provider 配置 ID（内置 `Peony Agent` 及自定义 Agent 使用）               |
+| `ModelId`           | `string?`                | 指定模型名称                                                                      |
+| `CustomAgent`       | `CustomAgentDefinition?` | 自定义 Agent 的名称、指令与启用技能清单                                           |
+| `ProfileContext`    | `string?`                | 本地用户信息摘要（称呼、角色、沟通偏好与背景）                                    |
+| `ExternalSessionId` | `string?`                | 外部 Agent 运行时的会话 ID，用于多轮续跑                                          |
+| `ContextFiles`      | `IReadOnlyList<string>`  | 用户引用的文件相对路径                                                            |
 
 #### `AgentRunEvent`（统一多态事件流）
 
-| 事件类型 | 关键载荷 | 用途 |
-| --- | --- | --- |
-| `TextDelta` | `Delta` | 助手正文流式增量 |
-| `StepUpdated` | `StepId`、`Summary`、`Detail`、`Completed` | 渲染对话中的可折叠执行步骤 |
-| `ApprovalRequired` | `ApprovalId`、`Title`、`Description`、`Preview` | 暂停执行并弹出确认卡片 |
+| 事件类型           | 关键载荷                                                     | 用途                                 |
+| ------------------ | ------------------------------------------------------------ | ------------------------------------ |
+| `TextDelta`        | `Delta`                                                      | 助手正文流式增量                     |
+| `StepUpdated`      | `StepId`、`Summary`、`Detail`、`Completed`                   | 渲染对话中的可折叠执行步骤           |
+| `ApprovalRequired` | `ApprovalId`、`Title`、`Description`、`Preview`              | 暂停执行并弹出确认卡片               |
 | `ArtifactProduced` | `ArtifactId`、`Label`、`Path`、`Kind`（markdown/table/file） | 更新右侧「成果预览」及对话内快捷卡片 |
-| `FileChanged` | `ChangeId`、`RelativePath`、`ChangeType`、`DiffLines` | 更新右侧「文件改动」及一键恢复列表 |
-| `SessionBound` | `ExternalSessionId` | 保存外部智能体多轮续跑 ID |
-| `RunCompleted` | `Summary` | 标记本轮完成 |
-| `RunFailed` | `ErrorCode`、`Message` | 标记执行失败并返回可读说明 |
+| `FileChanged`      | `ChangeId`、`RelativePath`、`ChangeType`、`DiffLines`        | 更新右侧「文件改动」及一键恢复列表   |
+| `SessionBound`     | `ExternalSessionId`                                          | 保存外部智能体多轮续跑 ID            |
+| `RunCompleted`     | `Summary`                                                    | 标记本轮完成                         |
+| `RunFailed`        | `ErrorCode`、`Message`                                       | 标记执行失败并返回可读说明           |
 
 #### `IApprovalBroker`
 
 - `Task<ApprovalDecision> RequestApprovalAsync(ApprovalRequest request, CancellationToken cancellationToken = default)`：通过 `TaskCompletionSource<ApprovalDecision>` 挂起当前工具或适配器执行。
 - `bool SubmitDecision(Guid approvalId, ApprovalDecision decision)`：由 `POST /api/approvals/{approvalId}` 唤醒等待中的任务（`AllowOnce` / `AllowSession` / `Deny`）。
- `Peony Agent`、模型 Provider 与扩展实现（`src/core/PeonyAI`）
+
+## 2. API 宿主与核心服务
 
 ### 2.1 模块划分
 
@@ -117,22 +118,43 @@ src/core/PeonyAI/
 ├── Scheduling/
 │   └── ScheduleRunnerService.cs    # BackgroundService 分钟级定时触发与执行记录落库
 ├── Storage/
+│   ├── IWorkspaceStore.cs          # 工作空间持久化契约
 │   └── PeonySqliteStore.cs         # Microsoft.Data.Sqlite (WAL) 初始化、迁移与仓储
-└── Endpoints/                      # 本地 HTTP REST + SSE 端点分组
+└── Services/                       # 任务、工作空间、模型与扩展等应用服务
+
+src/webapi/PeonyAI.Api/
+├── Program.cs                      # 配置、依赖注入、初始化与中间件
+├── Controllers/                    # 按资源拆分的 MVC Controller Actions，承载 REST + SSE
+├── Endpoints/Requests/              # HTTP 请求 DTO，保留现有命名空间
+├── Models/
+│   └── AnthropicMessagesBridge.cs   # HTTP 请求翻译与兼容 JSON/SSE 响应
+└── Properties/launchSettings.json   # API 宿主开发启动配置
 ```
+
+`PeonyAI` 使用标准 .NET SDK 构建核心类库，仅引用 `PeonyAI.Abstractions` 项目，不引用 ASP.NET Core、API 或外部运行时适配器。`PeonyAI.Api` 使用 Web SDK 构建可执行宿主，引用核心类库与外部适配器并负责依赖装配；`AnthropicMessagesBridge` 因直接读写 `HttpContext` 留在 API 层，复用核心模型服务。
+
+跨核心服务与运行时适配器共享的业务 DTO、值对象和结果契约按业务模块放在 `PeonyAI.Abstractions`，不依赖 HTTP 或具体实现。仅用于 HTTP 绑定的请求 DTO（如 `AddSkillPathRequest`、`ToggleEnabledRequest`）保留在 API 项目，Controller 提取参数后调用核心服务，不因类型为 `public` 就上移到抽象层。
+
+共享契约包括任务与事件记录、Agent 目录与可用状态、Agent 安装与更新结果、本机运行环境状态与安装结果、模型连接测试结果和通用操作结果；分别归入抽象层的 `Tasks`、`Agents`、`Extensions`、`Models` 与 `Operations` 目录。HTTP 专用健康检查响应 `HostHealth` 放在 API 的 `Endpoints/Responses`，其响应构造服务也由 API 持有；各运行时适配器专有的协议帧不作为全局共享 DTO 上移。
+
+API 项目的 `Program.cs` 仅负责配置、依赖注入、宿主初始化、中间件和 `MapControllers()`。Controller 负责路由、请求校验、HTTP 状态与事件流输出；核心应用服务负责上下文组合、配置归一化及操作编排，通过 `IWorkspaceStore` 访问持久化。审批、工具和协议兼容接口复用已有专门服务，SQLite 实现和数据结构不因程序集拆分而改变。
+
+Electron 发布与启动 `PeonyAI.Api` 宿主（Windows 可执行文件为 `PeonyAI.Api.exe`）；核心 `PeonyAI.dll` 随宿主发布，不单独启动。HTTP 集成测试通过 API Controller 所在程序集定位入口，避免启动核心类库。现有类型命名空间、环境变量与数据目录保持不变。
+
+迁移保留现有 URL、JSON 字段与数字枚举、业务错误响应、201/202 的 `Location` 和 SSE 序号、帧格式及逐条刷新。MVC 不自动将空错误响应转换为 Problem Details；绑定失败保留空 400，必要请求体缺失与非空请求体媒体类型错误分别保持 400 与 415，恢复接口继续允许空请求体。
 
 ### 2.2 外部 Agent 运行时适配器规范与落地建议
 
 各适配器项目仅依赖 `PeonyAI.Abstractions`，并通过静态扩展方法注册：
 
-| 项目 | 扩展方法 | 是否有官方 .NET SDK | 推荐协议与落地方式 |
-| --- | --- | --- | --- |
-| `PeonyAI.GithubCopilot` | `AddPeonyAIGithubCopilot()` | 有（`GitHub.Copilot.SDK`） | 优先集成官方 `GitHub.Copilot.SDK`（或 Copilot CLI ACP / JSON-RPC），原生支持流式与工具审批 |
-| `PeonyAI.Codex` | `AddPeonyAICodex()` | 无（仅 TS SDK） | 进程外子进程对接 `codex app-server`（JSON-RPC 2.0 over stdio，双向流式与审批），简单场景回退 `codex exec --json` |
-| `PeonyAI.ClaudeCode` | `AddPeonyAIClaudeCode()` | 无（仅 TS / Python SDK） | 进程外子进程对接 `claude -p --verbose --output-format stream-json`（提取 `session_id` 并通过 `--resume` 续跑） |
-| `PeonyAI.PiAgent` | `AddPeonyAIPiAgent()` | 无（Node/TS 生态） | 进程外子进程对接 `pi --mode rpc`（JSON-RPC over stdio） |
-| `PeonyAI.Antigravity` | `AddPeonyAIAntigravity()` | 无（暂无公开 SDK） | 先保留适配器占位与可用性探测，待官方开放 CLI / ACP 协议后接入 |
-| `PeonyAI.XXXXX` | `AddPeonyAI<Name>()` | 按需 | 实现 `IAgentAdapter`（或复用 ACP / Stdio JSON-RPC 基座）并注册后自动出现在前端切换列表中 |
+| 项目                    | 扩展方法                    | 是否有官方 .NET SDK           | 推荐协议与落地方式                                                                                               |
+| ----------------------- | --------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `PeonyAI.GithubCopilot` | `AddPeonyAIGithubCopilot()` | 有（`Microsoft.Copilot.SDK`） | 集成官方 `Microsoft.Copilot.SDK`，显式通过 stdio 子进程启动 SDK 配套运行时，保留进程隔离、流式事件与工具审批     |
+| `PeonyAI.Codex`         | `AddPeonyAICodex()`         | 无（仅 TS SDK）               | 进程外子进程对接 `codex app-server`（JSON-RPC 2.0 over stdio，双向流式与审批），简单场景回退 `codex exec --json` |
+| `PeonyAI.ClaudeCode`    | `AddPeonyAIClaudeCode()`    | 无（仅 TS / Python SDK）      | 进程外子进程对接 `claude -p --verbose --output-format stream-json`（提取 `session_id` 并通过 `--resume` 续跑）   |
+| `PeonyAI.PiAgent`       | `AddPeonyAIPiAgent()`       | 无（Node/TS 生态）            | 进程外子进程对接 `pi --mode rpc`（JSON-RPC over stdio）                                                          |
+| `PeonyAI.Antigravity`   | `AddPeonyAIAntigravity()`   | 无（暂无公开 SDK）            | 先保留适配器占位与可用性探测，待官方开放 CLI / ACP 协议后接入                                                    |
+| `PeonyAI.XXXXX`         | `AddPeonyAI<Name>()`        | 按需                          | 实现 `IAgentAdapter`（或复用 ACP / Stdio JSON-RPC 基座）并注册后自动出现在前端切换列表中                         |
 
 #### 无官方 .NET SDK 时的行业最佳实践（统一进程基座）
 
@@ -160,6 +182,10 @@ erDiagram
         TEXT role
         TEXT tone
         TEXT bio
+        INTEGER is_active
+        TEXT updated_at
+    }
+
     model_providers {
         TEXT id PK
         TEXT name
@@ -176,10 +202,6 @@ erDiagram
         TEXT description
         TEXT accent_color
         TEXT model_provider_id
-        TEXT id PK
-        TEXT name
-        TEXT description
-        TEXT accent_color
         TEXT model_id
         TEXT instructions
         TEXT skill_ids_json
@@ -268,9 +290,8 @@ erDiagram
         TEXT id PK
         TEXT schedule_id FK
         TEXT status
-        TEXT summary `Peony`、自定义 Agent 与外部运行时及本机可用性 |
-| 自定义智能体 | `POST /api/agents/custom` / `PUT /api/agents/custom/{id}` / `DELETE /api/agents/custom/{id}` | 创建、编辑、删除自定义 Agent |
-| 模型 Provider | `GET /api/models/providers` / `POST /api/models/providers` / `PUT /api/models/providers/{id}` / `DELETE /api/models/providers/{id}` / `POST /api/models/providers/{id}/test` | 管理 OpenAI Chat Completion、Claude Messages 与兼容接口并测试连通性
+        TEXT summary
+        TEXT executed_at
     }
 ```
 
@@ -280,22 +301,22 @@ erDiagram
 
 本地宿主默认监听 `127.0.0.1:<port>`，除 `/healthz` 外所有 `/api/*` 请求均校验 `X-PeonyAI-Token`。
 
-| 分组 | 方法与路径 | 说明 |
-| --- | --- | --- |
-| 健康检查 | `GET /healthz` | 返回服务状态、版本与数据库路径 |
-| 智能体 | `GET /api/agents` | 列出内置、自定义与外部智能体及本机可用性 |
-| 自定义智能体 | `POST /api/agents/custom` / `PUT /api/agents/custom/{id}` / `DELETE /api/agents/custom/{id}` | 创建、编辑、删除自定义智能体 |
-| 文件夹 | `GET /api/folders` / `POST /api/folders` / `DELETE /api/folders/{id}` | 管理常用本地文件夹 |
-| 文件浏览 | `GET /api/folders/{id}/files` | 列出文件夹内文件（供输入框引用文件） |
-| 任务 | `GET /api/tasks` / `POST /api/tasks` / `POST /api/tasks/{id}/messages` / `POST /api/tasks/{id}/cancel` | 任务列表、创建启动、多轮追问、取消执行 |
-| 实时流 | `GET /api/tasks/{id}/events` | SSE 订阅任务实时事件流（支持 `afterSeq` 断线续传） |
-| 审批 | `POST /api/approvals/{approvalId}` | 提交确认决策（`allow_once` / `allow_session` / `deny`） |
-| 成果与恢复 | `GET /api/tasks/{id}/artifacts` / `GET /api/tasks/{id}/changes` / `POST /api/tasks/{id}/restore` | 获取成果、文件改动差异与单文件/全部恢复 |
-| 技能与目录 | `GET /api/skills` / `POST /api/skills/rescan` / `POST /api/skills/paths` / `PATCH /api/skills/paths/{id}` / `DELETE /api/skills/paths/{id}` | 多路径 Skill 目录管理、重新扫描与技能开关 |
-| 工具与连接 | `GET /api/tools` / `PATCH /api/tools/{id}` / `GET /api/connectors` / `PATCH /api/connectors/{id}` | 常用工具与外部连接开关 |
-| MCP 服务 | `GET /api/mcp` / `POST /api/mcp` / `POST /api/mcp/{id}/test` / `PATCH /api/mcp/{id}` / `DELETE /api/mcp/{id}` | MCP 服务增删改查、连通性测试与工具探测 |
-| 定时任务 | `GET /api/schedules` / `POST /api/schedules` / `PATCH /api/schedules/{id}` / `DELETE /api/schedules/{id}` / `POST /api/schedules/{id}/run` / `GET /api/schedules/runs` | 定时计划 CRUD、立即运行与历史执行记录 |
-| 个人资料与设置 | `GET /api/profiles` / `PUT /api/profiles/{id}` / `GET /api/settings` / `PUT /api/settings` | 个人资料多身份切换、模型配置与文件安全设置 |
+| 分组           | 方法与路径                                                                                                                                                             | 说明                                                    |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| 健康检查       | `GET /healthz`                                                                                                                                                         | 返回服务状态、版本与数据库路径                          |
+| 智能体         | `GET /api/agents`                                                                                                                                                      | 列出内置、自定义与外部智能体及本机可用性                |
+| 自定义智能体   | `POST /api/agents/custom` / `PUT /api/agents/custom/{id}` / `DELETE /api/agents/custom/{id}`                                                                           | 创建、编辑、删除自定义智能体                            |
+| 文件夹         | `GET /api/folders` / `POST /api/folders` / `DELETE /api/folders/{id}`                                                                                                  | 管理常用本地文件夹                                      |
+| 文件浏览       | `GET /api/folders/{id}/files`                                                                                                                                          | 列出文件夹内文件（供输入框引用文件）                    |
+| 任务           | `GET /api/tasks` / `POST /api/tasks` / `POST /api/tasks/{id}/messages` / `POST /api/tasks/{id}/cancel`                                                                 | 任务列表、创建启动、多轮追问、取消执行                  |
+| 实时流         | `GET /api/tasks/{id}/events`                                                                                                                                           | SSE 订阅任务实时事件流（支持 `afterSeq` 断线续传）      |
+| 审批           | `POST /api/approvals/{approvalId}`                                                                                                                                     | 提交确认决策（`allow_once` / `allow_session` / `deny`） |
+| 成果与恢复     | `GET /api/tasks/{id}/artifacts` / `GET /api/tasks/{id}/changes` / `POST /api/tasks/{id}/restore`                                                                       | 获取成果、文件改动差异与单文件/全部恢复                 |
+| 技能与目录     | `GET /api/skills` / `POST /api/skills/rescan` / `POST /api/skills/paths` / `PATCH /api/skills/paths/{id}` / `DELETE /api/skills/paths/{id}`                            | 多路径 Skill 目录管理、重新扫描与技能开关               |
+| 工具与连接     | `GET /api/tools` / `PATCH /api/tools/{id}` / `GET /api/connectors` / `PATCH /api/connectors/{id}`                                                                      | 常用工具与外部连接开关                                  |
+| MCP 服务       | `GET /api/mcp` / `POST /api/mcp` / `POST /api/mcp/{id}/test` / `PATCH /api/mcp/{id}` / `DELETE /api/mcp/{id}`                                                          | MCP 服务增删改查、连通性测试与工具探测                  |
+| 定时任务       | `GET /api/schedules` / `POST /api/schedules` / `PATCH /api/schedules/{id}` / `DELETE /api/schedules/{id}` / `POST /api/schedules/{id}/run` / `GET /api/schedules/runs` | 定时计划 CRUD、立即运行与历史执行记录                   |
+| 个人资料与设置 | `GET /api/profiles` / `PUT /api/profiles/{id}` / `GET /api/settings` / `PUT /api/settings`                                                                             | 个人资料多身份切换、模型配置与文件安全设置              |
 
 ## 5. Electron 进程边界与启动时序
 

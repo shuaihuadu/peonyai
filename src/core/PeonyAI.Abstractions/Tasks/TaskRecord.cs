@@ -1,7 +1,5 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using PeonyAI.Abstractions.Agents;
-
 namespace PeonyAI.Storage;
 
 /// <summary>

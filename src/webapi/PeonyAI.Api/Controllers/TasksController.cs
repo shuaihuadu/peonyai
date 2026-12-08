@@ -1,0 +1,119 @@
+// Copyright (c) ShuaiHua Du. All rights reserved.
+
+namespace PeonyAI.Controllers;
+
+/// <summary>任务管理与事件流接口。</summary>
+/// <param name="service">任务服务。</param>
+[ApiController]
+[Route("api/tasks")]
+public sealed class TasksController(TaskService service) : ControllerBase
+{
+    /// <summary>列出任务。</summary>
+    /// <param name="ct">取消令牌。</param>
+    /// <returns>任务列表。</returns>
+    [HttpGet]
+    public async Task<IActionResult> ListAsync(CancellationToken ct) => this.Ok(await service.ListAsync(ct).ConfigureAwait(false));
+
+    /// <summary>获取任务。</summary>
+    /// <param name="id">任务标识。</param>
+    /// <param name="ct">取消令牌。</param>
+    /// <returns>任务信息。</returns>
+    [HttpGet("{id:guid}")]
+    public async Task<IActionResult> GetAsync(Guid id, CancellationToken ct)
+    {
+        TaskRecord? task = await service.GetAsync(id, ct).ConfigureAwait(false);
+        return task is null ? this.NotFound() : this.Ok(task);
+    }
+
+    /// <summary>创建并启动任务。</summary>
+    /// <param name="request">任务请求。</param>
+    /// <param name="ct">取消令牌。</param>
+    /// <returns>已接受的任务或请求错误。</returns>
+    [HttpPost]
+    public async Task<IActionResult> CreateAsync([FromBody] CreateTaskRequest request, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.Prompt))
+        {
+            return this.BadRequest(new { error = "Prompt is required." });
+        }
+
+        OperationResult<TaskRecord> result = await service.CreateAsync(request.FolderId, request.Prompt, request.AgentId,
+            request.ExecutionMode, request.ModelProviderId, request.ModelId, request.ContextFiles, ct).ConfigureAwait(false);
+        return this.TaskResponse(result);
+    }
+
+    /// <summary>继续任务会话。</summary>
+    /// <param name="id">任务标识。</param>
+    /// <param name="request">消息请求。</param>
+    /// <param name="ct">取消令牌。</param>
+    /// <returns>已接受的任务或请求错误。</returns>
+    [HttpPost("{id:guid}/messages")]
+    public async Task<IActionResult> SendMessageAsync(Guid id, [FromBody] SendTaskMessageRequest request, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.Prompt))
+        {
+            return this.BadRequest(new { error = "Prompt is required." });
+        }
+
+        return this.TaskResponse(await service.SendMessageAsync(id, request.Prompt, request.ContextFiles, ct).ConfigureAwait(false));
+    }
+
+    /// <summary>取消任务。</summary>
+    /// <param name="id">任务标识。</param>
+    /// <returns>取消结果。</returns>
+    [HttpPost("{id:guid}/cancel")]
+    public IActionResult Cancel(Guid id) => service.Cancel(id) ? this.Ok(new { cancelled = true }) : this.NotFound();
+
+    /// <summary>订阅任务 SSE 事件。</summary>
+    /// <param name="id">任务标识。</param>
+    /// <param name="afterSeq">恢复订阅的序号。</param>
+    /// <param name="ct">取消令牌。</param>
+    /// <returns>事件流完成任务。</returns>
+    [HttpGet("{id:guid}/events")]
+    public async Task EventsAsync(Guid id, [FromQuery] long? afterSeq, CancellationToken ct)
+    {
+        this.Response.Headers.ContentType = "text/event-stream";
+        this.Response.Headers.CacheControl = "no-cache";
+        await foreach (TaskEventRecord evt in service.SubscribeAsync(id, afterSeq ?? 0, ct).ConfigureAwait(false))
+        {
+            string line = $"id: {evt.Seq.ToString(CultureInfo.InvariantCulture)}\nevent: {evt.EventType}\ndata: {evt.PayloadJson}\n\n";
+            await this.Response.WriteAsync(line, ct).ConfigureAwait(false);
+            await this.Response.Body.FlushAsync(ct).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>列出任务文件变更。</summary>
+    /// <param name="id">任务标识。</param>
+    /// <param name="ct">取消令牌。</param>
+    /// <returns>文件变更列表。</returns>
+    [HttpGet("{id:guid}/changes")]
+    public async Task<IActionResult> ListChangesAsync(Guid id, CancellationToken ct) =>
+        this.Ok(await service.ListChangesAsync(id, ct).ConfigureAwait(false));
+
+    /// <summary>恢复文件变更，空请求体表示恢复全部。</summary>
+    /// <param name="id">任务标识。</param>
+    /// <param name="request">可选恢复请求。</param>
+    /// <param name="ct">取消令牌。</param>
+    /// <returns>恢复数量。</returns>
+    [HttpPost("{id:guid}/restore")]
+    public async Task<IActionResult> RestoreAsync(Guid id, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] RestoreTaskChangesRequest? request, CancellationToken ct)
+    {
+        OperationResult<int> result = await service.RestoreAsync(id, request?.ChangeId, ct).ConfigureAwait(false);
+        if (result.IsMissing)
+        {
+            return result.Error is null ? this.NotFound() : this.NotFound(new { error = result.Error });
+        }
+
+        return this.Ok(new { restored = result.Value });
+    }
+
+    private IActionResult TaskResponse(OperationResult<TaskRecord> result)
+    {
+        if (result.IsMissing)
+        {
+            return result.Error is null ? this.NotFound() : this.NotFound(new { error = result.Error });
+        }
+
+        return this.Accepted($"/api/tasks/{result.Value!.Id}", result.Value);
+    }
+}

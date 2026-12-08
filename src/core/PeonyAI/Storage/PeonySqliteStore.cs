@@ -1,21 +1,12 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using System.Globalization;
-using System.Text.Json;
-using Microsoft.Data.Sqlite;
-using PeonyAI.Abstractions.Agents;
-using PeonyAI.Abstractions.Extensions;
-using PeonyAI.Abstractions.Folders;
-using PeonyAI.Abstractions.Models;
-using PeonyAI.Abstractions.Profiles;
-
 namespace PeonyAI.Storage;
 
 /// <summary>
 /// 管理 Peony AI 本地 SQLite（WAL 模式）数据库初始化与全量持久化操作。
 /// </summary>
 /// <param name="databasePath">SQLite 数据库文件的绝对路径。</param>
-public sealed class PeonySqliteStore(string databasePath)
+public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
 {
     private const int CurrentSchemaVersion = 2;
 

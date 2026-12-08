@@ -45,6 +45,9 @@
         <Project Path="src/core/PeonyAI.Antigravity/PeonyAI.Antigravity.csproj" />
         <Project Path="src/core/PeonyAI.AgentClientProtocol/PeonyAI.AgentClientProtocol.csproj" />
     </Folder>
+    <Folder Name="/src/webapi/">
+        <Project Path="src/webapi/PeonyAI.Api/PeonyAI.Api.csproj" />
+    </Folder>
     <Folder Name="/tests/">
         <Project Path="tests/PeonyAI.Tests/PeonyAI.Tests.csproj" />
     </Folder>

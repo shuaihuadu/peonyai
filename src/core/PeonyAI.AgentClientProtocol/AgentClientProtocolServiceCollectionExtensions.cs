@@ -1,9 +1,5 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using Microsoft.Extensions.DependencyInjection;
-using PeonyAI.Abstractions.Agents;
-using PeonyAI.Abstractions.Approvals;
-
 namespace PeonyAI.AgentClientProtocol;
 
 /// <summary>

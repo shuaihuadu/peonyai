@@ -31,9 +31,9 @@ flowchart TB
         Renderer <--> Preload <--> Main
     end
 
-    subgraph Host[".NET 11 内嵌宿主 (src/core/PeonyAI)"]
-        Api["本地 HTTP + SSE 服务<br/>127.0.0.1 随机端口 + 启动 Token"]
-        Orchestrator["任务编排 / 审批代理 / FileGuard 备份 / 定时调度 / Skill 扫描 / MCP 客户端 / 内置 Tools"]
+    subgraph Host[".NET 11 内嵌宿主 (PeonyAI.Api + PeonyAI)"]
+      Api["PeonyAI.Api: 本地 HTTP + SSE 服务<br/>127.0.0.1 随机端口 + 启动 Token"]
+      Orchestrator["PeonyAI 核心类库<br/>任务编排 / 审批代理 / FileGuard 备份 / 定时调度 / Skill 扫描 / MCP 客户端 / 内置 Tools"]
         Store["SQLite (peonyai.db, WAL) + 本地文件备份"]
         Models["模型 Provider 层<br/>OpenAI Chat Completion / Claude Messages / OpenAI 兼容端点"]
         Abs["PeonyAI.Abstractions<br/>IAgentAdapter / AgentRunEvent / IApprovalBroker / IBuiltInTool"]
@@ -61,24 +61,27 @@ flowchart TB
 
 ## 2. 后端项目拓扑（.NET 11）
 
-后端统一使用 `.NET 11`（`net11.0`），采用**核心抽象层 + 主宿主与内置 Peony Agent + 独立外部运行时适配器库**的分层结构：
+后端统一使用 `.NET 11`（`net11.0`），采用**核心抽象层 + 核心服务类库 + API 可执行宿主 + 独立外部运行时适配器库**的分层结构：
 
 ```text
 src/core/
 ├── PeonyAI.Abstractions/       # 纯抽象层：IAgentAdapter、统一事件流、审批、内置 Tools/Skills/MCP 契约
-├── PeonyAI/                    # 主宿主与默认实现：MAF Peony Agent、模型 Provider、自定义 Agent、定时调度、SQLite、HTTP/SSE API
+├── PeonyAI/                    # 核心服务类库：MAF Peony Agent、模型 Provider、自定义 Agent、定时调度、SQLite
 ├── PeonyAI.Codex/              # Codex 运行时适配器（仅依赖 PeonyAI.Abstractions）
 ├── PeonyAI.ClaudeCode/         # Claude Code 运行时适配器（仅依赖 PeonyAI.Abstractions）
 ├── PeonyAI.GithubCopilot/      # GitHub Copilot 运行时适配器（仅依赖 PeonyAI.Abstractions）
 ├── PeonyAI.PiAgent/            # Pi Agent 运行时适配器（仅依赖 PeonyAI.Abstractions）
 ├── PeonyAI.Antigravity/        # Google Antigravity 运行时适配器（仅依赖 PeonyAI.Abstractions）
 └── PeonyAI.XXXXX/              # 未来可扩展的其他 Agent 运行时
+
+src/webapi/
+└── PeonyAI.Api/                # API 可执行宿主：Controller、请求 DTO、鉴权、HTTP/SSE 与依赖装配
 ```
 
 ### 2.1 依赖规则
 
 1. **单向依赖**：所有 `PeonyAI.<Runtime>` 适配器项目**只能引用 `PeonyAI.Abstractions`** 及自身所需的轻量化协议/进程工具，禁止反向引用 `PeonyAI` 或互相引用。
-2. **宿主装配**：`PeonyAI` 通过 DI 扩展方法（如 `AddPeonyAICodex()`、`AddPeonyAIClaudeCode()`、`AddPeonyAIGithubCopilot()`、`AddPeonyAIPiAgent()`、`AddPeonyAIAntigravity()`）统一注册为 `IEnumerable<IAgentAdapter>`。
+2. **宿主装配**：`PeonyAI.Api` 引用核心服务与外部适配器，通过 DI 扩展方法（如 `AddPeonyAICodex()`、`AddPeonyAIClaudeCode()`、`AddPeonyAIGithubCopilot()`、`AddPeonyAIPiAgent()`、`AddPeonyAIAntigravity()`）统一注册为 `IEnumerable<IAgentAdapter>`。`PeonyAI` 核心类库仅引用 `PeonyAI.Abstractions`，不引用 API、外部适配器或 ASP.NET Core；HTTP 兼容桥接留在 API 层。
 3. **MAF 隔离**：`Microsoft.Agents.AI.*` 仅存在于 `PeonyAI` 内置 Agent 模块中，不向 `PeonyAI.Abstractions` 或外部运行时适配器泄漏。
 
 ## 3. 核心子系统架构
@@ -110,7 +113,7 @@ src/core/
 
 ### 3.5 定时任务调度引擎
 
-- 在 `PeonyAI` 宿主内运行 `BackgroundService`（`ScheduleRunnerService`），按计划周期触发目标 Agent 与文件夹任务，并将结果摘要落库到 `schedule_runs`。
+- `PeonyAI.Api` 宿主注册并运行核心类库中的 `BackgroundService`（`ScheduleRunnerService`），按计划周期触发目标 Agent 与文件夹任务，并将结果摘要落库到 `schedule_runs`。
 
 ## 4. 本地数据存储与用户信息（无登录）
 
@@ -140,7 +143,7 @@ src/core/
 
 ## 7. 三平台打包与分发（Windows / Linux / macOS）
 
-- **后端自包含发布**：使用 `dotnet publish src/core/PeonyAI/PeonyAI.csproj -c Release -r <rid> --self-contained true -p:PublishSingleFile=true` 生成各平台无运行时依赖的可执行文件。
+- **后端自包含发布**：使用 `dotnet publish src/webapi/PeonyAI.Api/PeonyAI.Api.csproj -c Release -r <rid> --self-contained true -p:PublishSingleFile=true` 生成各平台无运行时依赖的可执行文件（Windows 为 `PeonyAI.Api.exe`，Linux/macOS 为 `PeonyAI.Api`），核心类库随宿主发布。
 - **Electron 集成**：通过 `electron-builder` 的 `extraResources` 将对应平台发布产物打入安装包：
   - **Windows**：`win-x64`（NSIS `.exe` 安装包）
   - **macOS**：`osx-arm64`、`osx-x64`（`.dmg` / `.zip` 分别构建）

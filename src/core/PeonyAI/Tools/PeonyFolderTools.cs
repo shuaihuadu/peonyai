@@ -1,12 +1,5 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using System.ComponentModel;
-using System.Text;
-using Microsoft.Extensions.AI;
-using PeonyAI.Abstractions.Agents;
-using PeonyAI.Abstractions.Approvals;
-using PeonyAI.Abstractions.Folders;
-
 namespace PeonyAI.Tools;
 
 /// <summary>

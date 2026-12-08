@@ -1,16 +1,5 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using System.Collections.Concurrent;
-using System.Diagnostics;
-using System.Runtime.CompilerServices;
-using System.Text;
-using System.Text.Json;
-using System.Threading.Channels;
-using PeonyAI.Abstractions.Agents;
-using PeonyAI.Abstractions.Approvals;
-using PeonyAI.Abstractions.Folders;
-using PeonyAI.Abstractions.Processes;
-
 namespace PeonyAI.AgentClientProtocol;
 
 /// <summary>

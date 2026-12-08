@@ -1,45 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using System.Collections.Concurrent;
-using System.Diagnostics;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Text.Json;
-using System.Text.RegularExpressions;
-using PeonyAI.Abstractions.Agents;
-using PeonyAI.Abstractions.Processes;
-using PeonyAI.Extensions;
-using PeonyAI.Storage;
-
 namespace PeonyAI.Agents;
-
-/// <summary>
-/// 表示外部智能体运行时的版本更新检查结果。
-/// </summary>
-/// <param name="AgentId">智能体标识。</param>
-/// <param name="CurrentVersion">本机解析出的语义版本号。</param>
-/// <param name="LatestVersion">npm 官方源上的最新语义版本号。</param>
-/// <param name="HasUpdate">是否存在可更新的新版本。</param>
-public sealed record AgentUpdateInfo(
-    string AgentId,
-    string? CurrentVersion,
-    string? LatestVersion,
-    bool HasUpdate);
-
-/// <summary>
-/// 表示执行外部智能体运行时安装或更新后的结果。
-/// </summary>
-/// <param name="Success">是否安装成功。</param>
-/// <param name="AgentId">目标智能体标识。</param>
-/// <param name="Message">面向用户的结果说明。</param>
-/// <param name="Command">实际执行的安装命令摘要。</param>
-/// <param name="Output">安装命令输出的尾部摘要。</param>
-public sealed record AgentInstallResult(
-    bool Success,
-    string AgentId,
-    string Message,
-    string? Command = null,
-    string? Output = null);
 
 /// <summary>
 /// 负责在本地环境检测版本更新、安装或升级支持的外部智能体运行时 CLI（如 Codex、Claude Code、GitHub Copilot、Pi Agent）。

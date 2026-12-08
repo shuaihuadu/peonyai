@@ -1,8 +1,5 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using System.Text.Json;
-using PeonyAI.Abstractions.Agents;
-
 namespace PeonyAI.AgentClientProtocol;
 
 /// <summary>

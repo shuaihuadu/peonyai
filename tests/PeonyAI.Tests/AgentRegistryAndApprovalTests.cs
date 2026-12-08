@@ -12,6 +12,7 @@ using PeonyAI.Extensions;
 using PeonyAI.GithubCopilot;
 using PeonyAI.Models;
 using PeonyAI.PiAgent;
+using PeonyAI.Services;
 using PeonyAI.Storage;
 using PeonyAI.Tools;
 
@@ -20,6 +21,29 @@ namespace PeonyAI.Tests;
 [TestClass]
 public sealed class AgentRegistryAndApprovalTests
 {
+    [TestMethod]
+    public void SharedContracts_AreDefinedInAbstractions()
+    {
+        // Arrange
+        Type[] contracts =
+        [
+            typeof(TaskRecord), typeof(TaskEventRecord),
+            typeof(RegisteredAgentStatus), typeof(AgentCatalog),
+            typeof(AgentUpdateInfo), typeof(AgentInstallResult),
+            typeof(RuntimeEnvironmentStatus), typeof(RuntimeInstallResult),
+            typeof(ModelConnectionTestResult), typeof(OperationResult<>),
+        ];
+
+        // Act
+        string?[] declaringAssemblies = contracts.Select(contract => contract.Assembly.GetName().Name).ToArray();
+
+        // Assert
+        foreach (string? assemblyName in declaringAssemblies)
+        {
+            Assert.AreEqual("PeonyAI.Abstractions", assemblyName);
+        }
+    }
+
     [TestMethod]
     public void AgentRegistry_ListsBuiltInPeonyFirstAndAllFiveExternalRuntimes()
     {
@@ -130,6 +154,77 @@ public sealed class AgentRegistryAndApprovalTests
         Assert.IsTrue(submitted);
         Assert.AreEqual(ApprovalAction.AllowSession, decision.Action);
         Assert.IsFalse(broker.SubmitDecision(approvalId, new ApprovalDecision(ApprovalAction.Deny)));
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task GithubCopilot_CheckAvailability_UsesBundledRuntimeWithoutGlobalCliAsync()
+    {
+        // Arrange
+        GithubCopilotAgentAdapter adapter = new();
+        string? originalPath = Environment.GetEnvironmentVariable("PATH");
+        string? originalRuntimePath = Environment.GetEnvironmentVariable("COPILOT_CLI_PATH");
+        string? originalConnection = Environment.GetEnvironmentVariable("COPILOT_SDK_DEFAULT_CONNECTION");
+        try
+        {
+            Environment.SetEnvironmentVariable("PATH", Path.Combine(Path.GetTempPath(), $"peonyai-no-cli-{Guid.NewGuid():N}"));
+            Environment.SetEnvironmentVariable("COPILOT_CLI_PATH", null);
+            Environment.SetEnvironmentVariable("COPILOT_SDK_DEFAULT_CONNECTION", "inprocess");
+
+            // Act
+            AgentAvailability availability = await adapter.CheckAvailabilityAsync().ConfigureAwait(false);
+
+            // Assert
+            Assert.IsTrue(availability.IsAvailable, availability.Message);
+            Assert.IsFalse(string.IsNullOrWhiteSpace(availability.Version));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PATH", originalPath);
+            Environment.SetEnvironmentVariable("COPILOT_CLI_PATH", originalRuntimePath);
+            Environment.SetEnvironmentVariable("COPILOT_SDK_DEFAULT_CONNECTION", originalConnection);
+        }
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task GithubCopilot_CheckAvailability_RejectsMissingSpawnedRuntimeAsync()
+    {
+        // Arrange
+        GithubCopilotAgentAdapter adapter = new();
+        string? originalRuntimePath = Environment.GetEnvironmentVariable("COPILOT_CLI_PATH");
+        string? originalConnection = Environment.GetEnvironmentVariable("COPILOT_SDK_DEFAULT_CONNECTION");
+        try
+        {
+            Environment.SetEnvironmentVariable("COPILOT_CLI_PATH", Path.Combine(Path.GetTempPath(), $"peonyai-missing-runtime-{Guid.NewGuid():N}"));
+            Environment.SetEnvironmentVariable("COPILOT_SDK_DEFAULT_CONNECTION", "inprocess");
+
+            // Act
+            AgentAvailability availability = await adapter.CheckAvailabilityAsync().ConfigureAwait(false);
+
+            // Assert
+            Assert.IsFalse(availability.IsAvailable);
+            Assert.IsNotNull(availability.Message);
+            StringAssert.Contains(availability.Message, "Copilot SDK runtime is unavailable:");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("COPILOT_CLI_PATH", originalRuntimePath);
+            Environment.SetEnvironmentVariable("COPILOT_SDK_DEFAULT_CONNECTION", originalConnection);
+        }
+    }
+
+    [TestMethod]
+    public async Task GithubCopilot_CheckAvailability_PropagatesCancellationAsync()
+    {
+        // Arrange
+        GithubCopilotAgentAdapter adapter = new();
+        using CancellationTokenSource cancellation = new();
+        cancellation.Cancel();
+
+        // Act
+        // Assert
+        await Assert.ThrowsAsync<OperationCanceledException>(() => adapter.CheckAvailabilityAsync(cancellation.Token)).ConfigureAwait(false);
     }
 
     private sealed class StubHttpClientFactory : IHttpClientFactory

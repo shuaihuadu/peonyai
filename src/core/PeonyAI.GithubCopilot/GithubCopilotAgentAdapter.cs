@@ -1,17 +1,9 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using System.Runtime.CompilerServices;
-using System.Threading.Channels;
-using GitHub.Copilot;
-using GitHub.Copilot.Rpc;
-using PeonyAI.Abstractions.Agents;
-using PeonyAI.Abstractions.Approvals;
-using PeonyAI.Abstractions.Processes;
-
 namespace PeonyAI.GithubCopilot;
 
 /// <summary>
-/// GitHub Copilot 本机智能体运行时适配器，基于官方 <c>GitHub.Copilot.SDK</c> 实现流式输出、会话续跑与权限审批桥接。
+/// GitHub Copilot 本机智能体运行时适配器，基于官方 <c>Microsoft.Copilot.SDK</c> 实现流式输出、会话续跑与权限审批桥接。
 /// </summary>
 /// <param name="approvalBroker">可选人机确认审批代理。</param>
 public sealed class GithubCopilotAgentAdapter(IApprovalBroker? approvalBroker = null) : IAgentAdapter
@@ -28,13 +20,26 @@ public sealed class GithubCopilotAgentAdapter(IApprovalBroker? approvalBroker = 
     public AgentDescriptor Descriptor => descriptorInstance;
 
     /// <inheritdoc />
-    public Task<AgentAvailability> CheckAvailabilityAsync(CancellationToken cancellationToken = default)
+    public async Task<AgentAvailability> CheckAvailabilityAsync(CancellationToken cancellationToken = default)
     {
-        return ExternalCliProcessRunner.ProbeAsync(
-            "copilot",
-            "--version",
-            "Install GitHub Copilot CLI (`copilot`) to enable this runtime.",
-            cancellationToken);
+        using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+
+        try
+        {
+            await using CopilotClient client = CreateClient();
+            await client.StartAsync(timeout.Token).ConfigureAwait(false);
+            await client.PingAsync(cancellationToken: timeout.Token).ConfigureAwait(false);
+            return new AgentAvailability(true, (await client.GetStatusAsync(timeout.Token).ConfigureAwait(false)).Version);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return new AgentAvailability(false, Message: $"Copilot SDK runtime is unavailable: {ex.Message}");
+        }
     }
 
     /// <inheritdoc />
@@ -46,7 +51,7 @@ public sealed class GithubCopilotAgentAdapter(IApprovalBroker? approvalBroker = 
         AgentAvailability availability = await this.CheckAvailabilityAsync(cancellationToken).ConfigureAwait(false);
         if (!availability.IsAvailable)
         {
-            yield return new RunFailedEvent("runtime_unavailable", availability.Message ?? "GitHub Copilot CLI is not installed.");
+            yield return new RunFailedEvent("runtime_unavailable", availability.Message ?? "Copilot SDK runtime is unavailable.");
             yield break;
         }
 
@@ -108,28 +113,25 @@ public sealed class GithubCopilotAgentAdapter(IApprovalBroker? approvalBroker = 
 
         try
         {
-            await using CopilotClient client = new(new CopilotClientOptions
-            {
-                WorkingDirectory = request.FolderPath,
-            });
+            await using CopilotClient client = CreateClient(request.FolderPath);
             await client.StartAsync(cancellationToken).ConfigureAwait(false);
 
-            CopilotSession session = string.IsNullOrWhiteSpace(request.ExternalSessionId)
+            await using CopilotSession session = string.IsNullOrWhiteSpace(request.ExternalSessionId)
                 ? await client.CreateSessionAsync(
-                    new SessionConfig
+                    new CreateSessionOptions
                     {
                         WorkingDirectory = request.FolderPath,
-                        Streaming = true,
-                        OnPermissionRequest = HandlePermissionAsync,
+                        Events = new() { Streaming = true },
+                        Permissions = new() { OnRequest = HandlePermissionAsync },
                     },
                     cancellationToken).ConfigureAwait(false)
                 : await client.ResumeSessionAsync(
                     request.ExternalSessionId,
-                    new ResumeSessionConfig
+                    new ResumeSessionOptions
                     {
                         WorkingDirectory = request.FolderPath,
-                        Streaming = true,
-                        OnPermissionRequest = HandlePermissionAsync,
+                        Events = new() { Streaming = true },
+                        Permissions = new() { OnRequest = HandlePermissionAsync },
                     },
                     cancellationToken).ConfigureAwait(false);
 
@@ -179,5 +181,14 @@ public sealed class GithubCopilotAgentAdapter(IApprovalBroker? approvalBroker = 
         {
             writer.TryComplete();
         }
+    }
+
+    private static CopilotClient CreateClient(string? workingDirectory = null)
+    {
+        return new CopilotClient(new CopilotClientOptions
+        {
+            Mode = CopilotClientMode.CodingAgent,
+            Runtime = RuntimeConnection.ForSpawnedStdio(workingDirectory: workingDirectory),
+        });
     }
 }
