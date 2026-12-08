@@ -1,0 +1,5 @@
+{
+  "appHost": {
+    "path": "src/app/PeonyAI.AppHost/PeonyAI.AppHost.csproj"
+  }
+}

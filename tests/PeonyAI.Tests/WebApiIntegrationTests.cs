@@ -109,7 +109,8 @@ public sealed class WebApiIntegrationTests
         string[] listRoutes = ["/api/models/providers", "/api/profiles", "/api/folders", "/api/tasks", "/api/tools", "/api/skills/paths", "/api/mcp", "/api/schedules", "/api/schedules/runs"];
 
         // Act
-        using HttpResponseMessage health = await anonymous.GetAsync("/healthz").ConfigureAwait(false);
+        using HttpResponseMessage health = await anonymous.GetAsync("/health").ConfigureAwait(false);
+        using HttpResponseMessage oldHealth = await this._client.GetAsync("/healthz").ConfigureAwait(false);
         using HttpResponseMessage unauthorized = await anonymous.GetAsync("/api/tasks").ConfigureAwait(false);
         using HttpResponseMessage blankPrompt = await this._client.PostAsJsonAsync("/api/tasks", new { prompt = " " }).ConfigureAwait(false);
         using StringContent malformedBody = new("{", Encoding.UTF8, "application/json");
@@ -124,6 +125,7 @@ public sealed class WebApiIntegrationTests
         Assert.AreSame(typeof(HealthController).Assembly, typeof(HostHealth).Assembly);
         Assert.AreSame(typeof(HealthController).Assembly, typeof(HostHealthService).Assembly);
         Assert.AreEqual(HttpStatusCode.OK, health.StatusCode);
+        Assert.AreEqual(HttpStatusCode.NotFound, oldHealth.StatusCode);
         using JsonDocument healthJson = JsonDocument.Parse(await health.Content.ReadAsStringAsync().ConfigureAwait(false));
         Assert.AreEqual("healthy", healthJson.RootElement.GetProperty("status").GetString());
         Assert.AreEqual(HttpStatusCode.Unauthorized, unauthorized.StatusCode);

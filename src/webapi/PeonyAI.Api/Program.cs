@@ -1,6 +1,7 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+PeonyAI.Api.Extensions.TelemetryExtensions.AddDevelopmentTelemetry(builder);
 
 string configuredUrl = builder.Configuration["PEONYAI_HOST_URL"]
     ?? builder.Configuration["PeonyAI:HostUrl"]
@@ -77,7 +78,7 @@ if (!string.IsNullOrWhiteSpace(hostToken))
 {
     app.Use(async (context, next) =>
     {
-        if (context.Request.Path.Equals("/healthz", StringComparison.OrdinalIgnoreCase))
+        if (context.Request.Path.Equals("/health", StringComparison.OrdinalIgnoreCase))
         {
             await next().ConfigureAwait(false);
             return;

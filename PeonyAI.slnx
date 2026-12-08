@@ -34,7 +34,9 @@
         <File Path="README.md" />
     </Folder>
     <Folder Name="/src/" />
-    <Folder Name="/src/app/" />
+    <Folder Name="/src/app/">
+        <Project Path="src/app/PeonyAI.AppHost/PeonyAI.AppHost.csproj" />
+    </Folder>
     <Folder Name="/src/core/">
         <Project Path="src/core/PeonyAI.Abstractions/PeonyAI.Abstractions.csproj" />
         <Project Path="src/core/PeonyAI/PeonyAI.csproj" />

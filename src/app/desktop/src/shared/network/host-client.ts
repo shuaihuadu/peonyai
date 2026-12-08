@@ -228,7 +228,7 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const hostClient = {
-  healthz: () => requestJson<{ status: string; database: string }>("/healthz"),
+  health: () => requestJson<{ status: string; database: string }>("/health"),
 
   listAgents: () => requestJson<AgentsResponse>("/api/agents"),
   checkAgentUpdates: () => requestJson<Record<string, AgentUpdateInfo>>("/api/agents/updates"),

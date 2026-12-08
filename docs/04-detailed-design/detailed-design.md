@@ -299,11 +299,11 @@ erDiagram
 
 ## 4. 本地 HTTP + SSE API 契约
 
-本地宿主默认监听 `127.0.0.1:<port>`，除 `/healthz` 外所有 `/api/*` 请求均校验 `X-PeonyAI-Token`。
+本地宿主默认监听 `127.0.0.1:<port>`，除 `/health` 外所有 `/api/*` 请求均校验 `X-PeonyAI-Token`。
 
 | 分组           | 方法与路径                                                                                                                                                             | 说明                                                    |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| 健康检查       | `GET /healthz`                                                                                                                                                         | 返回服务状态、版本与数据库路径                          |
+| 健康检查       | `GET /health`                                                                                                                                                          | 返回服务状态、版本与数据库路径                          |
 | 智能体         | `GET /api/agents`                                                                                                                                                      | 列出内置、自定义与外部智能体及本机可用性                |
 | 自定义智能体   | `POST /api/agents/custom` / `PUT /api/agents/custom/{id}` / `DELETE /api/agents/custom/{id}`                                                                           | 创建、编辑、删除自定义智能体                            |
 | 文件夹         | `GET /api/folders` / `POST /api/folders` / `DELETE /api/folders/{id}`                                                                                                  | 管理常用本地文件夹                                      |
@@ -331,7 +331,7 @@ sequenceDiagram
     Main->>Main: 分配 127.0.0.1 随机端口 + 随机 Token
     Main->>Host: spawn PeonyAI (传入端口、Token、ParentPID、DataDir)
     loop 轮询就绪
-        Main->>Host: GET /healthz
+        Main->>Host: GET /health
     end
     Host-->>Main: 200 OK
     Main->>UI: 打开主窗口，通过 preload 注入 baseUrl + token

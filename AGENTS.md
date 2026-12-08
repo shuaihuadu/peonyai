@@ -24,7 +24,9 @@ Peony AI 是一款跨平台桌面 **AI Agent 应用**（支持 **Windows、Linux
 
 ```text
 src/
-├── app/desktop/                # Electron + React 桌面客户端
+├── app/
+│   ├── desktop/                # Electron + React 桌面客户端
+│   └── PeonyAI.AppHost/         # Aspire 开发编排（API + Electron，不参与发布）
 ├── webapi/
 │   └── PeonyAI.Api/            # ASP.NET Core 可执行宿主：HTTP/SSE、鉴权与依赖装配
 └── core/

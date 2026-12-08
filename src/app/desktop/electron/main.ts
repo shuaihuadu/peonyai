@@ -10,6 +10,11 @@ declare const __PEONYAI_COMMIT_SHA__: string;
 
 app.setName("Peony AI");
 
+if (!app.isPackaged && process.env.PEONYAI_DESKTOP_DATA_DIR) {
+    mkdirSync(process.env.PEONYAI_DESKTOP_DATA_DIR, { recursive: true });
+    app.setPath("userData", process.env.PEONYAI_DESKTOP_DATA_DIR);
+}
+
 let localSidecarUrl = process.env.PEONYAI_HOST_URL || "http://127.0.0.1:7845";
 let localSidecarToken = process.env.PEONYAI_HOST_TOKEN || "";
 
@@ -80,7 +85,7 @@ const startLocalSidecar = async (): Promise<void> => {
 
     for (let attempt = 0; attempt < 60; attempt += 1) {
         try {
-            const response = await fetch(`${localSidecarUrl}/healthz`);
+            const response = await fetch(`${localSidecarUrl}/health`);
             if (response.ok) return;
         } catch {
             // Wait for the embedded .NET 11 host to bind.
@@ -131,8 +136,8 @@ const registerIpcHandlers = (): void => {
                 mode === "directory"
                     ? ["openDirectory", "createDirectory", "showHiddenFiles"]
                     : mode === "any" && process.platform === "darwin"
-                        ? ["openFile", "openDirectory", "showHiddenFiles"]
-                        : ["openFile", "showHiddenFiles"];
+                                                ? ["openFile", "openDirectory", "showHiddenFiles"]
+                                                : ["openFile", "showHiddenFiles"];
             const result = await dialog.showOpenDialog({
                 title: options?.title,
                 defaultPath: options?.defaultPath || undefined,

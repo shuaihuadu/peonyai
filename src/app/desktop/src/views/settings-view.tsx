@@ -536,8 +536,8 @@ export function SettingsView() {
                 </p>
                 <div className="path-row">
                   <div className="path-row-left">
-                    <span className="path-code">
-                      {workspaceQuery.data?.defaultFolderPath ?? "尚未设置默认工作区"}
+                    <span className={workspaceQuery.data?.defaultFolderPath ? "path-code" : undefined}>
+                      {workspaceQuery.data?.defaultFolderPath ?? t.settings.defaultWorkspaceUnset}
                     </span>
                     <span className="path-meta">
                       {workspaceQuery.data?.defaultFolderName
