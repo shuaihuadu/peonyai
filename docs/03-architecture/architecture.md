@@ -93,10 +93,14 @@ src/webapi/
 
 ### 3.2 多模型 Provider 接入层
 
-基于 `Microsoft.Extensions.AI.IChatClient` 统一屏蔽不同协议差异，内置三类核心 Provider 适配：
-- **OpenAI Chat Completion**：直连 OpenAI 官方 `/v1/chat/completions`（含 Azure OpenAI）。
+基于 `Microsoft.Extensions.AI.IChatClient` 统一屏蔽不同协议差异，内置四类核心 Provider 适配：
+
+- **OpenAI Chat Completion**：直连 OpenAI 官方 `/v1/chat/completions`。
 - **Claude Messages**：直连 Anthropic 官方 `/v1/messages`（支持原生思考、工具调用与流式增量）。
 - **OpenAI Chat Completion 兼容接口**：支持自定义 `BaseUrl` + `ApiKey` + `ModelId`，覆盖 Ollama、DeepSeek、智谱、Qwen、自建代理网关等所有兼容服务。
+- **Azure OpenAI**：使用独立 Azure SDK 适配器，配置 HTTPS 资源根端点与部署名称，显式选择 API Key、Azure CLI 或 Entra ID 客户端密钥认证；不自动回退到其他凭据来源。
+
+Azure CLI 复用用户已完成的 `az login`，Peony AI 不代登录、不修改默认订阅；Entra ID 客户端密钥使用租户 ID、客户端 ID 与密钥值（不是密钥 ID）。Entra 身份须具备相应 Azure OpenAI 数据面权限，例如 `Cognitive Services OpenAI User`。本轮不支持 Workload Identity、Managed Identity 或 `DefaultAzureCredential`。认证方式、租户 ID 与客户端 ID 可持久化；API Key 与客户端密钥值仅在 Electron 安全存储中加密持久化，在宿主中仅保留进程内副本。安全存储不可用时拒绝保存秘密，不降级为明文或 Base64。
 
 ### 3.3 外部 Agent 运行时适配机制
 

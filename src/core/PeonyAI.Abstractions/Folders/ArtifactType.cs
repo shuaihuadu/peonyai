@@ -5,7 +5,7 @@ namespace PeonyAI.Abstractions.Folders;
 /// <summary>
 /// 表示任务生成成果的展示类型。
 /// </summary>
-public enum ArtifactKind
+public enum ArtifactType
 {
     /// <summary>
     /// Markdown 文档。

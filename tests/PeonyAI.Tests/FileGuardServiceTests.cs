@@ -1,5 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
+using Microsoft.Data.Sqlite;
 using PeonyAI.Abstractions.Agents;
 using PeonyAI.Abstractions.Folders;
 using PeonyAI.Storage;
@@ -31,6 +32,12 @@ public sealed class FileGuardServiceTests
     {
         if (Directory.Exists(this._tempRoot))
         {
+            using SqliteConnection poolKey = new(new SqliteConnectionStringBuilder
+            {
+                DataSource = Path.Combine(this._tempRoot, "peonyai.db"),
+                Mode = SqliteOpenMode.ReadWriteCreate,
+            }.ToString());
+            SqliteConnection.ClearPool(poolKey);
             Directory.Delete(this._tempRoot, recursive: true);
         }
     }

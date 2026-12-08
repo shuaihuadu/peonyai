@@ -1,4 +1,12 @@
-import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from "electron";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  safeStorage,
+  screen,
+  shell,
+} from "electron";
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -64,14 +72,18 @@ const allocateFreePort = async (): Promise<number> =>
     });
 
 const startLocalSidecar = async (): Promise<void> => {
-    if (!app.isPackaged) return;
+  if (!app.isPackaged) return;
 
-    const port = await allocateFreePort();
+  const port = await allocateFreePort();
     localSidecarUrl = `http://127.0.0.1:${port}`;
     localSidecarToken = randomBytes(24).toString("hex");
 
     const executableName = process.platform === "win32" ? "PeonyAI.Api.exe" : "PeonyAI.Api";
-    const executablePath = join(process.resourcesPath, "local-host", executableName);
+  const executablePath = join(
+    process.resourcesPath,
+    "local-host",
+    executableName,
+  );
 
     localSidecarProcess = spawn(executablePath, [], {
         env: {
@@ -83,15 +95,15 @@ const startLocalSidecar = async (): Promise<void> => {
         stdio: "ignore",
     });
 
-    for (let attempt = 0; attempt < 60; attempt += 1) {
-        try {
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    try {
             const response = await fetch(`${localSidecarUrl}/health`);
-            if (response.ok) return;
-        } catch {
+      if (response.ok) return;
+    } catch {
             // Wait for the embedded .NET 11 host to bind.
         }
         await new Promise((resolve) => setTimeout(resolve, 100));
-    }
+  }
 
     throw new Error("PeonyAI local host failed to start.");
 };
@@ -114,25 +126,41 @@ const registerIpcHandlers = (): void => {
         token: localSidecarToken || null,
     }));
 
-    ipcMain.handle("peonyai:select-directory", async (_event, defaultPath?: string): Promise<string | null> => {
-        const result = await dialog.showOpenDialog({
-            defaultPath: defaultPath || undefined,
-            properties: ["openDirectory", "createDirectory", "showHiddenFiles"],
-        });
-        if (result.canceled || result.filePaths.length === 0) {
-            return null;
-        }
-        return result.filePaths[0];
-    });
+  ipcMain.handle(
+    "peonyai:select-directory",
+    async (_event, defaultPath?: string): Promise<string | null> => {
+      const result = await dialog.showOpenDialog({
+        defaultPath: defaultPath || undefined,
+        properties: [
+          "openDirectory",
+          "createDirectory",
+          "showHiddenFiles",
+        ],
+      });
+            if (result.canceled || result.filePaths.length === 0) {
+                return null;
+            }
+      return result.filePaths[0];
+    },
+  );
 
-    ipcMain.handle(
-        "peonyai:select-path",
-        async (
-            _event,
-            options?: { mode?: "file" | "directory" | "any"; defaultPath?: string; title?: string },
-        ): Promise<string | null> => {
-            const mode = options?.mode ?? "file";
-            const properties: Array<"openFile" | "openDirectory" | "createDirectory" | "showHiddenFiles"> =
+  ipcMain.handle(
+    "peonyai:select-path",
+    async (
+      _event,
+      options?: {
+        mode?: "file" | "directory" | "any";
+        defaultPath?: string;
+        title?: string;
+      },
+    ): Promise<string | null> => {
+      const mode = options?.mode ?? "file";
+      const properties: Array<
+        | "openFile"
+        | "openDirectory"
+        | "createDirectory"
+        | "showHiddenFiles"
+      > =
                 mode === "directory"
                     ? ["openDirectory", "createDirectory", "showHiddenFiles"]
                     : mode === "any" && process.platform === "darwin"
@@ -146,51 +174,76 @@ const registerIpcHandlers = (): void => {
             if (result.canceled || result.filePaths.length === 0) {
                 return null;
             }
-            return result.filePaths[0];
-        },
-    );
+      return result.filePaths[0];
+    },
+  );
 
-    ipcMain.handle("peonyai:open-path", async (_event, targetPath: string): Promise<string> => {
+  ipcMain.handle(
+    "peonyai:open-path", async (_event, targetPath: string): Promise<string> => {
         if (!targetPath) return "Empty path";
         return shell.openPath(targetPath);
-    });
+    },
+  );
 
-    ipcMain.handle("peonyai:open-external", async (_event, url: string): Promise<void> => {
+  ipcMain.handle(
+    "peonyai:open-external", async (_event, url: string): Promise<void> => {
         if (url.startsWith("https://") || url.startsWith("http://")) {
             await shell.openExternal(url);
         }
-    });
+    },
+  );
 
-    ipcMain.handle("peonyai:secret-save", (_event, key: string, value: string): boolean => {
-        if (!key) return false;
-        const records = readEncryptedSecrets();
-        if (!value) {
-            delete records[key];
-        } else if (safeStorage.isEncryptionAvailable()) {
+  ipcMain.handle(
+    "peonyai:secret-available",
+    (): boolean =>
+      safeStorage.isEncryptionAvailable() &&
+      (process.platform !== "linux" ||
+        safeStorage.getSelectedStorageBackend() !== "basic_text"),
+  );
+
+  ipcMain.handle(
+    "peonyai:secret-save",
+    (_event, key: string, value: string): boolean => {
+      if (!key) return false;
+      const records = readEncryptedSecrets();
+      if (!value) {
+        delete records[key];
+      } else if (
+        safeStorage.isEncryptionAvailable() &&
+        (process.platform !== "linux" ||
+          safeStorage.getSelectedStorageBackend() !== "basic_text")
+      ) {
             records[key] = safeStorage.encryptString(value).toString("base64");
         } else {
-            records[key] = Buffer.from(value, "utf8").toString("base64");
-        }
-        writeEncryptedSecrets(records);
-        return true;
-    });
+        throw new Error(
+          "Operating system secure storage is unavailable.",
+        );
+      }
+      writeEncryptedSecrets(records);
+      return true;
+    },
+  );
 
-    ipcMain.handle("peonyai:secret-load-all", (): Record<string, string> => {
-        const records = readEncryptedSecrets();
+  ipcMain.handle("peonyai:secret-load-all", (): Record<string, string> => {
+    if (
+      !safeStorage.isEncryptionAvailable() ||
+      (process.platform === "linux" &&
+        safeStorage.getSelectedStorageBackend() === "basic_text")
+    ) {
+      throw new Error("Operating system secure storage is unavailable.");
+    }
+    const records = readEncryptedSecrets();
         const result: Record<string, string> = {};
-        const encrypted = safeStorage.isEncryptionAvailable();
-        for (const [key, encoded] of Object.entries(records)) {
-            try {
+    for (const [key, encoded] of Object.entries(records)) {
+      try {
                 const buffer = Buffer.from(encoded, "base64");
-                result[key] = encrypted
-                    ? safeStorage.decryptString(buffer)
-                    : buffer.toString("utf8");
-            } catch {
+        result[key] = safeStorage.decryptString(buffer);
+      } catch {
                 // Skip unreadable entries.
             }
-        }
-        return result;
-    });
+    }
+    return result;
+  });
 
     ipcMain.handle("peonyai:secret-delete", (_event, key: string): boolean => {
         const records = readEncryptedSecrets();
@@ -202,11 +255,12 @@ const registerIpcHandlers = (): void => {
 };
 
 const createWindow = (): void => {
+  const { workAreaSize } = screen.getPrimaryDisplay();
     const window = new BrowserWindow({
-        width: 1440,
-        height: 920,
-        minWidth: 1080,
-        minHeight: 720,
+    width: Math.min(1800, workAreaSize.width),
+    height: Math.min(1000, workAreaSize.height),
+    minWidth: Math.min(1080, workAreaSize.width),
+    minHeight: Math.min(720, workAreaSize.height),
         icon: applicationIconPath,
         show: false,
         title: "Peony AI",

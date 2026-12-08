@@ -106,6 +106,12 @@ public sealed class TaskExecutionCoordinator(
     {
         try
         {
+            string userMessage = JsonSerializer.Serialize(new
+            {
+                content = request.Prompt,
+                contextFiles = request.ContextFiles,
+            }, serializerOptions);
+            await this.PublishEventAsync(request.TaskId, "UserMessageEvent", userMessage, CancellationToken.None).ConfigureAwait(false);
             IAgentAdapter? adapter = agentRegistry.FindById(agentId) ?? agentRegistry.FindById("peony");
             if (adapter is null)
             {
@@ -168,10 +174,15 @@ public sealed class TaskExecutionCoordinator(
         }
     }
 
-    private async Task PublishEventAsync(Guid taskId, AgentRunEvent runEvent, CancellationToken cancellationToken)
+    private Task PublishEventAsync(Guid taskId, AgentRunEvent runEvent, CancellationToken cancellationToken)
     {
         string payload = JsonSerializer.Serialize(runEvent, serializerOptions);
         string eventType = runEvent.GetType().Name;
+        return this.PublishEventAsync(taskId, eventType, payload, cancellationToken);
+    }
+
+    private async Task PublishEventAsync(Guid taskId, string eventType, string payload, CancellationToken cancellationToken)
+    {
         TaskEventRecord record = await store.AppendTaskEventAsync(taskId, eventType, payload, cancellationToken).ConfigureAwait(false);
 
         if (this._subscribers.TryGetValue(taskId, out ConcurrentDictionary<Guid, Channel<TaskEventRecord>>? taskSubscribers))

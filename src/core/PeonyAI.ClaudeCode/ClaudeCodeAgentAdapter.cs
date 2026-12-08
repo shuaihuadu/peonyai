@@ -11,7 +11,7 @@ public sealed class ClaudeCodeAgentAdapter : IAgentAdapter
         "claude-code",
         "Claude Code",
         "Anthropic Claude Code 本机运行时",
-        AgentKind.External,
+        AgentOrigin.External,
         "#c26d43",
         new AgentCapabilities(true, true, true, false));
 

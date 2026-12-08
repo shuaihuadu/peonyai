@@ -19,8 +19,17 @@ public sealed class ModelProvidersController(ModelProviderService service) : Con
     /// <param name="ct">取消令牌。</param>
     /// <returns>保存后的配置。</returns>
     [HttpPost]
-    public async Task<IActionResult> CreateAsync([FromBody] ModelProviderConfig config, CancellationToken ct) =>
-        this.Ok(await service.CreateAsync(config, ct).ConfigureAwait(false));
+    public async Task<IActionResult> CreateAsync([FromBody] ModelProviderConfig config, CancellationToken ct)
+    {
+        try
+        {
+            return this.Ok(await service.CreateAsync(config, ct).ConfigureAwait(false));
+        }
+        catch (ArgumentException exception)
+        {
+            return this.BadRequest(new { error = exception.Message });
+        }
+    }
 
     /// <summary>更新模型 Provider。</summary>
     /// <param name="id">Provider 标识。</param>
@@ -28,8 +37,17 @@ public sealed class ModelProvidersController(ModelProviderService service) : Con
     /// <param name="ct">取消令牌。</param>
     /// <returns>保存后的配置。</returns>
     [HttpPut("{id}")]
-    public async Task<IActionResult> UpdateAsync(string id, [FromBody] ModelProviderConfig config, CancellationToken ct) =>
-        this.Ok(await service.UpdateAsync(id, config, ct).ConfigureAwait(false));
+    public async Task<IActionResult> UpdateAsync(string id, [FromBody] ModelProviderConfig config, CancellationToken ct)
+    {
+        try
+        {
+            return this.Ok(await service.UpdateAsync(id, config, ct).ConfigureAwait(false));
+        }
+        catch (ArgumentException exception)
+        {
+            return this.BadRequest(new { error = exception.Message });
+        }
+    }
 
     /// <summary>删除模型 Provider。</summary>
     /// <param name="id">Provider 标识。</param>
@@ -45,7 +63,7 @@ public sealed class ModelProvidersController(ModelProviderService service) : Con
     /// <returns>凭据存在状态。</returns>
     [HttpPut("{id}/secret")]
     public IActionResult SetSecret(string id, [FromBody] SetModelSecretRequest request) =>
-        this.Ok(new { providerId = id, hasSecret = service.SetSecret(id, request.ApiKey) });
+        this.Ok(new { providerId = id, hasSecret = service.SetSecret(id, request.Secret) });
 
     /// <summary>测试模型连接。</summary>
     /// <param name="id">Provider 标识。</param>

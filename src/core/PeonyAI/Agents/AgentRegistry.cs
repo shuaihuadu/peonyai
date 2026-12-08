@@ -19,7 +19,7 @@ public sealed class AgentRegistry(IEnumerable<IAgentAdapter> adapters)
     public IReadOnlyList<IAgentAdapter> ListAdapters()
     {
         return this._adapterMap.Values
-            .OrderBy(static adapter => adapter.Descriptor.Kind)
+            .OrderBy(static adapter => adapter.Descriptor.Origin)
             .ThenBy(static adapter => adapter.Descriptor.DisplayName, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }

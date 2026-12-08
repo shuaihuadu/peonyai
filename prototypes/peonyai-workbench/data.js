@@ -262,7 +262,7 @@ window.PEONY_PROTOTYPE_DATA = {
         {
           id: "art-report",
           label: "Q4 复盘报告.md",
-          kind: "markdown",
+          type: "markdown",
           path: "Q4复盘报告.md",
           content: {
             heading: "Q4 渠道增长复盘与建议",
@@ -277,7 +277,7 @@ window.PEONY_PROTOTYPE_DATA = {
         {
           id: "art-sheet",
           label: "Q4 渠道汇总.xlsx",
-          kind: "table",
+          type: "table",
           path: "Q4渠道汇总.xlsx",
           columns: ["渠道", "10 月", "11 月", "环比", "转化率"],
           rows: [
@@ -295,9 +295,9 @@ window.PEONY_PROTOTYPE_DATA = {
           type: "added",
           restored: false,
           diff: [
-            { kind: "add", text: "+ # Q4 渠道增长复盘与建议" },
-            { kind: "add", text: "+ 有效成交额合计 ¥2,486,000（环比 +24.6%）。" },
-            { kind: "add", text: "+ 自然搜索与内容推荐合计贡献 70.8% 营收。" },
+            { changeType: "add", text: "+ # Q4 渠道增长复盘与建议" },
+            { changeType: "add", text: "+ 有效成交额合计 ¥2,486,000（环比 +24.6%）。" },
+            { changeType: "add", text: "+ 自然搜索与内容推荐合计贡献 70.8% 营收。" },
           ],
         },
         {
@@ -306,9 +306,9 @@ window.PEONY_PROTOTYPE_DATA = {
           type: "modified",
           restored: false,
           diff: [
-            { kind: "ctx", text: "  ## 季度核心转化率" },
-            { kind: "del", text: "- 有效渠道平均转化率：3.6%" },
-            { kind: "add", text: "+ 有效渠道平均转化率：4.3%（已按 11 月数据更新）" },
+            { changeType: "ctx", text: "  ## 季度核心转化率" },
+            { changeType: "del", text: "- 有效渠道平均转化率：3.6%" },
+            { changeType: "add", text: "+ 有效渠道平均转化率：4.3%（已按 11 月数据更新）" },
           ],
         },
       ],
@@ -342,7 +342,7 @@ window.PEONY_PROTOTYPE_DATA = {
         {
           id: "art-pricing",
           label: "定价策略参考.md",
-          kind: "markdown",
+          type: "markdown",
           path: "定价策略参考.md",
           content: {
             heading: "主流桌面智能体定价参考",
@@ -380,7 +380,7 @@ window.PEONY_PROTOTYPE_DATA = {
         {
           id: "art-recon",
           label: "待补发票清单.xlsx",
-          kind: "table",
+          type: "table",
           path: "待补发票清单.xlsx",
           columns: ["日期", "收款方", "金额", "备注"],
           rows: [

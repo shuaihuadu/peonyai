@@ -12,7 +12,7 @@ public sealed class CodexAgentAdapter(IApprovalBroker? approvalBroker = null) : 
         "codex",
         "Codex",
         "OpenAI Codex 本机运行时（支持双向审批）",
-        AgentKind.External,
+        AgentOrigin.External,
         "#2563eb",
         new AgentCapabilities(true, true, true, false));
 

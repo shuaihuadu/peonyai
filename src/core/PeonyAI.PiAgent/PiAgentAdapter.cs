@@ -11,7 +11,7 @@ public sealed class PiAgentAdapter : IAgentAdapter
         "pi-agent",
         "Pi Agent",
         "Pi Agent 本机运行时",
-        AgentKind.External,
+        AgentOrigin.External,
         "#7c3aed",
         new AgentCapabilities(true, true, true, false));
 

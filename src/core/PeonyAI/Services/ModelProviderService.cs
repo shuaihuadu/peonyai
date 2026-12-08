@@ -17,6 +17,7 @@ public sealed class ModelProviderService(IWorkspaceStore store, IModelSecretStor
     /// <returns>保存后的配置。</returns>
     public Task<ModelProviderConfig> CreateAsync(ModelProviderConfig config, CancellationToken ct)
     {
+        ChatClientFactory.ValidateConfiguration(config);
         ModelProviderConfig normalized = string.IsNullOrWhiteSpace(config.Id)
             ? config with { Id = $"provider-{Guid.CreateVersion7():N}" }
             : config;
@@ -28,8 +29,21 @@ public sealed class ModelProviderService(IWorkspaceStore store, IModelSecretStor
     /// <param name="config">模型配置。</param>
     /// <param name="ct">取消令牌。</param>
     /// <returns>保存后的配置。</returns>
-    public Task<ModelProviderConfig> UpdateAsync(string id, ModelProviderConfig config, CancellationToken ct) =>
-        store.UpsertModelProviderAsync(config with { Id = id }, ct);
+    public async Task<ModelProviderConfig> UpdateAsync(string id, ModelProviderConfig config, CancellationToken ct)
+    {
+        ChatClientFactory.ValidateConfiguration(config);
+        IReadOnlyList<ModelProviderConfig> providers = await store.ListModelProvidersAsync(ct).ConfigureAwait(false);
+        ModelProviderConfig? previous = providers.FirstOrDefault(provider => string.Equals(provider.Id, id, StringComparison.OrdinalIgnoreCase));
+        ModelProviderConfig saved = await store.UpsertModelProviderAsync(config with { Id = id }, ct).ConfigureAwait(false);
+        if (previous is not null && (previous.Type != config.Type || previous.AuthenticationMethod != config.AuthenticationMethod
+            || previous.TenantId != config.TenantId || previous.ClientId != config.ClientId || previous.SubscriptionId != config.SubscriptionId))
+        {
+            secrets.SetSecret(id, null);
+        }
+
+        factory.InvalidateProvider(id);
+        return saved;
+    }
 
     /// <summary>清除凭据并删除模型 Provider。</summary>
     /// <param name="id">Provider 标识。</param>
@@ -38,16 +52,18 @@ public sealed class ModelProviderService(IWorkspaceStore store, IModelSecretStor
     public Task<bool> DeleteAsync(string id, CancellationToken ct)
     {
         secrets.SetSecret(id, null);
+        factory.InvalidateProvider(id);
         return store.DeleteModelProviderAsync(id, ct);
     }
 
     /// <summary>设置 Provider 凭据。</summary>
     /// <param name="id">Provider 标识。</param>
-    /// <param name="apiKey">凭据。</param>
+    /// <param name="secret">API Key 或客户端密钥。</param>
     /// <returns>是否存在凭据。</returns>
-    public bool SetSecret(string id, string? apiKey)
+    public bool SetSecret(string id, string? secret)
     {
-        secrets.SetSecret(id, apiKey);
+        secrets.SetSecret(id, secret);
+        factory.InvalidateProvider(id);
         return secrets.HasSecret(id);
     }
 

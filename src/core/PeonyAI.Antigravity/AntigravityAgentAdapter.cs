@@ -11,7 +11,7 @@ public sealed class AntigravityAgentAdapter : IAgentAdapter
         "antigravity",
         "Google Antigravity",
         "Google Antigravity CLI（agy acp）本机运行时",
-        AgentKind.External,
+        AgentOrigin.External,
         "#0284c7",
         new AgentCapabilities(true, true, true, false));
 

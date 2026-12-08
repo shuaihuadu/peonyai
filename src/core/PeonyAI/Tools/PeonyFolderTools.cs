@@ -120,7 +120,7 @@ public sealed class PeonyFolderTools(
             $"art-{change.Id:N}",
             Path.GetFileName(relativePath),
             change.RelativePath,
-            InferArtifactKind(relativePath))));
+            InferArtifactType(relativePath))));
         emitEvent(new StepUpdatedEvent(
             $"write-{change.Id:N}",
             $"已写入文件：{change.RelativePath}",
@@ -199,19 +199,19 @@ public sealed class PeonyFolderTools(
         return null;
     }
 
-    private static ArtifactKind InferArtifactKind(string relativePath)
+    private static ArtifactType InferArtifactType(string relativePath)
     {
         string ext = Path.GetExtension(relativePath);
         if (ext.Equals(".md", StringComparison.OrdinalIgnoreCase) || ext.Equals(".markdown", StringComparison.OrdinalIgnoreCase))
         {
-            return ArtifactKind.Markdown;
+            return ArtifactType.Markdown;
         }
 
         if (ext.Equals(".csv", StringComparison.OrdinalIgnoreCase) || ext.Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
         {
-            return ArtifactKind.Table;
+            return ArtifactType.Table;
         }
 
-        return ArtifactKind.File;
+        return ArtifactType.File;
     }
 }

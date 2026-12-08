@@ -3,9 +3,9 @@
 namespace PeonyAI.Abstractions.Agents;
 
 /// <summary>
-/// 表示智能体的类型。
+/// 表示智能体的来源。
 /// </summary>
-public enum AgentKind
+public enum AgentOrigin
 {
     /// <summary>
     /// 内置智能体（基于 Microsoft Agent Framework）。

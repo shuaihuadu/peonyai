@@ -29,6 +29,13 @@ export interface UiDictionary {
         send: string;
         stop: string;
     };
+    markdown: {
+        copy: string;
+        copied: string;
+        copyFailed: string;
+        expand: string;
+        collapse: string;
+    };
     home: {
         title: string;
         newTask: string;
@@ -50,6 +57,12 @@ export interface UiDictionary {
         restoreBannerTitle: string;
         restoreBannerDesc: string;
         hostOffline: string;
+        regenerate: string;
+        copyResponse: string;
+        responseCopied: string;
+        likeResponse: string;
+        dislikeResponse: string;
+        responseActionPending: string;
         modes: {
             PlanOnly: { label: string; desc: string };
             AskBeforeEdit: { label: string; desc: string };
@@ -83,6 +96,34 @@ export interface UiDictionary {
         navSafety: string;
         defaultWorkspaceUnset: string;
     };
+    models: {
+        add: string;
+        edit: string;
+        name: string;
+        protocol: string;
+        compatible: string;
+        model: string;
+        deployment: string;
+        endpoint: string;
+        optionalEndpoint: string;
+        authentication: string;
+        tenant: string;
+        optionalTenant: string;
+        optionalSubscription: string;
+        client: string;
+        apiKey: string;
+        clientSecret: string;
+        azureCli: string;
+        clientSecretAuth: string;
+        empty: string;
+        required: string;
+        secretRequired: string;
+        secureStorageRequired: string;
+        saved: string;
+        removed: string;
+        testSuccess: string;
+        testFailure: string;
+    };
 }
 
 export const resources: Record<AppLocale, UiDictionary> = {
@@ -115,6 +156,13 @@ export const resources: Record<AppLocale, UiDictionary> = {
             send: "发送",
             stop: "停止",
         },
+        markdown: {
+            copy: "复制代码",
+            copied: "代码已复制",
+            copyFailed: "复制失败",
+            expand: "展开代码",
+            collapse: "收起代码",
+        },
         home: {
             title: "任务",
             newTask: "新建任务",
@@ -138,6 +186,12 @@ export const resources: Record<AppLocale, UiDictionary> = {
             restoreBannerDesc: "不满意可随时恢复原文件",
             hostOffline:
                 "本地服务尚未启动，请先启动 Peony AI 本地服务或在设置中检查状态。",
+            regenerate: "重新生成",
+            copyResponse: "复制回复",
+            responseCopied: "回复已复制",
+            likeResponse: "赞",
+            dislikeResponse: "踩",
+            responseActionPending: "暂不可用",
             modes: {
                 PlanOnly: {
                     label: "仅分析建议",
@@ -193,6 +247,34 @@ export const resources: Record<AppLocale, UiDictionary> = {
             navSafety: "文件安全",
             defaultWorkspaceUnset: "尚未设置默认工作区",
         },
+        models: {
+            add: "添加模型提供方",
+            edit: "编辑模型提供方",
+            name: "名称",
+            protocol: "接口类型",
+            compatible: "OpenAI 兼容接口",
+            model: "默认模型名称",
+            deployment: "部署名称",
+            endpoint: "资源端点",
+            optionalEndpoint: "服务端点（可选）",
+            authentication: "认证方式",
+            tenant: "租户 ID",
+            optionalTenant: "租户 ID（可选）",
+            optionalSubscription: "订阅 ID（可选）",
+            client: "客户端 ID",
+            apiKey: "API Key",
+            clientSecret: "客户端密钥值",
+            azureCli: "Azure CLI",
+            clientSecretAuth: "Entra ID（客户端密钥）",
+            empty: "尚未配置模型提供方",
+            required: "请填写名称与模型或部署名称",
+            secretRequired: "请填写当前认证方式所需的密钥",
+            secureStorageRequired: "操作系统安全存储不可用，未保存密钥",
+            saved: "已保存模型提供方",
+            removed: "已移除模型提供方",
+            testSuccess: "连接成功",
+            testFailure: "连接失败",
+        },
     },
     "en-US": {
         rail: {
@@ -223,6 +305,13 @@ export const resources: Record<AppLocale, UiDictionary> = {
             send: "Send",
             stop: "Stop",
         },
+        markdown: {
+            copy: "Copy code",
+            copied: "Code copied",
+            copyFailed: "Copy failed",
+            expand: "Expand code",
+            collapse: "Collapse code",
+        },
         home: {
             title: "Tasks",
             newTask: "New task",
@@ -247,6 +336,12 @@ export const resources: Record<AppLocale, UiDictionary> = {
             restoreBannerDesc: "Revert any change whenever you like",
             hostOffline:
                 "Local host is not reachable yet. Start PeonyAI host to continue.",
+            regenerate: "Regenerate",
+            copyResponse: "Copy response",
+            responseCopied: "Response copied",
+            likeResponse: "Like",
+            dislikeResponse: "Dislike",
+            responseActionPending: "Not available yet",
             modes: {
                 PlanOnly: {
                     label: "Advice only",
@@ -301,6 +396,36 @@ export const resources: Record<AppLocale, UiDictionary> = {
             navModels: "Models & Keys",
             navSafety: "File Safety",
             defaultWorkspaceUnset: "No default workspace set",
+        },
+        models: {
+            add: "Add model provider",
+            edit: "Edit model provider",
+            name: "Name",
+            protocol: "Provider type",
+            compatible: "OpenAI-compatible API",
+            model: "Default model name",
+            deployment: "Deployment name",
+            endpoint: "Resource endpoint",
+            optionalEndpoint: "Service endpoint (optional)",
+            authentication: "Authentication",
+            tenant: "Tenant ID",
+            optionalTenant: "Tenant ID (optional)",
+            optionalSubscription: "Subscription ID (optional)",
+            client: "Client ID",
+            apiKey: "API Key",
+            clientSecret: "Client secret value",
+            azureCli: "Azure CLI",
+            clientSecretAuth: "Entra ID (client secret)",
+            empty: "No model providers configured",
+            required: "Enter a name and a model or deployment name",
+            secretRequired:
+                "Enter the secret required by this authentication method",
+            secureStorageRequired:
+                "Operating system secure storage is unavailable; the secret was not saved",
+            saved: "Model provider saved",
+            removed: "Model provider removed",
+            testSuccess: "Connection succeeded",
+            testFailure: "Connection failed",
         },
     },
 };

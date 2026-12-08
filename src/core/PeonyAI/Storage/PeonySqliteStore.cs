@@ -59,7 +59,11 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
                 base_url TEXT NULL,
                 default_model TEXT NOT NULL,
                 enabled INTEGER NOT NULL DEFAULT 1,
-                updated_at TEXT NOT NULL
+                updated_at TEXT NOT NULL,
+                authentication_kind TEXT NOT NULL DEFAULT 'ApiKey',
+                tenant_id TEXT NULL,
+                subscription_id TEXT NULL,
+                client_id TEXT NULL
             );
 
             CREATE TABLE IF NOT EXISTS custom_agents (
@@ -176,7 +180,38 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
             """;
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
 
+        await this.EnsureModelAuthenticationColumnsAsync(connection, cancellationToken).ConfigureAwait(false);
         await this.EnsureDefaultSeedDataAsync(connection, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task EnsureModelAuthenticationColumnsAsync(SqliteConnection connection, CancellationToken cancellationToken)
+    {
+        HashSet<string> columns = new(StringComparer.OrdinalIgnoreCase);
+        await using (SqliteCommand probe = connection.CreateCommand())
+        {
+            probe.CommandText = "PRAGMA table_info(model_providers);";
+            await using SqliteDataReader reader = await probe.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                columns.Add(reader.GetString(1));
+            }
+        }
+
+        foreach ((string name, string definition) in new[]
+        {
+            ("authentication_kind", "TEXT NOT NULL DEFAULT 'ApiKey'"),
+            ("tenant_id", "TEXT NULL"),
+            ("subscription_id", "TEXT NULL"),
+            ("client_id", "TEXT NULL"),
+        })
+        {
+            if (!columns.Contains(name))
+            {
+                await using SqliteCommand addColumn = connection.CreateCommand();
+                addColumn.CommandText = $"ALTER TABLE model_providers ADD COLUMN {name} {definition};";
+                await addColumn.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
     }
 
     private async Task ArchiveIncompatibleLegacyDatabaseIfNeededAsync(CancellationToken cancellationToken)
@@ -318,18 +353,24 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
         List<ModelProviderConfig> results = [];
         await using SqliteConnection connection = await this.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = "SELECT id, name, provider_kind, base_url, default_model, enabled, updated_at FROM model_providers ORDER BY updated_at DESC";
+        command.CommandText = "SELECT id, name, provider_kind, base_url, default_model, enabled, updated_at, authentication_kind, tenant_id, client_id, subscription_id FROM model_providers ORDER BY updated_at DESC";
         await using SqliteDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
             results.Add(new ModelProviderConfig(
                 reader.GetString(0),
                 reader.GetString(1),
-                Enum.Parse<ModelProviderKind>(reader.GetString(2), ignoreCase: true),
+                Enum.Parse<ModelProviderType>(reader.GetString(2), ignoreCase: true),
                 reader.IsDBNull(3) ? null : reader.GetString(3),
                 reader.GetString(4),
                 reader.GetInt64(5) == 1,
-                DateTimeOffset.Parse(reader.GetString(6), CultureInfo.InvariantCulture)));
+                DateTimeOffset.Parse(reader.GetString(6), CultureInfo.InvariantCulture))
+            {
+                AuthenticationMethod = Enum.Parse<ModelAuthenticationMethod>(reader.GetString(7), ignoreCase: true),
+                TenantId = reader.IsDBNull(8) ? null : reader.GetString(8),
+                ClientId = reader.IsDBNull(9) ? null : reader.GetString(9),
+                SubscriptionId = reader.IsDBNull(10) ? null : reader.GetString(10),
+            });
         }
 
         return results;
@@ -349,22 +390,30 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
         await using SqliteConnection connection = await this.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO model_providers (id, name, provider_kind, base_url, default_model, enabled, updated_at)
-            VALUES ($id, $name, $kind, $baseUrl, $defaultModel, $enabled, $updated)
+            INSERT INTO model_providers (id, name, provider_kind, base_url, default_model, enabled, updated_at, authentication_kind, tenant_id, client_id, subscription_id)
+            VALUES ($id, $name, $type, $baseUrl, $defaultModel, $enabled, $updated, $authenticationMethod, $tenantId, $clientId, $subscriptionId)
             ON CONFLICT(id) DO UPDATE SET
                 name = excluded.name,
                 provider_kind = excluded.provider_kind,
                 base_url = excluded.base_url,
                 default_model = excluded.default_model,
                 enabled = excluded.enabled,
-                updated_at = excluded.updated_at
+                updated_at = excluded.updated_at,
+                authentication_kind = excluded.authentication_kind,
+                tenant_id = excluded.tenant_id,
+                client_id = excluded.client_id,
+                subscription_id = excluded.subscription_id
             """;
         command.Parameters.AddWithValue("$id", updated.Id);
         command.Parameters.AddWithValue("$name", updated.Name);
-        command.Parameters.AddWithValue("$kind", updated.Kind.ToString());
+        command.Parameters.AddWithValue("$type", updated.Type.ToString());
         command.Parameters.AddWithValue("$baseUrl", (object?)updated.BaseUrl ?? DBNull.Value);
         command.Parameters.AddWithValue("$defaultModel", updated.DefaultModel);
         command.Parameters.AddWithValue("$enabled", updated.Enabled ? 1 : 0);
+        command.Parameters.AddWithValue("$authenticationMethod", updated.AuthenticationMethod.ToString());
+        command.Parameters.AddWithValue("$tenantId", (object?)updated.TenantId ?? DBNull.Value);
+        command.Parameters.AddWithValue("$clientId", (object?)updated.ClientId ?? DBNull.Value);
+        command.Parameters.AddWithValue("$subscriptionId", (object?)updated.SubscriptionId ?? DBNull.Value);
         command.Parameters.AddWithValue("$updated", updated.UpdatedAt.ToString("O", CultureInfo.InvariantCulture));
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         return updated;

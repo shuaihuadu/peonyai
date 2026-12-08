@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Data.Sqlite;
 using PeonyAI.Abstractions.Agents;
 using PeonyAI.Abstractions.Folders;
@@ -18,6 +19,11 @@ namespace PeonyAI.Tests;
 [TestClass]
 public sealed class WebApiIntegrationTests
 {
+    private static readonly JsonSerializerOptions serializerOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() },
+    };
+
     private readonly string _token = Guid.NewGuid().ToString("N");
     private string _directory = string.Empty;
     private Process? _host;
@@ -151,21 +157,44 @@ public sealed class WebApiIntegrationTests
     }
 
     [TestMethod]
+    public async Task Agents_ExposeOriginWithoutLegacyFieldAliasAsync()
+    {
+        // Arrange
+        const string Route = "/api/agents";
+
+        // Act
+        using HttpResponseMessage response = await this._client.GetAsync(Route).ConfigureAwait(false);
+        using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
+
+        // Assert
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        JsonElement adapters = body.RootElement.GetProperty("adapters");
+        Assert.IsGreaterThan(0, adapters.GetArrayLength());
+        foreach (JsonElement adapter in adapters.EnumerateArray())
+        {
+            JsonElement descriptor = adapter.GetProperty("descriptor");
+            string? origin = descriptor.GetProperty("origin").GetString();
+            Assert.IsTrue(origin is "Builtin" or "External");
+            Assert.IsFalse(descriptor.TryGetProperty("kind", out _));
+        }
+    }
+
+    [TestMethod]
     public async Task Actions_PreserveRouteIdsEnumsLocationsAndOptionalBodiesAsync()
     {
         // Arrange
-        ModelProviderConfig provider = new("", "Test", ModelProviderKind.OpenAICompatible, "http://127.0.0.1:1", "test", false, DateTimeOffset.UtcNow);
+        ModelProviderConfig provider = new("", "Test", ModelProviderType.OpenAICompatible, "http://127.0.0.1:1", "test", false, DateTimeOffset.UtcNow);
 
         // Act
         using HttpResponseMessage createdProvider = await this._client.PostAsJsonAsync("/api/models/providers", provider).ConfigureAwait(false);
-        ModelProviderConfig? savedProvider = await createdProvider.Content.ReadFromJsonAsync<ModelProviderConfig>().ConfigureAwait(false);
+        ModelProviderConfig? savedProvider = await createdProvider.Content.ReadFromJsonAsync<ModelProviderConfig>(serializerOptions).ConfigureAwait(false);
         Assert.IsNotNull(savedProvider);
         using HttpResponseMessage updatedProvider = await this._client.PutAsJsonAsync($"/api/models/providers/{savedProvider.Id}", provider with { Id = "ignored-body-id" }).ConfigureAwait(false);
         using HttpResponseMessage createdFolder = await this._client.PostAsJsonAsync("/api/folders", new { path = this._directory, name = "Test" }).ConfigureAwait(false);
         FolderInfo? folder = await createdFolder.Content.ReadFromJsonAsync<FolderInfo>().ConfigureAwait(false);
         Assert.IsNotNull(folder);
         using HttpResponseMessage createdTask = await this._client.PostAsJsonAsync("/api/tasks", new { folderId = folder.Id, prompt = "test" }).ConfigureAwait(false);
-        TaskRecord? task = await createdTask.Content.ReadFromJsonAsync<TaskRecord>().ConfigureAwait(false);
+        TaskRecord? task = await createdTask.Content.ReadFromJsonAsync<TaskRecord>(serializerOptions).ConfigureAwait(false);
         Assert.IsNotNull(task);
         using HttpResponseMessage restore = await this._client.PostAsync($"/api/tasks/{task.Id:D}/restore", null).ConfigureAwait(false);
 
@@ -174,8 +203,8 @@ public sealed class WebApiIntegrationTests
         StringAssert.StartsWith(savedProvider.Id, "provider-");
         using JsonDocument updatedJson = JsonDocument.Parse(await updatedProvider.Content.ReadAsStringAsync().ConfigureAwait(false));
         Assert.AreEqual(savedProvider.Id, updatedJson.RootElement.GetProperty("id").GetString());
-        Assert.AreEqual(JsonValueKind.Number, updatedJson.RootElement.GetProperty("kind").ValueKind);
-        Assert.AreEqual((int)provider.Kind, updatedJson.RootElement.GetProperty("kind").GetInt32());
+        Assert.AreEqual(JsonValueKind.String, updatedJson.RootElement.GetProperty("type").ValueKind);
+        Assert.AreEqual(provider.Type.ToString(), updatedJson.RootElement.GetProperty("type").GetString());
         Assert.AreEqual(HttpStatusCode.Created, createdFolder.StatusCode);
         Assert.AreEqual($"/api/folders/{folder.Id}", createdFolder.Headers.Location?.OriginalString);
         Assert.AreEqual(HttpStatusCode.Accepted, createdTask.StatusCode);
@@ -184,6 +213,108 @@ public sealed class WebApiIntegrationTests
         Assert.AreEqual("peony", task.AgentId);
         Assert.AreEqual(HttpStatusCode.OK, restore.StatusCode);
         Assert.AreEqual("{\"restored\":0}", await restore.Content.ReadAsStringAsync().ConfigureAwait(false));
+    }
+
+    [TestMethod]
+    public async Task AzureModels_ValidateConfigurationAndKeepSecretsOutOfResponsesAsync()
+    {
+        // Arrange
+        ModelProviderConfig provider = new("", "Azure", ModelProviderType.AzureOpenAI,
+            "https://resource.openai.azure.com", "deployment", false, DateTimeOffset.UtcNow);
+
+        // Act
+        using HttpResponseMessage created = await this._client.PostAsJsonAsync("/api/models/providers", provider).ConfigureAwait(false);
+        ModelProviderConfig? saved = await created.Content.ReadFromJsonAsync<ModelProviderConfig>(serializerOptions).ConfigureAwait(false);
+        Assert.IsNotNull(saved);
+        string path = $"/api/models/providers/{saved.Id}";
+        using HttpResponseMessage secret = await this._client.PutAsJsonAsync($"{path}/secret", new { secret = "http-test-secret" }).ConfigureAwait(false);
+        using HttpResponseMessage invalid = await this._client.PutAsJsonAsync(path,
+            saved with { AuthenticationMethod = (ModelAuthenticationMethod)3 }).ConfigureAwait(false);
+        using HttpResponseMessage listed = await this._client.GetAsync("/api/models/providers").ConfigureAwait(false);
+        string listJson = await listed.Content.ReadAsStringAsync().ConfigureAwait(false);
+        ModelProviderConfig clientSecret = saved with
+        {
+            AuthenticationMethod = ModelAuthenticationMethod.ClientSecret,
+            TenantId = "11111111-1111-1111-1111-111111111111",
+            ClientId = "22222222-2222-2222-2222-222222222222",
+        };
+        using HttpResponseMessage updated = await this._client.PutAsJsonAsync(path, clientSecret).ConfigureAwait(false);
+        ModelProviderConfig? reloaded = await updated.Content.ReadFromJsonAsync<ModelProviderConfig>(serializerOptions).ConfigureAwait(false);
+        using HttpResponseMessage missingSecret = await this._client.PostAsync($"{path}/test", null).ConfigureAwait(false);
+        using JsonDocument connection = JsonDocument.Parse(await missingSecret.Content.ReadAsStringAsync().ConfigureAwait(false));
+        using HttpResponseMessage cli = await this._client.PutAsJsonAsync(path,
+            saved with { AuthenticationMethod = ModelAuthenticationMethod.AzureCli }).ConfigureAwait(false);
+
+        // Assert
+        Assert.AreEqual(HttpStatusCode.OK, created.StatusCode);
+        Assert.AreEqual(HttpStatusCode.OK, secret.StatusCode);
+        using JsonDocument secretJson = JsonDocument.Parse(await secret.Content.ReadAsStringAsync().ConfigureAwait(false));
+        Assert.IsTrue(secretJson.RootElement.GetProperty("hasSecret").GetBoolean());
+        Assert.AreEqual(saved.Id, secretJson.RootElement.GetProperty("providerId").GetString());
+        Assert.IsFalse(secretJson.RootElement.TryGetProperty("secret", out _));
+        Assert.AreEqual(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.IsFalse(listJson.Contains("http-test-secret", StringComparison.Ordinal));
+        Assert.IsFalse(listJson.Contains("\"secret\"", StringComparison.Ordinal));
+        using JsonDocument metadata = JsonDocument.Parse(listJson);
+        Assert.AreEqual(ModelAuthenticationMethod.ApiKey.ToString(), metadata.RootElement[0].GetProperty("authenticationMethod").GetString());
+        Assert.IsNotNull(reloaded);
+        Assert.AreEqual(clientSecret.AuthenticationMethod, reloaded.AuthenticationMethod);
+        Assert.AreEqual(clientSecret.TenantId, reloaded.TenantId);
+        Assert.AreEqual(clientSecret.ClientId, reloaded.ClientId);
+        Assert.IsFalse(connection.RootElement.GetProperty("success").GetBoolean());
+        StringAssert.Contains(connection.RootElement.GetProperty("message").GetString()!, "required");
+        Assert.AreEqual(HttpStatusCode.OK, cli.StatusCode);
+    }
+
+    [TestMethod]
+    [DataRow(ModelProviderType.OpenAIChatCompletion, ModelAuthenticationMethod.ApiKey)]
+    [DataRow(ModelProviderType.ClaudeMessages, ModelAuthenticationMethod.ApiKey)]
+    [DataRow(ModelProviderType.OpenAICompatible, ModelAuthenticationMethod.ApiKey)]
+    [DataRow(ModelProviderType.AzureOpenAI, ModelAuthenticationMethod.ApiKey)]
+    [DataRow(ModelProviderType.AzureOpenAI, ModelAuthenticationMethod.AzureCli)]
+    [DataRow(ModelProviderType.AzureOpenAI, ModelAuthenticationMethod.ClientSecret)]
+    public async Task ModelProviders_AcceptStringEnumsWithSemanticJsonFieldNamesAsync(ModelProviderType providerType, ModelAuthenticationMethod authenticationMethod)
+    {
+        // Arrange
+        bool usesClientSecret = authenticationMethod == ModelAuthenticationMethod.ClientSecret;
+        bool usesAzureCli = authenticationMethod == ModelAuthenticationMethod.AzureCli;
+        object payload = new
+        {
+            id = string.Empty,
+            name = "String enums",
+            type = providerType.ToString(),
+            authenticationMethod = authenticationMethod.ToString(),
+            baseUrl = "https://resource.openai.azure.com",
+            defaultModel = "deployment",
+            enabled = false,
+            updatedAt = DateTimeOffset.UtcNow,
+            tenantId = usesClientSecret || usesAzureCli ? "11111111-1111-1111-1111-111111111111" : null,
+            subscriptionId = usesAzureCli ? "33333333-3333-3333-3333-333333333333" : null,
+            clientId = usesClientSecret ? "22222222-2222-2222-2222-222222222222" : null,
+        };
+
+        // Act
+        using HttpResponseMessage created = await this._client.PostAsJsonAsync("/api/models/providers", payload).ConfigureAwait(false);
+        Assert.AreEqual(HttpStatusCode.OK, created.StatusCode);
+        ModelProviderConfig? saved = await created.Content.ReadFromJsonAsync<ModelProviderConfig>(serializerOptions).ConfigureAwait(false);
+        Assert.IsNotNull(saved);
+        using HttpResponseMessage updated = await this._client.PutAsJsonAsync($"/api/models/providers/{saved.Id}", payload).ConfigureAwait(false);
+        using HttpResponseMessage listed = await this._client.GetAsync("/api/models/providers").ConfigureAwait(false);
+
+        // Assert
+        Assert.AreEqual(providerType, saved.Type);
+        Assert.AreEqual(authenticationMethod, saved.AuthenticationMethod);
+        Assert.AreEqual(usesAzureCli ? "33333333-3333-3333-3333-333333333333" : null, saved.SubscriptionId);
+        Assert.AreEqual(HttpStatusCode.OK, updated.StatusCode);
+        using JsonDocument response = JsonDocument.Parse(await updated.Content.ReadAsStringAsync().ConfigureAwait(false));
+        Assert.AreEqual(providerType.ToString(), response.RootElement.GetProperty("type").GetString());
+        Assert.AreEqual(authenticationMethod.ToString(), response.RootElement.GetProperty("authenticationMethod").GetString());
+        Assert.IsFalse(response.RootElement.TryGetProperty("kind", out _));
+        Assert.IsFalse(response.RootElement.TryGetProperty("authenticationKind", out _));
+        using JsonDocument providers = JsonDocument.Parse(await listed.Content.ReadAsStringAsync().ConfigureAwait(false));
+        Assert.AreEqual(providerType.ToString(), providers.RootElement[0].GetProperty("type").GetString());
+        Assert.AreEqual(authenticationMethod.ToString(), providers.RootElement[0].GetProperty("authenticationMethod").GetString());
+        Assert.AreEqual(saved.SubscriptionId, providers.RootElement[0].GetProperty("subscriptionId").GetString());
     }
 
     [TestMethod]
@@ -210,6 +341,10 @@ public sealed class WebApiIntegrationTests
         string? liveId = await reader.ReadLineAsync(cancellation.Token).ConfigureAwait(false);
         string? liveEvent = await reader.ReadLineAsync(cancellation.Token).ConfigureAwait(false);
         string? liveData = await reader.ReadLineAsync(cancellation.Token).ConfigureAwait(false);
+        string? liveSeparator = await reader.ReadLineAsync(cancellation.Token).ConfigureAwait(false);
+        string? failureId = await reader.ReadLineAsync(cancellation.Token).ConfigureAwait(false);
+        string? failureEvent = await reader.ReadLineAsync(cancellation.Token).ConfigureAwait(false);
+        string? failureData = await reader.ReadLineAsync(cancellation.Token).ConfigureAwait(false);
 
         // Assert
         Assert.AreEqual(HttpStatusCode.OK, streamResponse.StatusCode);
@@ -222,9 +357,17 @@ public sealed class WebApiIntegrationTests
         Assert.AreEqual(HttpStatusCode.Accepted, continuation.StatusCode);
         Assert.IsNotNull(liveId);
         StringAssert.StartsWith(liveId, "id: ");
-        Assert.AreEqual("event: RunFailedEvent", liveEvent);
+        Assert.AreEqual("event: UserMessageEvent", liveEvent);
         Assert.IsNotNull(liveData);
-        StringAssert.Contains(liveData, "model_provider_missing");
+        StringAssert.StartsWith(liveData, "data: ");
+        using JsonDocument message = JsonDocument.Parse(liveData["data: ".Length..]);
+        Assert.AreEqual("continue", message.RootElement.GetProperty("content").GetString());
+        Assert.AreEqual(string.Empty, liveSeparator);
+        Assert.IsNotNull(failureId);
+        StringAssert.StartsWith(failureId, "id: ");
+        Assert.AreEqual("event: RunFailedEvent", failureEvent);
+        Assert.IsNotNull(failureData);
+        StringAssert.Contains(failureData, "model_provider_missing");
         await cancellation.CancelAsync().ConfigureAwait(false);
     }
 

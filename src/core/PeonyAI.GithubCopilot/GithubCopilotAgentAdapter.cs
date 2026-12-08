@@ -12,7 +12,7 @@ public sealed class GithubCopilotAgentAdapter(IApprovalBroker? approvalBroker = 
         "github-copilot",
         "GitHub Copilot",
         "GitHub Copilot 官方 .NET SDK 运行时",
-        AgentKind.External,
+        AgentOrigin.External,
         "#0f8a5f",
         new AgentCapabilities(true, true, true, false));
 

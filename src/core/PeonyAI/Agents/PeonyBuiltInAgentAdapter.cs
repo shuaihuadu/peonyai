@@ -23,7 +23,7 @@ public sealed class PeonyBuiltInAgentAdapter(
         "peony",
         "Peony",
         "默认内置智能体，基于 Microsoft Agent Framework 实现",
-        AgentKind.Builtin,
+        AgentOrigin.Builtin,
         "#5a45c6",
         new AgentCapabilities(true, true, true, true));
 
@@ -33,7 +33,7 @@ public sealed class PeonyBuiltInAgentAdapter(
     /// <inheritdoc />
     public Task<AgentAvailability> CheckAvailabilityAsync(CancellationToken cancellationToken = default)
     {
-        return Task.FromResult(new AgentAvailability(true, "MAF 1.15", "Ready"));
+        return Task.FromResult(new AgentAvailability(true, typeof(HarnessAgent).Assembly.GetName().Version?.ToString(), "Ready"));
     }
 
     /// <inheritdoc />
@@ -83,7 +83,15 @@ public sealed class PeonyBuiltInAgentAdapter(
             {
                 try
                 {
-                    ChatClientAgent mafAgent = new(chatClient, instructions: instructions, name: agentName, tools: tools);
+                    HarnessAgent mafAgent = new(chatClient, new HarnessAgentOptions
+                    {
+                        Name = agentName,
+                        ChatOptions = new ChatOptions { Instructions = instructions, Tools = tools },
+                        DisableFileMemory = true,
+                        DisableWebSearch = true,
+                        DisableAgentModeProvider = true,
+                        DisableAgentSkillsProvider = true,
+                    });
                     await foreach (AgentResponseUpdate update in mafAgent.RunStreamingAsync(userPrompt, cancellationToken: cancellationToken).ConfigureAwait(false))
                     {
                         if (!string.IsNullOrEmpty(update.Text))
@@ -137,7 +145,7 @@ public sealed class PeonyBuiltInAgentAdapter(
         try
         {
             errorMessage = null;
-            return chatClientFactory.CreateClient(provider, modelId);
+            return chatClientFactory.CreateClient(provider, modelId, useResponses: true);
         }
         catch (Exception ex)
         {

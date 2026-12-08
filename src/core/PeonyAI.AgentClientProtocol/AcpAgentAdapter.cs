@@ -29,7 +29,7 @@ public sealed class AcpAgentAdapter : IAgentAdapter
             this._options.Id,
             this._options.Name,
             this._options.Description,
-            AgentKind.External,
+            AgentOrigin.External,
             this._options.AccentColor,
             new AgentCapabilities(true, true, true, true));
     }
@@ -186,7 +186,7 @@ public sealed class AcpAgentAdapter : IAgentAdapter
             return null;
         }
 
-        string[] preferredKinds = action switch
+        string[] preferredBehaviors = action switch
         {
             ApprovalAction.AllowOnce => ["allow_once", "allow_always"],
             ApprovalAction.AllowSession => ["allow_always", "allow_once"],
@@ -194,10 +194,10 @@ public sealed class AcpAgentAdapter : IAgentAdapter
             _ => ["reject_once", "reject_always"],
         };
 
-        foreach (string kind in preferredKinds)
+        foreach (string behavior in preferredBehaviors)
         {
             AcpPermissionOption? matched = options.FirstOrDefault(o =>
-                string.Equals(o.Kind, kind, StringComparison.OrdinalIgnoreCase));
+                string.Equals(o.Behavior, behavior, StringComparison.OrdinalIgnoreCase));
             if (matched is not null)
             {
                 return matched.OptionId;
@@ -700,7 +700,7 @@ public sealed class AcpAgentAdapter : IAgentAdapter
                     $"acp-file-{Guid.CreateVersion7():N}",
                     Path.GetFileName(fullPath),
                     relativePath,
-                    ArtifactKind.File)));
+                    ArtifactType.File)));
 
                 await sendJsonAsync(
                     new { jsonrpc = "2.0", id = requestId, result = new { } },
@@ -869,10 +869,10 @@ public sealed class AcpAgentAdapter : IAgentAdapter
                 {
                     string? optionId = opt.TryGetProperty("optionId", out JsonElement oidProp) ? oidProp.GetString() : null;
                     string? name = opt.TryGetProperty("name", out JsonElement optNameProp) ? optNameProp.GetString() : null;
-                    string? kind = opt.TryGetProperty("kind", out JsonElement kindProp) ? kindProp.GetString() : null;
-                    if (!string.IsNullOrWhiteSpace(optionId) && !string.IsNullOrWhiteSpace(kind))
+                    string? behavior = opt.TryGetProperty("kind", out JsonElement behaviorProp) ? behaviorProp.GetString() : null;
+                    if (!string.IsNullOrWhiteSpace(optionId) && !string.IsNullOrWhiteSpace(behavior))
                     {
-                        options.Add(new AcpPermissionOption(optionId, name ?? optionId, kind));
+                        options.Add(new AcpPermissionOption(optionId, name ?? optionId, behavior));
                     }
                 }
             }

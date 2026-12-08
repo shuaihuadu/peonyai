@@ -8,17 +8,17 @@ namespace PeonyAI.Models;
 public interface IModelSecretStore
 {
     /// <summary>
-    /// 设置或更新指定模型提供方的 API Key。
+    /// 设置或更新指定模型提供方的 API Key 或客户端密钥。
     /// </summary>
     /// <param name="providerId">模型提供方标识。</param>
-    /// <param name="apiKey">API Key 明文；为空时移除已存密钥。</param>
-    void SetSecret(string providerId, string? apiKey);
+    /// <param name="secret">凭据明文；为空时移除已存密钥。</param>
+    void SetSecret(string providerId, string? secret);
 
     /// <summary>
-    /// 获取指定模型提供方的 API Key。
+    /// 获取指定模型提供方的 API Key 或客户端密钥。
     /// </summary>
     /// <param name="providerId">模型提供方标识。</param>
-    /// <returns>对应的 API Key；未配置时返回 <see langword="null"/>。</returns>
+    /// <returns>对应的凭据；未配置时返回 <see langword="null"/>。</returns>
     string? GetSecret(string providerId);
 
     /// <summary>

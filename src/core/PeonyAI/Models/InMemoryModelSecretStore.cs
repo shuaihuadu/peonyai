@@ -10,16 +10,16 @@ public sealed class InMemoryModelSecretStore : IModelSecretStore
     private readonly ConcurrentDictionary<string, string> _secrets = new(StringComparer.OrdinalIgnoreCase);
 
     /// <inheritdoc />
-    public void SetSecret(string providerId, string? apiKey)
+    public void SetSecret(string providerId, string? secret)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
-        if (string.IsNullOrWhiteSpace(apiKey))
+        if (string.IsNullOrWhiteSpace(secret))
         {
             this._secrets.TryRemove(providerId, out _);
             return;
         }
 
-        this._secrets[providerId] = apiKey.Trim();
+        this._secrets[providerId] = secret.Trim();
     }
 
     /// <inheritdoc />

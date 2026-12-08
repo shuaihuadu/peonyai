@@ -5,8 +5,8 @@ namespace PeonyAI.Models;
 /// <summary>
 /// 根据任务所选模型提供方，为外部智能体运行时（如 Claude Code）解析应注入的子进程环境变量：
 /// <list type="bullet">
-/// <item><description><see cref="ModelProviderKind.ClaudeMessages"/>：直连官方或 Anthropic Messages 兼容端点。</description></item>
-/// <item><description><see cref="ModelProviderKind.OpenAIChatCompletion"/> / <see cref="ModelProviderKind.OpenAICompatible"/>：自动路由至本地宿主内置的 Anthropic Messages 兼容桥接端点。</description></item>
+/// <item><description><see cref="ModelProviderType.ClaudeMessages"/>：直连官方或 Anthropic Messages 兼容端点。</description></item>
+/// <item><description><see cref="ModelProviderType.OpenAIChatCompletion"/> / <see cref="ModelProviderType.OpenAICompatible"/>：自动路由至本地宿主内置的 Anthropic Messages 兼容桥接端点。</description></item>
 /// </list>
 /// </summary>
 /// <param name="store">本地 SQLite 存储。</param>
@@ -53,9 +53,9 @@ public sealed class ExternalAgentEnvironmentResolver(
             ? request.ModelId.Trim()
             : provider.DefaultModel.Trim();
 
-        switch (provider.Kind)
+        switch (provider.Type)
         {
-            case ModelProviderKind.ClaudeMessages:
+            case ModelProviderType.ClaudeMessages:
             {
                 resolved["ANTHROPIC_BASE_URL"] = NormalizeAnthropicBaseUrl(provider.BaseUrl);
                 string? apiKey = secretStore.GetSecret(provider.Id);
@@ -67,8 +67,9 @@ public sealed class ExternalAgentEnvironmentResolver(
                 break;
             }
 
-            case ModelProviderKind.OpenAIChatCompletion:
-            case ModelProviderKind.OpenAICompatible:
+            case ModelProviderType.OpenAIChatCompletion:
+            case ModelProviderType.OpenAICompatible:
+            case ModelProviderType.AzureOpenAI:
             {
                 string hostBase = hostEndpoint.BaseUrl.Trim().TrimEnd('/');
                 resolved["ANTHROPIC_BASE_URL"] = $"{hostBase}/compat/anthropic/{Uri.EscapeDataString(provider.Id)}";

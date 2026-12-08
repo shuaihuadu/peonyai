@@ -34,7 +34,7 @@ src/core/PeonyAI.Abstractions/
 │   ├── CustomAgentDefinition.cs
 │   └── ExecutionMode.cs
 ├── Models/
-│   ├── ModelProviderKind.cs        # OpenAIChatCompletion / ClaudeMessages / OpenAICompatible
+│   ├── ModelProviderType.cs        # 四类 Provider 与三种显式认证枚举
 │   └── ModelProviderConfig.cs
 ├── Tools/
 │   ├── IBuiltInToolProvider.cs     # 系统内置 Tools 扩展契约
@@ -105,7 +105,7 @@ src/core/PeonyAI/
 │   ├── PeonyMafAgentAdapter.cs     # 基于 Microsoft.Agents.AI 的 Peony Agent 与自定义 Agent 执行器
 │   └── AgentRegistry.cs            # 汇总内置、自定义与外部 Agent 运行时适配器
 ├── Models/
-│   ├── ChatClientFactory.cs        # 按 ModelProviderKind 创建 IChatClient
+│   ├── ChatClientFactory.cs        # 按 ModelProviderType 创建 IChatClient
 │   ├── OpenAIChatClientProvider.cs # OpenAI Chat Completion & OpenAI 兼容接口
 │   └── ClaudeMessagesClient.cs     # Anthropic Claude Messages API
 ├── Tools/
@@ -190,6 +190,10 @@ erDiagram
         TEXT id PK
         TEXT name
         TEXT provider_kind
+        TEXT authentication_kind
+        TEXT tenant_id
+        TEXT subscription_id
+        TEXT client_id
         TEXT base_url
         TEXT default_model
         INTEGER enabled
@@ -295,7 +299,11 @@ erDiagram
     }
 ```
 
-另设 `app_settings` 表（`key TEXT PRIMARY KEY, value_json TEXT`）保存界面语言、主题、模型列表（非密钥部分）、技能与常用工具开关、外部连接状态；所有 API Key 与连接 Token 仅存储在 Electron `safeStorage`。
+另设 `app_settings` 表（`key TEXT PRIMARY KEY, value_json TEXT`）保存界面语言、主题、技能与常用工具开关、外部连接状态；模型元数据保存在 `model_providers`，所有 API Key、客户端密钥值与连接 Token 仅经 Electron `safeStorage` 加密持久化。
+
+`authentication_kind` 为 `ApiKey`、`AzureCli` 或 `ClientSecret`，默认 `ApiKey`；`tenant_id`、`subscription_id` 与 `client_id` 可为空。已有模型表通过检查列并幂等补列升级，不重建或归档模型数据。Azure CLI 可指定租户 ID 和订阅 ID；客户端密钥认证必须指定租户 ID、客户端 ID，并提交密钥值，不接受订阅 ID。其他 Provider 仅支持 API Key。
+
+秘密沿用 `model:{providerId}` 安全存储键，通过 `PUT /api/models/providers/{id}/secret` 的 `{ "secret": "..." }` 请求写入宿主进程内存，空值清除；响应只返回 `providerId` 与 `hasSecret`，不回显秘密。桌面端启动时恢复加密秘密并同步宿主；切换 Provider 类型、认证方式或 Entra 身份时清除旧凭据并失效 Azure 客户端缓存。Azure CLI 不需要保存秘密。安全存储不可用或 Linux 使用 `basic_text` 后端时拒绝保存，不使用明文降级。
 
 ## 4. 本地 HTTP + SSE API 契约
 
@@ -362,7 +370,14 @@ sequenceDiagram
 ## 7. 实施分期
 
 1. **Phase 1（骨架与数据层）**：建立 `PeonyAI.Abstractions`、`PeonyAI` 及外部运行时项目拓扑、SQLite WAL 存储、本地用户信息与核心 REST + SSE 接口。
-2. **Phase 2（内置 `Peony Agent` 与多模型 Provider）**：基于 MAF 落地 `Peony Agent` 与自定义 Agent、OpenAI Chat Completion / Claude Messages / 兼容接口工厂、系统内置 Tools 扩展框架、审批代理与文件备份恢复。
+2. **Phase 2（内置 `Peony Agent` 与多模型 Provider）**：基于 MAF Harness Agent 落地 `Peony Agent` 与自定义 Agent、OpenAI Responses / Azure OpenAI v1 Responses / Claude Messages / Chat Completion 兼容接口工厂、系统内置 Tools 扩展框架、审批代理与文件备份恢复。
 3. **Phase 3（桌面端全量接入）**：将 [prototypes/peonyai-workbench/](../../prototypes/peonyai-workbench/index.html) 完整迁入 `src/app/desktop`（React 19 + Zustand + SSE + 双语/深浅主题），联调全部四大一级视图。
 4. **Phase 4（外部运行时、本机 Skills / MCP 与定时任务）**：落地 Codex / Claude Code / GitHub Copilot / Pi Agent / Google Antigravity 适配器、多路径 `SkillDirectoryScanner`、`McpClientManager` 与 `ScheduleRunnerService`。
 5. **Phase 5（三平台打包与验收）**：完成 Windows（x64 `.exe`）、Linux（x64 `.AppImage` / `.deb` / `.rpm`）、macOS（arm64 / x64 `.dmg` / `.zip`）自包含打包、核心单元测试与端到端冒烟验证。
+
+## 8. 决策更新
+
+- **2026-12-08，内置 Harness 与推理工具调用**：Peony Agent 和应用内自定义 Agent 使用 `Microsoft.Agents.AI.Harness` 的 `HarnessAgent`，保留函数工具循环、会话历史与待办能力。文件工具继续由 `PeonyFolderTools` 提供，经过 `FileGuardService`、协作模式审批和备份；关闭默认文件记忆、远程搜索、模式切换与自动技能发现，避免绕过现有安全边界或应用内技能选择。内置 OpenAI 调用使用 Responses，Azure OpenAI 使用资源根地址下的 `/openai/v1/responses`，部署名称放在 `model` 字段，保留三种显式认证及订阅/租户校验；OpenAI-compatible 保持 Chat Completions，Claude 保持 Messages。不以关闭模型推理替代协议修复。当前 Harness 1.28.0 与 MAF 1.29.0 已验证兼容；OpenAI SDK 2.15.0 的 Responses/认证策略仍标记为实验 API，仅在客户端构造方法内允许 `OPENAI001`，后续依赖变更须重跑工具往返测试。增加可选真实 Azure CLI 临时文件读取验证，证明模型执行工具而非仅完成无工具连接探测。
+- **2026-12-08，Azure OpenAI 认证**：本轮仅接入 API Key、复用 `az login` 的 Azure CLI、Entra ID 客户端密钥三种显式认证，不实现或预留 Workload Identity、Managed Identity 与自动凭据链。资源端点使用 HTTPS 根地址，模型字段表示部署名称。Azure 访问通过核心层 SDK 实现；外部 Agent 通过本地 HTTP 兼容桥访问，不接收 Azure 密钥或身份凭据。
+- **2026-12-08，Azure CLI 多账号选择**：模型配置增加可选 `subscriptionId`，持久化为 `subscription_id`。指定订阅时仅向 Azure CLI 传入订阅选择，不同时传入租户参数，不改变默认订阅；若同时配置租户 ID，则在内存中核对令牌的 `tid`，不匹配时拒绝请求。未指定订阅时保持原有租户选择行为。桌面端支持订阅保存与编辑回填，Azure CLI 不要求 API Key。
+- **2026-12-08，枚举语义与 HTTP 协议**：模型协议类型、认证方式、智能体来源与成果类型分别使用 `ModelProviderType`、`ModelAuthenticationMethod`、`AgentOrigin`、`ArtifactType`。内部属性同步采用 `Type`、`AuthenticationMethod`、`Origin`；自有 HTTP JSON 字段统一为 `type`、`authenticationMethod`、`origin`，不保留旧字段别名。HTTP 接口枚举统一输出字符串并兼容数字输入；持久化事件的枚举序列化方式不变。前后端需同步更新。ACP 权限选项在内部使用 `Behavior`，第三方协议原始字段 `kind` 保持不变；SQLite 列名和已存枚举成员值保持不变。桌面端时间线与原型成果使用 `type`，原型差异行使用 `changeType`。
