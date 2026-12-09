@@ -9,7 +9,7 @@ namespace PeonyAI;
 /// <param name="httpClientFactory">可选的 HTTP 客户端工厂。</param>
 public sealed class AntigravityRuntimeInstallerStrategy(
     IExternalProcessRunner processRunner,
-    IHttpClientFactory? httpClientFactory = null) : IAgentRuntimeInstallerStrategy
+    IHttpClientFactory? httpClientFactory = null) : IIntegratedAgentInstaller
 {
     private static readonly TimeSpan installTimeout = TimeSpan.FromMinutes(3);
     private static readonly TimeSpan manifestRequestTimeout = TimeSpan.FromSeconds(4);
@@ -22,7 +22,7 @@ public sealed class AntigravityRuntimeInstallerStrategy(
     }
 
     /// <inheritdoc />
-    public async Task<(AgentInstallResult Result, string? InstalledExecutablePath)> InstallAsync(
+    public async Task<(IntegratedAgentInstallResult Result, string? InstalledExecutablePath)> InstallAsync(
         AgentPackageDescriptor descriptor,
         CancellationToken cancellationToken = default)
     {
@@ -56,7 +56,7 @@ public sealed class AntigravityRuntimeInstallerStrategy(
 
             if (exec.TimedOut)
             {
-                return (new AgentInstallResult(false, descriptor.AgentId, "安装超时（超过 3 分钟），请检查网络连接或手动运行安装命令。", displayCommand), null);
+                return (new IntegratedAgentInstallResult(false, descriptor.AgentId, "安装超时（超过 3 分钟），请检查网络连接或手动运行安装命令。", displayCommand), null);
             }
 
             string combined = string.Join(
@@ -66,15 +66,15 @@ public sealed class AntigravityRuntimeInstallerStrategy(
 
             if (exec.ExitCode == 0)
             {
-                return (new AgentInstallResult(true, descriptor.AgentId, "已安装或更新 Google Antigravity CLI（agy）。", displayCommand, tail), null);
+                return (new IntegratedAgentInstallResult(true, descriptor.AgentId, "已安装或更新 Google Antigravity CLI（agy）。", displayCommand, tail), null);
             }
 
             string reason = string.IsNullOrWhiteSpace(tail) ? $"安装脚本退出码为 {exec.ExitCode}。" : tail;
-            return (new AgentInstallResult(false, descriptor.AgentId, $"安装失败：{reason}", displayCommand, tail), null);
+            return (new IntegratedAgentInstallResult(false, descriptor.AgentId, $"安装失败：{reason}", displayCommand, tail), null);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return (new AgentInstallResult(false, descriptor.AgentId, $"无法执行官方安装脚本：{ex.Message}", displayCommand), null);
+            return (new IntegratedAgentInstallResult(false, descriptor.AgentId, $"无法执行官方安装脚本：{ex.Message}", displayCommand), null);
         }
     }
 

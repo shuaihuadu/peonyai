@@ -11,10 +11,4 @@ namespace PeonyAI;
 /// <param name="Origin">获取智能体来源。</param>
 /// <param name="AccentColor">获取界面标识配色。</param>
 /// <param name="Capabilities">获取智能体能力集合。</param>
-public sealed record AgentDescriptor(
-    string Id,
-    string DisplayName,
-    string Description,
-    AgentOrigin Origin,
-    string AccentColor,
-    AgentCapabilities Capabilities);
+public sealed record AgentDescriptor(string Id, string DisplayName, string Description, AgentOrigin Origin, string AccentColor, AgentCapabilities Capabilities);

@@ -17,7 +17,7 @@ public sealed partial class AgentRuntimeInstaller(
     IWorkspaceStore? store = null,
     IExternalProcessRunner? processRunner = null,
     IEnumerable<AgentPackageDescriptor>? descriptors = null,
-    IEnumerable<IAgentRuntimeInstallerStrategy>? strategies = null)
+    IEnumerable<IIntegratedAgentInstaller>? strategies = null)
 {
     private const string PreferredExecutablesSettingsKey = "preferred_agent_executables";
     private static readonly TimeSpan registryCacheTtl = TimeSpan.FromMinutes(10);
@@ -35,7 +35,7 @@ public sealed partial class AgentRuntimeInstaller(
 
     private readonly IExternalProcessRunner _processRunner = processRunner ?? ExternalProcessRunner.Shared;
     private readonly Dictionary<string, AgentPackageDescriptor> _descriptors = BuildDescriptorMap(descriptors);
-    private readonly List<IAgentRuntimeInstallerStrategy> _strategies = BuildStrategies(
+    private readonly List<IIntegratedAgentInstaller> _strategies = BuildStrategies(
         processRunner ?? ExternalProcessRunner.Shared,
         runtimeEnvironmentService,
         httpClientFactory,
@@ -113,33 +113,33 @@ public sealed partial class AgentRuntimeInstaller(
     /// <param name="agentId">智能体标识。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>安装结果。</returns>
-    public async Task<AgentInstallResult> InstallLatestAsync(string agentId, CancellationToken cancellationToken = default)
+    public async Task<IntegratedAgentInstallResult> InstallLatestAsync(string agentId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(agentId);
         string normalized = agentId.Trim().ToLowerInvariant();
 
         if (!this._descriptors.TryGetValue(normalized, out AgentPackageDescriptor? descriptor))
         {
-            return new AgentInstallResult(false, normalized, $"暂不支持自动安装智能体 '{agentId}'。");
+            return new IntegratedAgentInstallResult(false, normalized, $"暂不支持自动安装智能体 '{agentId}'。");
         }
 
         if (string.Equals(descriptor.InstallKind, "builtin", StringComparison.OrdinalIgnoreCase))
         {
-            return new AgentInstallResult(true, normalized, descriptor.ManualGuidance ?? "内置智能体无需单独安装。");
+            return new IntegratedAgentInstallResult(true, normalized, descriptor.ManualGuidance ?? "内置智能体无需单独安装。");
         }
 
         if (string.Equals(descriptor.InstallKind, "manual", StringComparison.OrdinalIgnoreCase))
         {
-            return new AgentInstallResult(false, normalized, descriptor.ManualGuidance ?? $"请手动配置智能体 '{agentId}'。");
+            return new IntegratedAgentInstallResult(false, normalized, descriptor.ManualGuidance ?? $"请手动配置智能体 '{agentId}'。");
         }
 
-        IAgentRuntimeInstallerStrategy? strategy = this._strategies.FirstOrDefault(s => s.CanHandle(descriptor));
+        IIntegratedAgentInstaller? strategy = this._strategies.FirstOrDefault(s => s.CanHandle(descriptor));
         if (strategy is null)
         {
-            return new AgentInstallResult(false, normalized, $"暂不支持自动安装智能体 '{agentId}'。");
+            return new IntegratedAgentInstallResult(false, normalized, $"暂不支持自动安装智能体 '{agentId}'。");
         }
 
-        (AgentInstallResult result, string? installedBinary) = await strategy
+        (IntegratedAgentInstallResult result, string? installedBinary) = await strategy
             .InstallAsync(descriptor, cancellationToken)
             .ConfigureAwait(false);
 
@@ -175,7 +175,7 @@ public sealed partial class AgentRuntimeInstaller(
                 continue;
             }
 
-            IAgentRuntimeInstallerStrategy? strategy = this._strategies.FirstOrDefault(s => s.CanHandle(descriptor));
+            IIntegratedAgentInstaller? strategy = this._strategies.FirstOrDefault(s => s.CanHandle(descriptor));
             if (strategy is null)
             {
                 continue;
@@ -254,7 +254,7 @@ public sealed partial class AgentRuntimeInstaller(
 
     private async Task<AgentUpdateCheckResult> CheckSingleUpdateAsync(
         AgentPackageDescriptor descriptor,
-        IAgentRuntimeInstallerStrategy strategy,
+        IIntegratedAgentInstaller strategy,
         AgentAvailability availability,
         CancellationToken cancellationToken)
     {
@@ -266,7 +266,7 @@ public sealed partial class AgentRuntimeInstaller(
 
     private async Task<string?> GetCachedLatestVersionAsync(
         AgentPackageDescriptor descriptor,
-        IAgentRuntimeInstallerStrategy strategy,
+        IIntegratedAgentInstaller strategy,
         CancellationToken cancellationToken)
     {
         if (this._latestVersionCache.TryGetValue(descriptor.AgentId, out (string Version, DateTimeOffset FetchedAt) cached)
@@ -339,13 +339,13 @@ public sealed partial class AgentRuntimeInstaller(
         return map;
     }
 
-    private static List<IAgentRuntimeInstallerStrategy> BuildStrategies(
+    private static List<IIntegratedAgentInstaller> BuildStrategies(
         IExternalProcessRunner processRunner,
         RuntimeEnvironmentService? runtimeEnvironmentService,
         IHttpClientFactory? httpClientFactory,
-        IEnumerable<IAgentRuntimeInstallerStrategy>? customStrategies)
+        IEnumerable<IIntegratedAgentInstaller>? customStrategies)
     {
-        List<IAgentRuntimeInstallerStrategy> list = [];
+        List<IIntegratedAgentInstaller> list = [];
         if (customStrategies is not null)
         {
             list.AddRange(customStrategies);

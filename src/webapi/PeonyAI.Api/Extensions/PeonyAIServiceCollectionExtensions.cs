@@ -90,7 +90,7 @@ public static class PeonyAIServiceCollectionExtensions
     public static IServiceCollection AddPeonyAIAgentAdapters(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
-        services.AddSingleton<IAgentAdapter, PeonyBuiltInAgentAdapter>();
+        services.AddSingleton<IAgentAdapter, PeonyAgentAdapter>();
         services.AddPeonyAICodex();
         services.AddPeonyAIClaudeCode();
         services.AddPeonyAIGithubCopilot();

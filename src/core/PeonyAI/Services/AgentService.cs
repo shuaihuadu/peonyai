@@ -31,7 +31,7 @@ public sealed class AgentService(IWorkspaceStore store, AgentRegistry registry, 
     /// <param name="id">运行时标识。</param>
     /// <param name="ct">取消令牌。</param>
     /// <returns>安装结果。</returns>
-    public Task<AgentInstallResult> InstallAsync(string id, CancellationToken ct) => installer.InstallLatestAsync(id, ct);
+    public Task<IntegratedAgentInstallResult> InstallAsync(string id, CancellationToken ct) => installer.InstallLatestAsync(id, ct);
 
     /// <summary>创建自定义智能体。</summary>
     /// <param name="definition">智能体定义。</param>

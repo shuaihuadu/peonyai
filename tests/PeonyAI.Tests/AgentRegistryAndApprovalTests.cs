@@ -20,7 +20,7 @@ public sealed class AgentRegistryAndApprovalTests
         [
             typeof(TaskRecord), typeof(TaskEventRecord),
             typeof(RegisteredAgentStatus), typeof(AgentCatalog),
-            typeof(AgentUpdateCheckResult), typeof(AgentInstallResult),
+            typeof(AgentUpdateCheckResult), typeof(IntegratedAgentInstallResult),
             typeof(RuntimeEnvironmentStatus), typeof(RuntimeInstallResult),
             typeof(ModelConnectionTestResult), typeof(OperationResult<>),
         ];
@@ -53,7 +53,7 @@ public sealed class AgentRegistryAndApprovalTests
             new GithubCopilotAgentAdapter(approvalPolicy),
             new PiAgentAdapter(ExternalProcessRunner.Shared),
             new AntigravityAgentAdapter(ExternalProcessRunner.Shared, StdioJsonRpcClientFactory.Shared, approvalPolicy, fileGuard),
-            new PeonyBuiltInAgentAdapter(store, factory, fileGuard, approvalBroker, skillScanner),
+            new PeonyAgentAdapter(store, factory, fileGuard, approvalBroker, skillScanner),
         ];
         AgentRegistry registry = new(adapters);
 
@@ -109,8 +109,8 @@ public sealed class AgentRegistryAndApprovalTests
         bool hasClaude = AgentRuntimeInstaller.TryGetNpmPackage("claude-code", out string claudePkg);
         bool hasCopilot = AgentRuntimeInstaller.TryGetNpmPackage("github-copilot", out string copilotPkg);
         bool hasPi = AgentRuntimeInstaller.TryGetNpmPackage("pi-agent", out string piPkg);
-        AgentInstallResult peonyResult = await installer.InstallLatestAsync("peony").ConfigureAwait(false);
-        AgentInstallResult acpResult = await installer.InstallLatestAsync("acp").ConfigureAwait(false);
+        IntegratedAgentInstallResult peonyResult = await installer.InstallLatestAsync("peony").ConfigureAwait(false);
+        IntegratedAgentInstallResult acpResult = await installer.InstallLatestAsync("acp").ConfigureAwait(false);
 
         // Assert
         Assert.IsTrue(hasCodex);

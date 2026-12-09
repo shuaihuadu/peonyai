@@ -11,7 +11,7 @@ namespace PeonyAI;
 public sealed class NpmRuntimeInstallerStrategy(
     IExternalProcessRunner processRunner,
     RuntimeEnvironmentService? runtimeEnvironmentService = null,
-    IHttpClientFactory? httpClientFactory = null) : IAgentRuntimeInstallerStrategy
+    IHttpClientFactory? httpClientFactory = null) : IIntegratedAgentInstaller
 {
     private static readonly TimeSpan installTimeout = TimeSpan.FromMinutes(3);
     private static readonly TimeSpan registryRequestTimeout = TimeSpan.FromSeconds(4);
@@ -25,7 +25,7 @@ public sealed class NpmRuntimeInstallerStrategy(
     }
 
     /// <inheritdoc />
-    public async Task<(AgentInstallResult Result, string? InstalledExecutablePath)> InstallAsync(
+    public async Task<(IntegratedAgentInstallResult Result, string? InstalledExecutablePath)> InstallAsync(
         AgentPackageDescriptor descriptor,
         CancellationToken cancellationToken = default)
     {
@@ -49,7 +49,7 @@ public sealed class NpmRuntimeInstallerStrategy(
 
             if (exec.TimedOut)
             {
-                return (new AgentInstallResult(false, descriptor.AgentId, "安装超时（超过 3 分钟），请检查网络连接或手动运行安装命令。", displayCommand), null);
+                return (new IntegratedAgentInstallResult(false, descriptor.AgentId, "安装超时（超过 3 分钟），请检查网络连接或手动运行安装命令。", displayCommand), null);
             }
 
             string tail = TrimTail(exec.StandardOutput, exec.StandardError);
@@ -57,16 +57,16 @@ public sealed class NpmRuntimeInstallerStrategy(
             {
                 string? installedBinary = FindInstalledBinary(descriptor.ExecutableName, npmExecutable);
                 return (
-                    new AgentInstallResult(true, descriptor.AgentId, $"已安装或更新至最新版本（{packageName}）。", displayCommand, tail),
+                    new IntegratedAgentInstallResult(true, descriptor.AgentId, $"已安装或更新至最新版本（{packageName}）。", displayCommand, tail),
                     installedBinary);
             }
 
             string reason = string.IsNullOrWhiteSpace(tail) ? $"安装命令退出码为 {exec.ExitCode}。" : tail;
-            return (new AgentInstallResult(false, descriptor.AgentId, $"安装失败：{reason}", displayCommand, tail), null);
+            return (new IntegratedAgentInstallResult(false, descriptor.AgentId, $"安装失败：{reason}", displayCommand, tail), null);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return (new AgentInstallResult(false, descriptor.AgentId, $"无法执行安装（请确认已安装 Node.js / npm）：{ex.Message}", displayCommand), null);
+            return (new IntegratedAgentInstallResult(false, descriptor.AgentId, $"无法执行安装（请确认已安装 Node.js / npm）：{ex.Message}", displayCommand), null);
         }
     }
 

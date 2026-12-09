@@ -111,7 +111,7 @@ public sealed class ArchitectureRefactorTests
             strategies: [strategy]);
 
         // Act
-        AgentInstallResult installResult = await installer.InstallLatestAsync("custom-cli");
+        IntegratedAgentInstallResult installResult = await installer.InstallLatestAsync("custom-cli");
         RegisteredAgentStatus status = new(
             new AgentDescriptor("custom-cli", "Custom", "Desc", AgentOrigin.External, "#000", new AgentCapabilities(true, true, false, false)),
             new AgentAvailability(true, "1.0.0", "Ready"));
@@ -124,17 +124,17 @@ public sealed class ArchitectureRefactorTests
         Assert.AreEqual("2.0.0", updates["custom-cli"].LatestVersion);
     }
 
-    private sealed class FakeInstallerStrategy : IAgentRuntimeInstallerStrategy
+    private sealed class FakeInstallerStrategy : IIntegratedAgentInstaller
     {
         public bool CanHandle(AgentPackageDescriptor descriptor) =>
             string.Equals(descriptor.InstallKind, "custom-kind", StringComparison.OrdinalIgnoreCase);
 
-        public Task<(AgentInstallResult Result, string? InstalledExecutablePath)> InstallAsync(
+        public Task<(IntegratedAgentInstallResult Result, string? InstalledExecutablePath)> InstallAsync(
             AgentPackageDescriptor descriptor,
             CancellationToken cancellationToken = default)
         {
-            return Task.FromResult<(AgentInstallResult, string?)>(
-                (new AgentInstallResult(true, descriptor.AgentId, "Installed via custom strategy."), null));
+            return Task.FromResult<(IntegratedAgentInstallResult, string?)>(
+                (new IntegratedAgentInstallResult(true, descriptor.AgentId, "Installed via custom strategy."), null));
         }
 
         public Task<string?> FetchLatestVersionAsync(

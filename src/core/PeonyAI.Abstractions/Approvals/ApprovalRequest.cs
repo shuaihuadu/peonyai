@@ -10,9 +10,4 @@ namespace PeonyAI;
 /// <param name="Title">获取确认标题。</param>
 /// <param name="Description">获取确认详细说明。</param>
 /// <param name="Preview">获取待执行操作的预览文本。</param>
-public sealed record ApprovalRequest(
-    Guid ApprovalId,
-    Guid TaskId,
-    string Title,
-    string Description,
-    string Preview);
+public sealed record ApprovalRequest(Guid ApprovalId, Guid TaskId, string Title, string Description, string Preview);

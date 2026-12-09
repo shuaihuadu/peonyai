@@ -18,9 +18,7 @@ public sealed class BuiltInToolRegistry(IEnumerable<IBuiltInToolProvider> provid
     /// <returns>按名称排序的内置工具描述集合。</returns>
     public IReadOnlyList<BuiltInToolDescriptor> ListTools()
     {
-        return this._tools.Values
-            .OrderBy(static tool => tool.Name, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        return [.. this._tools.Values.OrderBy(static tool => tool.Name, StringComparer.OrdinalIgnoreCase)];
     }
 
     /// <summary>

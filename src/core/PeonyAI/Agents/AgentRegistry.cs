@@ -18,10 +18,9 @@ public sealed class AgentRegistry(IEnumerable<IAgentAdapter> adapters)
     /// <returns>按内置优先排序的适配器集合。</returns>
     public IReadOnlyList<IAgentAdapter> ListAdapters()
     {
-        return this._adapterMap.Values
+        return [.. this._adapterMap.Values
             .OrderBy(static adapter => adapter.Descriptor.Origin)
-            .ThenBy(static adapter => adapter.Descriptor.DisplayName, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+            .ThenBy(static adapter => adapter.Descriptor.DisplayName, StringComparer.OrdinalIgnoreCase)];
     }
 
     /// <summary>
@@ -43,13 +42,12 @@ public sealed class AgentRegistry(IEnumerable<IAgentAdapter> adapters)
     public async Task<IReadOnlyList<RegisteredAgentStatus>> GetStatusesAsync(CancellationToken cancellationToken = default)
     {
         IReadOnlyList<IAgentAdapter> ordered = this.ListAdapters();
-        Task<RegisteredAgentStatus>[] probeTasks = ordered
+        Task<RegisteredAgentStatus>[] probeTasks = [.. ordered
             .Select(async adapter =>
             {
                 AgentAvailability availability = await adapter.CheckAvailabilityAsync(cancellationToken).ConfigureAwait(false);
                 return new RegisteredAgentStatus(adapter.Descriptor, availability);
-            })
-            .ToArray();
+            })];
 
         return await Task.WhenAll(probeTasks).ConfigureAwait(false);
     }

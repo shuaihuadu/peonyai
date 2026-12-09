@@ -9,8 +9,4 @@ namespace PeonyAI;
 /// <param name="Title">获取确认卡片标题。</param>
 /// <param name="Description">获取确认操作说明。</param>
 /// <param name="Preview">获取待执行操作的预览文本。</param>
-public sealed record ApprovalRequiredEvent(
-    Guid ApprovalId,
-    string Title,
-    string Description,
-    string Preview) : AgentRunEvent;
+public sealed record ApprovalRequiredEvent(Guid ApprovalId, string Title, string Description, string Preview) : AgentRunEvent;

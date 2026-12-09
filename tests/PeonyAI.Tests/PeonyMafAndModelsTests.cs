@@ -48,7 +48,7 @@ public sealed class PeonyMafAndModelsTests
         InMemoryModelSecretStore secrets = new();
         using FakeClaudeSseHandler handler = new();
         ChatClientFactory factory = new(secrets, new FakeHttpClientFactory(handler));
-        PeonyBuiltInAgentAdapter adapter = new(this._store, factory, this._fileGuard, this._approvalBroker, this._skillScanner);
+        PeonyAgentAdapter adapter = new(this._store, factory, this._fileGuard, this._approvalBroker, this._skillScanner);
         AgentRunRequest request = new(Guid.CreateVersion7(), this._tempDir, "Hello", ExecutionMode.PlanOnly);
 
         // Act
@@ -83,7 +83,7 @@ public sealed class PeonyMafAndModelsTests
 
         using FakeClaudeSseHandler handler = new();
         ChatClientFactory factory = new(secrets, new FakeHttpClientFactory(handler));
-        PeonyBuiltInAgentAdapter adapter = new(this._store, factory, this._fileGuard, this._approvalBroker, this._skillScanner);
+        PeonyAgentAdapter adapter = new(this._store, factory, this._fileGuard, this._approvalBroker, this._skillScanner);
         AgentRunRequest request = new(
             Guid.CreateVersion7(),
             this._tempDir,
@@ -437,7 +437,7 @@ public sealed class PeonyMafAndModelsTests
         using FakeAzureHandler handler = new(writesFile ? "write_text_file" : "read_text_file",
             writesFile ? "{\"relativePath\":\"output.txt\",\"content\":\"Harness output\"}" : "{\"relativePath\":\"input.txt\"}");
         ChatClientFactory factory = new(secrets, new FakeHttpClientFactory(handler));
-        PeonyBuiltInAgentAdapter adapter = new(this._store, factory, this._fileGuard, this._approvalBroker, this._skillScanner);
+        PeonyAgentAdapter adapter = new(this._store, factory, this._fileGuard, this._approvalBroker, this._skillScanner);
         AgentRunRequest request = new(task.Id, this._tempDir, "Use the file tool and report the result.", executionMode,
             ModelProviderId: provider.Id);
 
@@ -556,7 +556,7 @@ public sealed class PeonyMafAndModelsTests
         await File.WriteAllTextAsync(Path.Combine(this._tempDir, "harness-proof.txt"), proof).ConfigureAwait(false);
         using HttpClientHandler handler = new();
         ChatClientFactory factory = new(new InMemoryModelSecretStore(), new FakeHttpClientFactory(handler));
-        PeonyBuiltInAgentAdapter adapter = new(this._store, factory, this._fileGuard, this._approvalBroker, this._skillScanner);
+        PeonyAgentAdapter adapter = new(this._store, factory, this._fileGuard, this._approvalBroker, this._skillScanner);
         AgentRunRequest request = new(Guid.CreateVersion7(), this._tempDir,
             "Read harness-proof.txt using read_text_file and return its exact content. Do not modify any files.",
             ExecutionMode.PlanOnly, ModelProviderId: provider.Id);
