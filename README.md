@@ -30,11 +30,9 @@ src/
 └── core/
     ├── PeonyAI.Abstractions/   # Core contracts (IAgentAdapter, events, approvals, tools, skills, MCP)
     ├── PeonyAI/                # Core library: built-in Peony Agent (MAF), model providers, SQLite, scheduler
-    ├── PeonyAI.Codex/          # Codex runtime adapter (planned)
-    ├── PeonyAI.ClaudeCode/     # Claude Code runtime adapter (planned)
-    ├── PeonyAI.GithubCopilot/  # GitHub Copilot runtime adapter (planned)
-    ├── PeonyAI.PiAgent/        # Pi Agent runtime adapter (planned)
-    └── PeonyAI.Antigravity/    # Google Antigravity runtime adapter (planned)
+    ├── PeonyAI.AgentClientProtocol/  # Shared Agent Client Protocol support
+    ├── integrated-agent/       # Antigravity, Claude Code, Codex, GitHub Copilot and Pi Agent adapters
+    └── persistence/            # Shared EF Core store and PostgreSQL, SQLite and SQL Server providers
 ```
 
 For full specifications, see:

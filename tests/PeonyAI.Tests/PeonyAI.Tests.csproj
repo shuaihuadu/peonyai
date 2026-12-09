@@ -10,11 +10,11 @@
     <ProjectReference Include="..\..\src\core\PeonyAI.Abstractions\PeonyAI.Abstractions.csproj" />
     <ProjectReference Include="..\..\src\core\PeonyAI\PeonyAI.csproj" />
     <ProjectReference Include="..\..\src\webapi\PeonyAI.Api\PeonyAI.Api.csproj" />
-    <ProjectReference Include="..\..\src\core\PeonyAI.Codex\PeonyAI.Codex.csproj" />
-    <ProjectReference Include="..\..\src\core\PeonyAI.ClaudeCode\PeonyAI.ClaudeCode.csproj" />
-    <ProjectReference Include="..\..\src\core\PeonyAI.GithubCopilot\PeonyAI.GithubCopilot.csproj" />
-    <ProjectReference Include="..\..\src\core\PeonyAI.PiAgent\PeonyAI.PiAgent.csproj" />
-    <ProjectReference Include="..\..\src\core\PeonyAI.Antigravity\PeonyAI.Antigravity.csproj" />
+    <ProjectReference Include="..\..\src\core\integrated-agent\PeonyAI.Codex\PeonyAI.Codex.csproj" />
+    <ProjectReference Include="..\..\src\core\integrated-agent\PeonyAI.ClaudeCode\PeonyAI.ClaudeCode.csproj" />
+    <ProjectReference Include="..\..\src\core\integrated-agent\PeonyAI.GithubCopilot\PeonyAI.GithubCopilot.csproj" />
+    <ProjectReference Include="..\..\src\core\integrated-agent\PeonyAI.PiAgent\PeonyAI.PiAgent.csproj" />
+    <ProjectReference Include="..\..\src\core\integrated-agent\PeonyAI.Antigravity\PeonyAI.Antigravity.csproj" />
   </ItemGroup>
 
 </Project>

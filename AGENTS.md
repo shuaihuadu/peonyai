@@ -32,11 +32,18 @@ src/
 └── core/
     ├── PeonyAI.Abstractions/   # 纯抽象层：IAgentAdapter、统一事件流、审批、内置 Tools、Skills、MCP 契约
     ├── PeonyAI/                # 核心类库：MAF 内置 Peony Agent、模型 Provider、SQLite、定时调度
-    ├── PeonyAI.Codex/          # Codex 运行时适配器（仅依赖 PeonyAI.Abstractions）
-    ├── PeonyAI.ClaudeCode/     # Claude Code 运行时适配器（仅依赖 PeonyAI.Abstractions）
-    ├── PeonyAI.GithubCopilot/  # GitHub Copilot 运行时适配器（仅依赖 PeonyAI.Abstractions）
-    ├── PeonyAI.PiAgent/        # Pi Agent 运行时适配器（仅依赖 PeonyAI.Abstractions）
-    └── PeonyAI.Antigravity/    # Google Antigravity 运行时适配器（仅依赖 PeonyAI.Abstractions）
+    ├── PeonyAI.AgentClientProtocol/  # 共享 Agent Client Protocol 支持
+    ├── integrated-agent/       # 外部运行时适配器
+    │   ├── PeonyAI.Antigravity/
+    │   ├── PeonyAI.ClaudeCode/
+    │   ├── PeonyAI.Codex/
+    │   ├── PeonyAI.GithubCopilot/
+    │   └── PeonyAI.PiAgent/
+    └── persistence/            # EF Core 共享仓储与数据库 Provider
+        ├── PeonyAI.EntityFrameworkCore/
+        ├── PeonyAI.EntityFrameworkCore.PostgreSql/
+        ├── PeonyAI.EntityFrameworkCore.Sqlite/
+        └── PeonyAI.EntityFrameworkCore.SqlServer/
 ```
 
 ### 依赖规则

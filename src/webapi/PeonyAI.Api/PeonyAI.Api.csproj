@@ -14,11 +14,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\core\PeonyAI\PeonyAI.csproj" />
-    <ProjectReference Include="..\..\core\PeonyAI.Antigravity\PeonyAI.Antigravity.csproj" />
-    <ProjectReference Include="..\..\core\PeonyAI.ClaudeCode\PeonyAI.ClaudeCode.csproj" />
-    <ProjectReference Include="..\..\core\PeonyAI.Codex\PeonyAI.Codex.csproj" />
-    <ProjectReference Include="..\..\core\PeonyAI.GithubCopilot\PeonyAI.GithubCopilot.csproj" />
-    <ProjectReference Include="..\..\core\PeonyAI.PiAgent\PeonyAI.PiAgent.csproj" />
+    <ProjectReference Include="..\..\core\integrated-agent\PeonyAI.Antigravity\PeonyAI.Antigravity.csproj" />
+    <ProjectReference Include="..\..\core\integrated-agent\PeonyAI.ClaudeCode\PeonyAI.ClaudeCode.csproj" />
+    <ProjectReference Include="..\..\core\integrated-agent\PeonyAI.Codex\PeonyAI.Codex.csproj" />
+    <ProjectReference Include="..\..\core\integrated-agent\PeonyAI.GithubCopilot\PeonyAI.GithubCopilot.csproj" />
+    <ProjectReference Include="..\..\core\integrated-agent\PeonyAI.PiAgent\PeonyAI.PiAgent.csproj" />
   </ItemGroup>
 
 </Project>
