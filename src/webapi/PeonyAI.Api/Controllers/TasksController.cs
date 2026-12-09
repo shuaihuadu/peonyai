@@ -72,13 +72,15 @@ public sealed class TasksController(TaskService service) : ControllerBase
     [HttpGet("{id:guid}/events")]
     public async Task EventsAsync(Guid id, [FromQuery] long? afterSeq, CancellationToken ct)
     {
-        this.Response.Headers.ContentType = "text/event-stream";
-        this.Response.Headers.CacheControl = "no-cache";
+        PeonyAI.Api.Http.SseStreamWriter.PrepareHeaders(this.Response);
         await foreach (TaskEventRecord evt in service.SubscribeAsync(id, afterSeq ?? 0, ct).ConfigureAwait(false))
         {
-            string line = $"id: {evt.Seq.ToString(CultureInfo.InvariantCulture)}\nevent: {evt.EventType}\ndata: {evt.PayloadJson}\n\n";
-            await this.Response.WriteAsync(line, ct).ConfigureAwait(false);
-            await this.Response.Body.FlushAsync(ct).ConfigureAwait(false);
+            await PeonyAI.Api.Http.SseStreamWriter.WriteRawEventAsync(
+                this.Response,
+                evt.EventType,
+                evt.PayloadJson,
+                evt.Seq.ToString(CultureInfo.InvariantCulture),
+                ct).ConfigureAwait(false);
         }
     }
 

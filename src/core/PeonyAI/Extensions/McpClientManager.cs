@@ -6,7 +6,10 @@ namespace PeonyAI.Extensions;
 /// 负责测试本机 Stdio 或远程 HTTP MCP 服务的连通性并探测其公开的工具列表。
 /// </summary>
 /// <param name="httpClientFactory">HTTP 客户端工厂。</param>
-public sealed class McpClientManager(IHttpClientFactory httpClientFactory)
+/// <param name="processRunner">可选的外部进程运行器。</param>
+public sealed class McpClientManager(
+    IHttpClientFactory httpClientFactory,
+    IExternalProcessRunner? processRunner = null)
 {
     private const string InitializePayload =
         """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"PeonyAI","version":"0.1.0"}}}""";
@@ -16,6 +19,8 @@ public sealed class McpClientManager(IHttpClientFactory httpClientFactory)
 
     private const string ToolsListPayload =
         """{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}""";
+
+    private readonly IExternalProcessRunner _processRunner = processRunner ?? ExternalProcessRunner.Shared;
 
     /// <summary>
     /// 对指定 MCP 服务执行一次握手与 `tools/list` 探测。
@@ -33,7 +38,7 @@ public sealed class McpClientManager(IHttpClientFactory httpClientFactory)
 
         return server.TransportType == McpTransportType.Http
             ? await this.TestHttpServerAsync(server.Endpoint, timeoutCts.Token).ConfigureAwait(false)
-            : await TestStdioServerAsync(server.Endpoint, timeoutCts.Token).ConfigureAwait(false);
+            : await this.TestStdioServerAsync(server.Endpoint, timeoutCts.Token).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -116,7 +121,7 @@ public sealed class McpClientManager(IHttpClientFactory httpClientFactory)
         }
     }
 
-    private static async Task<McpTestResult> TestStdioServerAsync(string commandLine, CancellationToken cancellationToken)
+    private async Task<McpTestResult> TestStdioServerAsync(string commandLine, CancellationToken cancellationToken)
     {
         IReadOnlyList<string> parts = SplitCommandLine(commandLine);
         if (parts.Count == 0)
@@ -126,55 +131,30 @@ public sealed class McpClientManager(IHttpClientFactory httpClientFactory)
 
         try
         {
-            string executable = ExternalCliProcessRunner.ResolveExecutable(parts[0]);
-            ProcessStartInfo startInfo = new()
-            {
-                FileName = executable,
-                RedirectStandardInput = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                StandardInputEncoding = Encoding.UTF8,
-                StandardOutputEncoding = Encoding.UTF8,
-            };
+            string[] args = parts.Skip(1).ToArray();
+            await using InteractiveProcessSession session = this._processRunner.StartInteractive(
+                parts[0],
+                args,
+                Environment.CurrentDirectory,
+                environmentVariables: null,
+                cancellationToken);
 
-            for (int i = 1; i < parts.Count; i++)
+            await session.StandardInput.WriteLineAsync(InitializePayload.AsMemory(), cancellationToken).ConfigureAwait(false);
+            await session.StandardInput.FlushAsync(cancellationToken).ConfigureAwait(false);
+
+            string? initLine = await ReadJsonLineByIdAsync(session.StandardOutput, 1, cancellationToken).ConfigureAwait(false);
+            if (initLine is null)
             {
-                startInfo.ArgumentList.Add(parts[i]);
+                return new McpTestResult(false, "MCP server closed without responding to initialize.", []);
             }
 
-            using Process? process = Process.Start(startInfo);
-            if (process is null)
-            {
-                return new McpTestResult(false, $"Failed to start '{parts[0]}'.", []);
-            }
+            await session.StandardInput.WriteLineAsync(InitializedNotification.AsMemory(), cancellationToken).ConfigureAwait(false);
+            await session.StandardInput.WriteLineAsync(ToolsListPayload.AsMemory(), cancellationToken).ConfigureAwait(false);
+            await session.StandardInput.FlushAsync(cancellationToken).ConfigureAwait(false);
 
-            await using CancellationTokenRegistration registration = cancellationToken.Register(() => ExternalCliProcessRunner.TryKillProcessTree(process));
-
-            try
-            {
-                await process.StandardInput.WriteLineAsync(InitializePayload.AsMemory(), cancellationToken).ConfigureAwait(false);
-                await process.StandardInput.FlushAsync(cancellationToken).ConfigureAwait(false);
-
-                string? initLine = await ReadJsonLineByIdAsync(process.StandardOutput, 1, cancellationToken).ConfigureAwait(false);
-                if (initLine is null)
-                {
-                    return new McpTestResult(false, "MCP server closed without responding to initialize.", []);
-                }
-
-                await process.StandardInput.WriteLineAsync(InitializedNotification.AsMemory(), cancellationToken).ConfigureAwait(false);
-                await process.StandardInput.WriteLineAsync(ToolsListPayload.AsMemory(), cancellationToken).ConfigureAwait(false);
-                await process.StandardInput.FlushAsync(cancellationToken).ConfigureAwait(false);
-
-                string? toolsLine = await ReadJsonLineByIdAsync(process.StandardOutput, 2, cancellationToken).ConfigureAwait(false);
-                IReadOnlyList<string> tools = toolsLine is null ? [] : ExtractToolNames(toolsLine);
-                return new McpTestResult(true, $"Connected ({tools.Count} tools)", tools);
-            }
-            finally
-            {
-                ExternalCliProcessRunner.TryKillProcessTree(process);
-            }
+            string? toolsLine = await ReadJsonLineByIdAsync(session.StandardOutput, 2, cancellationToken).ConfigureAwait(false);
+            IReadOnlyList<string> tools = toolsLine is null ? [] : ExtractToolNames(toolsLine);
+            return new McpTestResult(true, $"Connected ({tools.Count} tools)", tools);
         }
         catch (Exception ex)
         {

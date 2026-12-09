@@ -5,15 +5,15 @@ namespace PeonyAI.Agents;
 /// <summary>
 /// 基于 Microsoft Agent Framework（MAF）的默认内置 Peony Agent 适配器，同时承载用户在应用内设计的自定义 Agent。
 /// </summary>
-/// <param name="store">本地 SQLite 存储。</param>
+/// <param name="store">工作空间持久化契约。</param>
 /// <param name="chatClientFactory">多模型 Provider 客户端工厂。</param>
 /// <param name="fileGuard">文件夹边界保护与备份服务。</param>
 /// <param name="approvalBroker">人机确认审批代理。</param>
 /// <param name="skillScanner">本机多路径技能扫描器。</param>
 public sealed class PeonyBuiltInAgentAdapter(
-    PeonySqliteStore store,
+    IWorkspaceStore store,
     ChatClientFactory chatClientFactory,
-    FileGuardService fileGuard,
+    IWorkspaceFileGuard fileGuard,
     IApprovalBroker approvalBroker,
     SkillDirectoryScanner skillScanner) : IAgentAdapter
 {

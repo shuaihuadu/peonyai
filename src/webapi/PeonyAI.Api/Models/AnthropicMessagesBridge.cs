@@ -1,19 +1,20 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
+using PeonyAI.Abstractions.Serialization;
+using PeonyAI.Api.Http;
+
 namespace PeonyAI.Models;
 
 /// <summary>
 /// 本地 Anthropic Messages 协议兼容桥接器：将 Claude Code 发出的 <c>/v1/messages</c> 请求（含工具调用与 SSE 流式响应）
 /// 转换为统一的 <see cref="IChatClient"/> 调用，从而支持通过 OpenAI 或任意 OpenAI 兼容接口驱动 Claude Code。
 /// </summary>
-/// <param name="store">本地 SQLite 存储。</param>
+/// <param name="providerRepository">模型提供方配置仓储。</param>
 /// <param name="chatClientFactory">统一对话客户端工厂。</param>
 public sealed class AnthropicMessagesBridge(
-    PeonySqliteStore store,
+    IModelProviderRepository providerRepository,
     ChatClientFactory chatClientFactory)
 {
-    private static readonly JsonSerializerOptions serializerOptions = new(JsonSerializerDefaults.Web);
-
     /// <summary>
     /// 处理兼容 Anthropic Messages 协议的对话请求（支持流式 SSE 与非流式 JSON）。
     /// </summary>
@@ -28,7 +29,7 @@ public sealed class AnthropicMessagesBridge(
     {
         ArgumentNullException.ThrowIfNull(httpContext);
 
-        IReadOnlyList<ModelProviderConfig> providers = await store.ListModelProvidersAsync(cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<ModelProviderConfig> providers = await providerRepository.ListModelProvidersAsync(cancellationToken).ConfigureAwait(false);
         ModelProviderConfig? provider = providers.FirstOrDefault(p =>
             string.Equals(p.Id, providerId, StringComparison.OrdinalIgnoreCase));
         if (provider is null)
@@ -47,13 +48,13 @@ public sealed class AnthropicMessagesBridge(
         {
             requestDoc = await JsonDocument.ParseAsync(httpContext.Request.Body, cancellationToken: cancellationToken).ConfigureAwait(false);
         }
-        catch (JsonException ex)
+        catch (JsonException)
         {
             await WriteAnthropicErrorAsync(
                 httpContext,
                 StatusCodes.Status400BadRequest,
                 "invalid_request_error",
-                $"Invalid JSON body: {ex.Message}",
+                "Invalid JSON request body.",
                 cancellationToken).ConfigureAwait(false);
             return;
         }
@@ -85,11 +86,14 @@ public sealed class AnthropicMessagesBridge(
             {
                 if (!httpContext.Response.HasStarted)
                 {
+                    string safeMessage = ex is ArgumentException or InvalidOperationException
+                        ? ex.Message
+                        : "Upstream model provider request failed.";
                     await WriteAnthropicErrorAsync(
                         httpContext,
                         StatusCodes.Status502BadGateway,
                         "api_error",
-                        ex.Message,
+                        safeMessage,
                         cancellationToken).ConfigureAwait(false);
                 }
             }
@@ -109,7 +113,7 @@ public sealed class AnthropicMessagesBridge(
         string body = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
         int estimatedTokens = Math.Max(1, body.Length / 4);
         httpContext.Response.StatusCode = StatusCodes.Status200OK;
-        await httpContext.Response.WriteAsJsonAsync(new { input_tokens = estimatedTokens }, serializerOptions, cancellationToken).ConfigureAwait(false);
+        await httpContext.Response.WriteAsJsonAsync(new { input_tokens = estimatedTokens }, JsonDefaults.Web, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -273,7 +277,7 @@ public sealed class AnthropicMessagesBridge(
         };
 
         httpContext.Response.StatusCode = StatusCodes.Status200OK;
-        await httpContext.Response.WriteAsJsonAsync(payload, serializerOptions, cancellationToken).ConfigureAwait(false);
+        await httpContext.Response.WriteAsJsonAsync(payload, JsonDefaults.Web, cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task WriteStreamingResponseAsync(
@@ -283,9 +287,7 @@ public sealed class AnthropicMessagesBridge(
         string modelId,
         CancellationToken cancellationToken)
     {
-        httpContext.Response.StatusCode = StatusCodes.Status200OK;
-        httpContext.Response.Headers.ContentType = "text/event-stream";
-        httpContext.Response.Headers.CacheControl = "no-cache";
+        SseStreamWriter.PrepareHeaders(httpContext.Response);
 
         string messageId = $"msg_{Guid.CreateVersion7():N}";
         await WriteSseEventAsync(
@@ -398,7 +400,7 @@ public sealed class AnthropicMessagesBridge(
                         cancellationToken).ConfigureAwait(false);
 
                     string argsJson = callContent.Arguments is not null
-                        ? JsonSerializer.Serialize(callContent.Arguments, serializerOptions)
+                        ? JsonSerializer.Serialize(callContent.Arguments, JsonDefaults.Web)
                         : "{}";
                     await WriteSseEventAsync(
                         httpContext.Response,
@@ -460,16 +462,13 @@ public sealed class AnthropicMessagesBridge(
             cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task WriteSseEventAsync(
+    private static Task WriteSseEventAsync(
         HttpResponse response,
         string eventName,
         object payload,
         CancellationToken cancellationToken)
     {
-        string json = JsonSerializer.Serialize(payload, serializerOptions);
-        string frame = $"event: {eventName}\ndata: {json}\n\n";
-        await response.WriteAsync(frame, cancellationToken).ConfigureAwait(false);
-        await response.Body.FlushAsync(cancellationToken).ConfigureAwait(false);
+        return SseStreamWriter.WriteJsonEventAsync(response, eventName, payload, cancellationToken);
     }
 
     private static async Task WriteAnthropicErrorAsync(
@@ -490,7 +489,7 @@ public sealed class AnthropicMessagesBridge(
                     message,
                 },
             },
-            serializerOptions,
+            JsonDefaults.Web,
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -602,7 +601,7 @@ public sealed class AnthropicMessagesBridge(
                         : "tool";
                     Dictionary<string, object?>? arguments = block.TryGetProperty("input", out JsonElement inputProp)
                         && inputProp.ValueKind == JsonValueKind.Object
-                        ? JsonSerializer.Deserialize<Dictionary<string, object?>>(inputProp.GetRawText(), serializerOptions)
+                        ? JsonSerializer.Deserialize<Dictionary<string, object?>>(inputProp.GetRawText(), JsonDefaults.Web)
                         : null;
                     regularContents.Add(new FunctionCallContent(callId, name, arguments));
                     break;

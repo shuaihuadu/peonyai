@@ -5,35 +5,25 @@ namespace PeonyAI.Tools;
 /// <summary>
 /// 提供文件夹路径越界保护、文件修改前自动备份以及单文件/整任务一键恢复原样能力。
 /// </summary>
-/// <param name="store">本地 SQLite 存储。</param>
+/// <param name="store">文件变更记录仓储。</param>
 /// <param name="checkpointsRoot">备份快照根目录。</param>
-public sealed class FileGuardService(PeonySqliteStore store, string checkpointsRoot)
+public sealed class FileGuardService(IFileChangeRepository store, string checkpointsRoot) : IWorkspaceFileGuard
 {
     /// <summary>
-    /// 校验并解析目标相对路径，确保其严格落在绑定的文件夹根目录内，防止路径穿越。
+    /// 校验并解析目标相对路径，确保其严格落在绑定的文件夹根目录内，防止路径穿越与符号链接逃逸。
     /// </summary>
     /// <param name="folderRoot">绑定文件夹绝对路径。</param>
     /// <param name="relativePath">目标相对路径。</param>
     /// <returns>规范化后的安全绝对路径。</returns>
     public static string ResolveSafePath(string folderRoot, string relativePath)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(folderRoot);
-        ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
+        return WorkspacePathGuard.ResolveSafePath(folderRoot, relativePath);
+    }
 
-        string normalizedRoot = Path.GetFullPath(folderRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        string combined = Path.GetFullPath(Path.Combine(normalizedRoot, relativePath));
-
-        StringComparison comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-
-        string rootPrefix = normalizedRoot + Path.DirectorySeparatorChar;
-        if (!combined.StartsWith(rootPrefix, comparison) && !string.Equals(combined, normalizedRoot, comparison))
-        {
-            throw new UnauthorizedAccessException($"Path '{relativePath}' escapes the bound folder boundary.");
-        }
-
-        return combined;
+    /// <inheritdoc />
+    string IWorkspaceFileGuard.ResolveSafePath(string folderRoot, string relativeOrAbsolutePath)
+    {
+        return WorkspacePathGuard.ResolveSafePath(folderRoot, relativeOrAbsolutePath);
     }
 
     /// <summary>

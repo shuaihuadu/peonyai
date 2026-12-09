@@ -3,12 +3,12 @@
 namespace PeonyAI.Services;
 
 /// <summary>模型 Provider 配置与凭据管理。</summary>
-/// <param name="store">工作空间存储。</param>
+/// <param name="store">模型提供方仓储。</param>
 /// <param name="secrets">凭据存储。</param>
 /// <param name="factory">模型客户端工厂。</param>
-public sealed class ModelProviderService(IWorkspaceStore store, IModelSecretStore secrets, ChatClientFactory factory)
+public sealed class ModelProviderService(IModelProviderRepository store, IModelSecretStore secrets, ChatClientFactory factory)
 {
-    /// <inheritdoc cref="IWorkspaceStore.ListModelProvidersAsync" />
+    /// <inheritdoc cref="IModelProviderRepository.ListModelProvidersAsync" />
     public Task<IReadOnlyList<ModelProviderConfig>> ListAsync(CancellationToken ct) => store.ListModelProvidersAsync(ct);
 
     /// <summary>创建模型 Provider。</summary>

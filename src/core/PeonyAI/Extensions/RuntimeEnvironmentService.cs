@@ -3,17 +3,21 @@
 namespace PeonyAI.Extensions;
 
 /// <summary>
-/// 负责检测、持久化自定义路径并按操作系统包管理器一键安装常用本机运行环境（Node.js、npm、Python、.NET、Java、Git）。
+/// 负责检测、持久化自定义路径并通过 <see cref="IPackageManagerStrategy"/> 按操作系统包管理器一键安装常用本机运行环境。
 /// </summary>
-/// <param name="store">本地 SQLite 存储。</param>
-public sealed class RuntimeEnvironmentService(PeonySqliteStore store)
+/// <param name="store">工作空间持久化契约。</param>
+/// <param name="processRunner">可选的外部进程运行器。</param>
+/// <param name="packageManagers">可选的操作系统包管理器策略集合。</param>
+public sealed class RuntimeEnvironmentService(
+    IWorkspaceStore store,
+    IExternalProcessRunner? processRunner = null,
+    IEnumerable<IPackageManagerStrategy>? packageManagers = null)
 {
     private const string SettingsKey = "runtime_environments";
     private static readonly TimeSpan probeTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan installTimeout = TimeSpan.FromMinutes(5);
-    private static readonly JsonSerializerOptions jsonOptions = new(JsonSerializerDefaults.Web);
 
-    private static readonly RuntimeSpec[] runtimeSpecs =
+    private static readonly RuntimeEnvironmentSpec[] runtimeSpecs =
     [
         new(
             "node",
@@ -78,6 +82,9 @@ public sealed class RuntimeEnvironmentService(PeonySqliteStore store)
             AptPackage: "git"),
     ];
 
+    private readonly IExternalProcessRunner _processRunner = processRunner ?? ExternalProcessRunner.Shared;
+    private readonly IReadOnlyList<IPackageManagerStrategy> _packageManagers = BuildPackageManagers(packageManagers);
+
     /// <summary>
     /// 并行探测所有内置支持的本机运行环境状态。
     /// </summary>
@@ -91,7 +98,7 @@ public sealed class RuntimeEnvironmentService(PeonySqliteStore store)
             .. runtimeSpecs.Select(spec =>
             {
                 customPaths.TryGetValue(spec.Id, out string? customPath);
-                return DetectSingleAsync(spec, customPath, cancellationToken);
+                return this.DetectSingleAsync(spec, customPath, cancellationToken);
             }),
         ];
 
@@ -110,7 +117,7 @@ public sealed class RuntimeEnvironmentService(PeonySqliteStore store)
         string? customPath,
         CancellationToken cancellationToken = default)
     {
-        RuntimeSpec? spec = FindSpec(id);
+        RuntimeEnvironmentSpec? spec = FindSpec(id);
         if (spec is null)
         {
             return null;
@@ -128,9 +135,9 @@ public sealed class RuntimeEnvironmentService(PeonySqliteStore store)
             customPaths[spec.Id] = normalized;
         }
 
-        string json = JsonSerializer.Serialize(customPaths, jsonOptions);
+        string json = JsonSerializer.Serialize(customPaths, JsonDefaults.Web);
         await store.SetSettingAsync(SettingsKey, json, cancellationToken).ConfigureAwait(false);
-        return await DetectSingleAsync(spec, normalized, cancellationToken).ConfigureAwait(false);
+        return await this.DetectSingleAsync(spec, normalized, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -141,15 +148,15 @@ public sealed class RuntimeEnvironmentService(PeonySqliteStore store)
     /// <returns>可执行文件路径或默认命令名。</returns>
     public async Task<string> ResolveExecutableAsync(string id, CancellationToken cancellationToken = default)
     {
-        RuntimeSpec? spec = FindSpec(id);
+        RuntimeEnvironmentSpec? spec = FindSpec(id);
         if (spec is null)
         {
-            return ExternalCliProcessRunner.ResolveExecutable(id);
+            return this._processRunner.ExecutableLocator.Resolve(id);
         }
 
         Dictionary<string, string> customPaths = await this.LoadCustomPathsAsync(cancellationToken).ConfigureAwait(false);
         customPaths.TryGetValue(spec.Id, out string? customPath);
-        return ResolveCandidateExecutable(spec, customPath);
+        return this.ResolveCandidateExecutable(spec, customPath);
     }
 
     /// <summary>
@@ -160,13 +167,13 @@ public sealed class RuntimeEnvironmentService(PeonySqliteStore store)
     /// <returns>安装结果。</returns>
     public async Task<RuntimeInstallResult> InstallAsync(string id, CancellationToken cancellationToken = default)
     {
-        RuntimeSpec? spec = FindSpec(id);
+        RuntimeEnvironmentSpec? spec = FindSpec(id);
         if (spec is null)
         {
             return new RuntimeInstallResult(false, id, $"不支持的环境标识 '{id}'。");
         }
 
-        InstallPlan? plan = ResolveInstallPlan(spec);
+        PackageInstallPlan? plan = this.ResolveInstallPlan(spec);
         if (plan is null)
         {
             return new RuntimeInstallResult(
@@ -175,61 +182,35 @@ public sealed class RuntimeEnvironmentService(PeonySqliteStore store)
                 $"当前系统未检测到可用的包管理器，请访问官方页面手动安装 {spec.Name}：{spec.DownloadUrl}");
         }
 
-        ProcessStartInfo startInfo = new()
-        {
-            FileName = plan.Executable,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-        };
-        foreach (string arg in plan.Arguments)
-        {
-            startInfo.ArgumentList.Add(arg);
-        }
-
-        using CancellationTokenSource timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutCts.CancelAfter(installTimeout);
-
         try
         {
-            using Process? process = Process.Start(startInfo);
-            if (process is null)
+            ProcessExecutionResult exec = await this._processRunner.RunAsync(
+                plan.Executable,
+                plan.Arguments,
+                workingDirectory: null,
+                environmentVariables: null,
+                timeout: installTimeout,
+                cancellationToken).ConfigureAwait(false);
+
+            if (exec.TimedOut)
             {
-                return new RuntimeInstallResult(false, spec.Id, $"未能启动安装命令：{plan.DisplayCommand}", plan.DisplayCommand);
+                return new RuntimeInstallResult(false, spec.Id, $"安装 {spec.Name} 超时（超过 5 分钟），请检查网络或手动运行：{plan.DisplayCommand}", plan.DisplayCommand);
             }
-
-            await using CancellationTokenRegistration cancelReg = timeoutCts.Token.Register(() =>
-                ExternalCliProcessRunner.TryKillProcessTree(process));
-
-            Task<string> stdoutTask = process.StandardOutput.ReadToEndAsync(timeoutCts.Token);
-            Task<string> stderrTask = process.StandardError.ReadToEndAsync(timeoutCts.Token);
-            await process.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
-            string stdout = await stdoutTask.ConfigureAwait(false);
-            string stderr = await stderrTask.ConfigureAwait(false);
 
             string combined = string.Join(
                 Environment.NewLine,
-                new[] { stdout.Trim(), stderr.Trim() }.Where(static s => !string.IsNullOrWhiteSpace(s)));
+                new[] { exec.StandardOutput.Trim(), exec.StandardError.Trim() }.Where(static s => !string.IsNullOrWhiteSpace(s)));
             string tail = combined.Length > 600 ? combined[^600..] : combined;
 
-            if (process.ExitCode == 0)
+            if (exec.ExitCode == 0)
             {
                 return new RuntimeInstallResult(true, spec.Id, $"已完成 {spec.Name} 安装。", plan.DisplayCommand, tail);
             }
 
-            string reason = string.IsNullOrWhiteSpace(tail)
-                ? $"安装命令退出码为 {process.ExitCode}。"
-                : tail;
+            string reason = string.IsNullOrWhiteSpace(tail) ? $"安装命令退出码为 {exec.ExitCode}。" : tail;
             return new RuntimeInstallResult(false, spec.Id, $"安装 {spec.Name} 失败：{reason}", plan.DisplayCommand, tail);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            return new RuntimeInstallResult(false, spec.Id, $"安装 {spec.Name} 超时（超过 5 分钟），请检查网络或手动运行：{plan.DisplayCommand}", plan.DisplayCommand);
-        }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return new RuntimeInstallResult(false, spec.Id, $"安装 {spec.Name} 出错：{ex.Message}", plan.DisplayCommand);
         }
@@ -245,7 +226,7 @@ public sealed class RuntimeEnvironmentService(PeonySqliteStore store)
 
         try
         {
-            Dictionary<string, string>? parsed = JsonSerializer.Deserialize<Dictionary<string, string>>(raw, jsonOptions);
+            Dictionary<string, string>? parsed = JsonSerializer.Deserialize<Dictionary<string, string>>(raw, JsonDefaults.Web);
             return parsed is null
                 ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 : new Dictionary<string, string>(parsed, StringComparer.OrdinalIgnoreCase);
@@ -256,54 +237,38 @@ public sealed class RuntimeEnvironmentService(PeonySqliteStore store)
         }
     }
 
-    private static async Task<RuntimeEnvironmentStatus> DetectSingleAsync(
-        RuntimeSpec spec,
+    private async Task<RuntimeEnvironmentStatus> DetectSingleAsync(
+        RuntimeEnvironmentSpec spec,
         string? customPath,
         CancellationToken cancellationToken)
     {
-        string executable = ResolveCandidateExecutable(spec, customPath);
-        InstallPlan? plan = ResolveInstallPlan(spec);
+        string executable = this.ResolveCandidateExecutable(spec, customPath);
+        PackageInstallPlan? plan = this.ResolveInstallPlan(spec);
 
         bool available = false;
         string? version = null;
 
         try
         {
-            ProcessStartInfo startInfo = new()
+            string[] args = string.IsNullOrWhiteSpace(spec.VersionArguments)
+                ? []
+                : spec.VersionArguments.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+            ProcessExecutionResult exec = await this._processRunner.RunAsync(
+                executable,
+                args,
+                workingDirectory: null,
+                environmentVariables: null,
+                timeout: probeTimeout,
+                cancellationToken).ConfigureAwait(false);
+
+            if (!exec.TimedOut && exec.ExitCode == 0)
             {
-                FileName = executable,
-                Arguments = spec.VersionArguments,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                StandardOutputEncoding = Encoding.UTF8,
-                StandardErrorEncoding = Encoding.UTF8,
-            };
-
-            using CancellationTokenSource timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeoutCts.CancelAfter(probeTimeout);
-
-            using Process? process = Process.Start(startInfo);
-            if (process is not null)
-            {
-                await using CancellationTokenRegistration cancelReg = timeoutCts.Token.Register(() =>
-                    ExternalCliProcessRunner.TryKillProcessTree(process));
-
-                Task<string> stdoutTask = process.StandardOutput.ReadToEndAsync(timeoutCts.Token);
-                Task<string> stderrTask = process.StandardError.ReadToEndAsync(timeoutCts.Token);
-                await process.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
-                string stdout = await stdoutTask.ConfigureAwait(false);
-                string stderr = await stderrTask.ConfigureAwait(false);
-
-                if (process.ExitCode == 0)
-                {
-                    available = true;
-                    string rawOutput = !string.IsNullOrWhiteSpace(stdout) ? stdout : stderr;
-                    version = rawOutput
-                        .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
-                        .FirstOrDefault()?.Trim() ?? "installed";
-                }
+                available = true;
+                string rawOutput = !string.IsNullOrWhiteSpace(exec.StandardOutput) ? exec.StandardOutput : exec.StandardError;
+                version = rawOutput
+                    .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+                    .FirstOrDefault()?.Trim() ?? "installed";
             }
         }
         catch (Exception)
@@ -325,7 +290,7 @@ public sealed class RuntimeEnvironmentService(PeonySqliteStore store)
             spec.DownloadUrl);
     }
 
-    private static string ResolveCandidateExecutable(RuntimeSpec spec, string? customPath)
+    private string ResolveCandidateExecutable(RuntimeEnvironmentSpec spec, string? customPath)
     {
         if (!string.IsNullOrWhiteSpace(customPath))
         {
@@ -351,7 +316,7 @@ public sealed class RuntimeEnvironmentService(PeonySqliteStore store)
 
         foreach (string cmd in spec.CommandNames)
         {
-            string resolved = ExternalCliProcessRunner.ResolveExecutable(cmd);
+            string resolved = this._processRunner.ExecutableLocator.Resolve(cmd);
             if (Path.IsPathRooted(resolved) && File.Exists(resolved))
             {
                 return resolved;
@@ -361,68 +326,43 @@ public sealed class RuntimeEnvironmentService(PeonySqliteStore store)
         return spec.CommandNames[0];
     }
 
-    private static InstallPlan? ResolveInstallPlan(RuntimeSpec spec)
+    private PackageInstallPlan? ResolveInstallPlan(RuntimeEnvironmentSpec spec)
     {
-        if (OperatingSystem.IsMacOS() && !string.IsNullOrWhiteSpace(spec.BrewFormula))
+        foreach (IPackageManagerStrategy strategy in this._packageManagers)
         {
-            string brew = ExternalCliProcessRunner.ResolveExecutable("brew");
-            if (Path.IsPathRooted(brew) && File.Exists(brew))
+            PackageInstallPlan? plan = strategy.TryCreateInstallPlan(spec, this._processRunner.ExecutableLocator);
+            if (plan is not null)
             {
-                string[] args = spec.BrewIsCask
-                    ? ["install", "--cask", spec.BrewFormula]
-                    : ["install", spec.BrewFormula];
-                string display = spec.BrewIsCask
-                    ? $"brew install --cask {spec.BrewFormula}"
-                    : $"brew install {spec.BrewFormula}";
-                return new InstallPlan(brew, args, display);
-            }
-        }
-        else if (OperatingSystem.IsWindows() && !string.IsNullOrWhiteSpace(spec.WingetId))
-        {
-            string winget = ExternalCliProcessRunner.ResolveExecutable("winget");
-            if (Path.IsPathRooted(winget) && File.Exists(winget))
-            {
-                string[] args =
-                [
-                    "install",
-                    "--id",
-                    spec.WingetId,
-                    "--exact",
-                    "--silent",
-                    "--accept-package-agreements",
-                    "--accept-source-agreements",
-                ];
-                return new InstallPlan(winget, args, $"winget install --id {spec.WingetId} -e");
-            }
-        }
-        else if (OperatingSystem.IsLinux() && !string.IsNullOrWhiteSpace(spec.AptPackage))
-        {
-            string brew = ExternalCliProcessRunner.ResolveExecutable("brew");
-            if (Path.IsPathRooted(brew) && File.Exists(brew) && !string.IsNullOrWhiteSpace(spec.BrewFormula) && !spec.BrewIsCask)
-            {
-                return new InstallPlan(brew, ["install", spec.BrewFormula], $"brew install {spec.BrewFormula}");
+                return plan;
             }
         }
 
         return null;
     }
 
-    private static RuntimeSpec? FindSpec(string id)
+    private static RuntimeEnvironmentSpec? FindSpec(string id)
     {
         return runtimeSpecs.FirstOrDefault(s => string.Equals(s.Id, id.Trim(), StringComparison.OrdinalIgnoreCase));
     }
 
-    private sealed record RuntimeSpec(
-        string Id,
-        string Name,
-        string Description,
-        string[] CommandNames,
-        string VersionArguments,
-        string DownloadUrl,
-        string? BrewFormula,
-        string? WingetId,
-        string? AptPackage,
-        bool BrewIsCask = false);
+    private static List<IPackageManagerStrategy> BuildPackageManagers(IEnumerable<IPackageManagerStrategy>? customManagers)
+    {
+        List<IPackageManagerStrategy> list = [];
+        if (customManagers is not null)
+        {
+            list.AddRange(customManagers);
+        }
 
-    private sealed record InstallPlan(string Executable, string[] Arguments, string DisplayCommand);
+        if (!list.Any(static s => s is HomebrewPackageManagerStrategy))
+        {
+            list.Add(new HomebrewPackageManagerStrategy());
+        }
+
+        if (!list.Any(static s => s is WingetPackageManagerStrategy))
+        {
+            list.Add(new WingetPackageManagerStrategy());
+        }
+
+        return list;
+    }
 }

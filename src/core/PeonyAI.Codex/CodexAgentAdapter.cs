@@ -6,7 +6,10 @@ namespace PeonyAI.Codex;
 /// OpenAI Codex 本机智能体运行时适配器，支持 <c>codex app-server</c>（JSON-RPC 2.0 双向流式与审批）以及 <c>codex exec --json</c> 事件解析。
 /// </summary>
 /// <param name="approvalBroker">可选人机确认审批代理。</param>
-public sealed class CodexAgentAdapter(IApprovalBroker? approvalBroker = null) : IAgentAdapter
+/// <param name="processRunner">可选的外部进程运行器。</param>
+public sealed class CodexAgentAdapter(
+    IApprovalBroker? approvalBroker = null,
+    IExternalProcessRunner? processRunner = null) : IAgentAdapter
 {
     private static readonly AgentDescriptor descriptorInstance = new(
         "codex",
@@ -16,13 +19,15 @@ public sealed class CodexAgentAdapter(IApprovalBroker? approvalBroker = null) : 
         "#2563eb",
         new AgentCapabilities(true, true, true, false));
 
+    private readonly IExternalProcessRunner _processRunner = processRunner ?? ExternalProcessRunner.Shared;
+
     /// <inheritdoc />
     public AgentDescriptor Descriptor => descriptorInstance;
 
     /// <inheritdoc />
     public Task<AgentAvailability> CheckAvailabilityAsync(CancellationToken cancellationToken = default)
     {
-        return ExternalCliProcessRunner.ProbeAsync(
+        return this._processRunner.ProbeAsync(
             "codex",
             "--version",
             "Install OpenAI Codex CLI (`codex`) to enable this runtime.",
@@ -42,169 +47,83 @@ public sealed class CodexAgentAdapter(IApprovalBroker? approvalBroker = null) : 
             yield break;
         }
 
-        string executable = ExternalCliProcessRunner.ResolveExecutable("codex");
-        ProcessStartInfo startInfo = new()
-        {
-            FileName = executable,
-            WorkingDirectory = request.FolderPath,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            StandardInputEncoding = Encoding.UTF8,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-        };
-        startInfo.ArgumentList.Add("app-server");
+        System.Threading.Channels.Channel<AgentRunEvent> channel = System.Threading.Channels.Channel.CreateUnbounded<AgentRunEvent>();
+        Task runTask = Task.Run(() => this.RunAppServerAsync(request, channel.Writer, cancellationToken), CancellationToken.None);
 
-        using Process? process = Process.Start(startInfo);
-        if (process is null)
+        await foreach (AgentRunEvent evt in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
         {
-            yield return new RunFailedEvent("codex_launch_failed", "Failed to start `codex app-server`.");
-            yield break;
+            yield return evt;
         }
 
-        await using CancellationTokenRegistration cancelReg = cancellationToken.Register(() => ExternalCliProcessRunner.TryKillProcessTree(process));
+        await runTask.ConfigureAwait(false);
+    }
 
-        StringBuilder stderr = new();
-        Task stderrTask = Task.Run(
-            async () =>
-            {
-                try
-                {
-                    string err = await process.StandardError.ReadToEndAsync(CancellationToken.None).ConfigureAwait(false);
-                    if (!string.IsNullOrWhiteSpace(err))
-                    {
-                        lock (stderr)
-                        {
-                            stderr.Append(err);
-                        }
-                    }
-                }
-                catch (Exception)
-                {
-                    // Ignore stderr drain failures during teardown.
-                }
-            },
-            CancellationToken.None);
-
-        yield return new StepUpdatedEvent("codex-app-server", "已启动本机 Codex app-server", $"Working directory: {request.FolderPath}", true);
-
+    private async Task RunAppServerAsync(
+        AgentRunRequest request,
+        System.Threading.Channels.ChannelWriter<AgentRunEvent> writer,
+        CancellationToken cancellationToken)
+    {
         bool sessionApproved = request.ExecutionMode == ExecutionMode.AutoHandle;
         bool terminalEmitted = false;
+        TaskCompletionSource<bool> turnFinished = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        DefaultApprovalPolicy approvalPolicy = new(approvalBroker);
+        StdioJsonRpcClient? rpcClient = null;
 
         try
         {
-            await WriteJsonRpcAsync(
-                process.StandardInput,
-                new
+            InteractiveProcessSession session = this._processRunner.StartInteractive(
+                "codex",
+                ["app-server"],
+                request.FolderPath,
+                request.EnvironmentVariables,
+                cancellationToken);
+
+            rpcClient = new StdioJsonRpcClient(
+                session,
+                onNotification: message =>
                 {
-                    jsonrpc = "2.0",
-                    id = 1,
-                    method = "initialize",
-                    @params = new { clientInfo = new { name = "PeonyAI", version = "0.1.0" } },
+                    CodexAppServerFrame frame = ParseAppServerMessage(message.RawLine);
+                    foreach (AgentRunEvent evt in frame.Events)
+                    {
+                        if (evt is RunCompletedEvent or RunFailedEvent)
+                        {
+                            terminalEmitted = true;
+                            turnFinished.TrySetResult(true);
+                        }
+
+                        writer.TryWrite(evt);
+                    }
                 },
-                cancellationToken).ConfigureAwait(false);
-
-            string? threadId = request.ExternalSessionId;
-            if (string.IsNullOrWhiteSpace(threadId))
-            {
-                await WriteJsonRpcAsync(
-                    process.StandardInput,
-                    new
-                    {
-                        jsonrpc = "2.0",
-                        id = 2,
-                        method = "thread/start",
-                        @params = new
-                        {
-                            cwd = request.FolderPath,
-                            approvalPolicy = request.ExecutionMode == ExecutionMode.AutoHandle ? "never" : "on-request",
-                            sandbox = request.ExecutionMode == ExecutionMode.PlanOnly ? "read-only" : "workspace-write",
-                        },
-                    },
-                    cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                await WriteJsonRpcAsync(
-                    process.StandardInput,
-                    new
-                    {
-                        jsonrpc = "2.0",
-                        id = 2,
-                        method = "thread/resume",
-                        @params = new { threadId },
-                    },
-                    cancellationToken).ConfigureAwait(false);
-            }
-
-            bool turnSent = false;
-            string? line;
-            while ((line = await process.StandardOutput.ReadLineAsync(cancellationToken).ConfigureAwait(false)) is not null)
-            {
-                CodexAppServerFrame frame = ParseAppServerMessage(line);
-
-                if (!string.IsNullOrWhiteSpace(frame.ThreadId))
+                onServerRequest: async message =>
                 {
-                    threadId = frame.ThreadId;
-                }
-
-                foreach (AgentRunEvent evt in frame.Events)
-                {
-                    if (evt is RunCompletedEvent or RunFailedEvent)
+                    CodexAppServerFrame frame = ParseAppServerMessage(message.RawLine);
+                    if (frame.PendingApproval is null || message.RawId is null)
                     {
-                        terminalEmitted = true;
+                        return;
                     }
 
-                    yield return evt;
-                }
-
-                if (!turnSent && !string.IsNullOrWhiteSpace(threadId))
-                {
-                    turnSent = true;
-                    await WriteJsonRpcAsync(
-                        process.StandardInput,
-                        new
-                        {
-                            jsonrpc = "2.0",
-                            id = 3,
-                            method = "turn/start",
-                            @params = new
-                            {
-                                threadId,
-                                input = new object[] { new { type = "text", text = request.Prompt } },
-                            },
-                        },
-                        cancellationToken).ConfigureAwait(false);
-                }
-
-                if (frame.PendingApproval is not null)
-                {
                     string decisionString = "decline";
-                    if (request.ExecutionMode == ExecutionMode.PlanOnly)
-                    {
-                        decisionString = "decline";
-                    }
-                    else if (sessionApproved || approvalBroker is null)
+                    if (sessionApproved)
                     {
                         decisionString = "accept";
                     }
                     else
                     {
-                        Guid approvalId = Guid.CreateVersion7();
-                        Task<ApprovalDecision> approvalTask = approvalBroker.RequestApprovalAsync(
-                            new ApprovalRequest(approvalId, request.TaskId, frame.PendingApproval.Title, "Codex approval request", frame.PendingApproval.Preview),
-                            cancellationToken);
-
-                        yield return new ApprovalRequiredEvent(
-                            approvalId,
+                        ApprovalRequest approvalRequest = new(
+                            Guid.CreateVersion7(),
+                            request.TaskId,
                             frame.PendingApproval.Title,
-                            "Codex 请求执行受控操作，请确认是否放行。",
+                            "Codex approval request",
                             frame.PendingApproval.Preview);
-
-                        ApprovalDecision decision = await approvalTask.ConfigureAwait(false);
+                        ApprovalDecision decision = await approvalPolicy.EvaluateAsync(
+                            request.ExecutionMode,
+                            approvalRequest,
+                            req => writer.TryWrite(new ApprovalRequiredEvent(
+                                req.ApprovalId,
+                                req.Title,
+                                "Codex 请求执行受控操作，请确认是否放行。",
+                                req.Preview)),
+                            cancellationToken).ConfigureAwait(false);
 
                         if (decision.Action == ApprovalAction.AllowSession)
                         {
@@ -217,39 +136,107 @@ public sealed class CodexAgentAdapter(IApprovalBroker? approvalBroker = null) : 
                         }
                     }
 
-                    await WriteJsonRpcAsync(
-                        process.StandardInput,
+                    if (rpcClient is not null)
+                    {
+                        await rpcClient.SendResponseAsync(
+                            message.RawId.Value,
+                            new { decision = decisionString },
+                            cancellationToken).ConfigureAwait(false);
+                    }
+                });
+
+            await using (rpcClient.ConfigureAwait(false))
+            {
+                rpcClient.StartReading(cancellationToken);
+                writer.TryWrite(new StepUpdatedEvent("codex-app-server", "已启动本机 Codex app-server", $"Working directory: {request.FolderPath}", true));
+
+                _ = await rpcClient.SendRequestAsync(
+                    "initialize",
+                    new { clientInfo = new { name = "PeonyAI", version = "0.1.0" } },
+                    cancellationToken).ConfigureAwait(false);
+
+                string? threadId = request.ExternalSessionId;
+                JsonRpcMessage threadResponse = string.IsNullOrWhiteSpace(threadId)
+                    ? await rpcClient.SendRequestAsync(
+                        "thread/start",
                         new
                         {
-                            jsonrpc = "2.0",
-                            id = frame.PendingApproval.JsonRpcId,
-                            result = new { decision = decisionString },
+                            cwd = request.FolderPath,
+                            approvalPolicy = request.ExecutionMode == ExecutionMode.AutoHandle ? "never" : "on-request",
+                            sandbox = request.ExecutionMode == ExecutionMode.PlanOnly ? "read-only" : "workspace-write",
                         },
+                        cancellationToken).ConfigureAwait(false)
+                    : await rpcClient.SendRequestAsync(
+                        "thread/resume",
+                        new { threadId },
                         cancellationToken).ConfigureAwait(false);
+
+                CodexAppServerFrame threadFrame = ParseAppServerMessage(threadResponse.RawLine);
+                if (!string.IsNullOrWhiteSpace(threadFrame.ThreadId))
+                {
+                    threadId = threadFrame.ThreadId;
                 }
 
-                if (terminalEmitted)
+                foreach (AgentRunEvent evt in threadFrame.Events)
                 {
-                    break;
+                    writer.TryWrite(evt);
                 }
+
+                if (string.IsNullOrWhiteSpace(threadId))
+                {
+                    writer.TryWrite(new RunFailedEvent("codex_thread_error", "Codex app-server did not return a valid thread id."));
+                    terminalEmitted = true;
+                    return;
+                }
+
+                JsonRpcMessage turnStartResponse = await rpcClient.SendRequestAsync(
+                    "turn/start",
+                    new
+                    {
+                        threadId,
+                        input = new object[] { new { type = "text", text = request.Prompt } },
+                    },
+                    cancellationToken).ConfigureAwait(false);
+
+                if (turnStartResponse.Error is { ValueKind: JsonValueKind.Object } errorObj)
+                {
+                    string errMsg = errorObj.TryGetProperty("message", out JsonElement m) ? m.GetString() ?? "Codex turn/start failed." : "Codex turn/start failed.";
+                    writer.TryWrite(new RunFailedEvent("codex_turn_error", errMsg));
+                    terminalEmitted = true;
+                    return;
+                }
+
+                using CancellationTokenRegistration cancelReg = cancellationToken.Register(() => turnFinished.TrySetCanceled(cancellationToken));
+                _ = await Task.WhenAny(turnFinished.Task, rpcClient.WaitForReaderCompletionAsync()).ConfigureAwait(false);
+
+                if (!terminalEmitted)
+                {
+                    string stderr = session.GetStandardErrorSnapshot();
+                    if (!string.IsNullOrWhiteSpace(stderr))
+                    {
+                        writer.TryWrite(new RunFailedEvent("codex_app_server_error", stderr));
+                    }
+                    else
+                    {
+                        writer.TryWrite(new RunCompletedEvent("Completed"));
+                    }
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Cancelled by user.
+        }
+        catch (Exception ex)
+        {
+            if (!terminalEmitted)
+            {
+                writer.TryWrite(new RunFailedEvent("codex_app_server_error", ex.Message));
             }
         }
         finally
         {
-            ExternalCliProcessRunner.TryKillProcessTree(process);
-            await stderrTask.ConfigureAwait(false);
-        }
-
-        if (!terminalEmitted)
-        {
-            if (stderr.Length > 0)
-            {
-                yield return new RunFailedEvent("codex_app_server_error", stderr.ToString().Trim());
-            }
-            else
-            {
-                yield return new RunCompletedEvent("Completed");
-            }
+            writer.TryComplete();
         }
     }
 
@@ -429,13 +416,6 @@ public sealed class CodexAgentAdapter(IApprovalBroker? approvalBroker = null) : 
         }
 
         return events;
-    }
-
-    private static async Task WriteJsonRpcAsync(StreamWriter writer, object payload, CancellationToken cancellationToken)
-    {
-        string json = JsonSerializer.Serialize(payload);
-        await writer.WriteLineAsync(json.AsMemory(), cancellationToken).ConfigureAwait(false);
-        await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 }
 

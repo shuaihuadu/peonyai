@@ -5,10 +5,10 @@ namespace PeonyAI.Scheduling;
 /// <summary>
 /// 后台定时任务调度宿主服务，按分钟轮询检查到期计划并触发执行。
 /// </summary>
-/// <param name="store">本地 SQLite 存储。</param>
+/// <param name="store">定时任务仓储。</param>
 /// <param name="executor">单次定时任务执行器。</param>
 public sealed class ScheduleRunnerService(
-    PeonySqliteStore store,
+    IScheduleRepository store,
     ScheduleExecutor executor) : BackgroundService
 {
     private readonly ConcurrentDictionary<string, string> _lastTriggeredMinute = new(StringComparer.OrdinalIgnoreCase);

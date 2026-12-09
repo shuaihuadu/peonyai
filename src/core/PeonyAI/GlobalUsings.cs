@@ -3,7 +3,6 @@
 global using System.ClientModel;
 global using System.Collections.Concurrent;
 global using System.ComponentModel;
-global using System.Diagnostics;
 global using System.Globalization;
 global using System.Runtime.CompilerServices;
 global using System.Runtime.InteropServices;
@@ -25,6 +24,7 @@ global using PeonyAI.Abstractions.Folders;
 global using PeonyAI.Abstractions.Models;
 global using PeonyAI.Abstractions.Processes;
 global using PeonyAI.Abstractions.Profiles;
+global using PeonyAI.Abstractions.Serialization;
 global using PeonyAI.Abstractions.Tools;
 global using PeonyAI.Agents;
 global using PeonyAI.Execution;

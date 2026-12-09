@@ -6,12 +6,12 @@ namespace PeonyAI.Services;
 /// <param name="store">工作空间存储。</param>
 /// <param name="coordinator">任务执行协调器。</param>
 /// <param name="fileGuard">文件恢复服务。</param>
-public sealed class TaskService(IWorkspaceStore store, TaskExecutionCoordinator coordinator, FileGuardService fileGuard)
+public sealed class TaskService(IWorkspaceStore store, TaskExecutionCoordinator coordinator, IWorkspaceFileGuard fileGuard)
 {
-    /// <inheritdoc cref="IWorkspaceStore.ListTasksAsync" />
+    /// <inheritdoc cref="ITaskRepository.ListTasksAsync" />
     public Task<IReadOnlyList<TaskRecord>> ListAsync(CancellationToken ct) => store.ListTasksAsync(ct);
 
-    /// <inheritdoc cref="IWorkspaceStore.GetTaskAsync" />
+    /// <inheritdoc cref="ITaskRepository.GetTaskAsync" />
     public Task<TaskRecord?> GetAsync(Guid id, CancellationToken ct) => store.GetTaskAsync(id, ct);
 
     /// <summary>创建任务并启动执行。</summary>
@@ -86,7 +86,7 @@ public sealed class TaskService(IWorkspaceStore store, TaskExecutionCoordinator 
     /// <inheritdoc cref="TaskExecutionCoordinator.SubscribeAsync" />
     public IAsyncEnumerable<TaskEventRecord> SubscribeAsync(Guid id, long afterSeq, CancellationToken ct) => coordinator.SubscribeAsync(id, afterSeq, ct);
 
-    /// <inheritdoc cref="IWorkspaceStore.ListFileChangesAsync" />
+    /// <inheritdoc cref="IFileChangeRepository.ListFileChangesAsync" />
     public Task<IReadOnlyList<FileChangeRecord>> ListChangesAsync(Guid id, CancellationToken ct) => store.ListFileChangesAsync(id, ct);
 
     /// <summary>恢复任务产生的文件变更。</summary>

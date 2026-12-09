@@ -3,11 +3,11 @@
 namespace PeonyAI.Services;
 
 /// <summary>定时任务配置与手动执行服务。</summary>
-/// <param name="store">工作空间存储。</param>
+/// <param name="store">定时任务仓储。</param>
 /// <param name="executor">计划执行器。</param>
-public sealed class ScheduleService(IWorkspaceStore store, ScheduleExecutor executor)
+public sealed class ScheduleService(IScheduleRepository store, ScheduleExecutor executor)
 {
-    /// <inheritdoc cref="IWorkspaceStore.ListSchedulesAsync" />
+    /// <inheritdoc cref="IScheduleRepository.ListSchedulesAsync" />
     public Task<IReadOnlyList<ScheduleDefinition>> ListAsync(CancellationToken ct) => store.ListSchedulesAsync(ct);
 
     /// <summary>创建或保存定时任务。</summary>
@@ -22,7 +22,7 @@ public sealed class ScheduleService(IWorkspaceStore store, ScheduleExecutor exec
         return store.UpsertScheduleAsync(normalized, ct);
     }
 
-    /// <inheritdoc cref="IWorkspaceStore.DeleteScheduleAsync" />
+    /// <inheritdoc cref="IScheduleRepository.DeleteScheduleAsync" />
     public Task<bool> DeleteAsync(string id, CancellationToken ct) => store.DeleteScheduleAsync(id, ct);
 
     /// <summary>执行指定定时任务。</summary>

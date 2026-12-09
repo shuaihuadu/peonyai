@@ -73,6 +73,7 @@ public sealed class GithubCopilotAgentAdapter(IApprovalBroker? approvalBroker = 
     {
         bool sessionApproved = request.ExecutionMode == ExecutionMode.AutoHandle;
         bool terminalEmitted = false;
+        DefaultApprovalPolicy approvalPolicy = new(approvalBroker);
 
         async Task<PermissionDecision> HandlePermissionAsync(PermissionRequest permRequest, PermissionInvocation invocation)
         {
@@ -81,21 +82,19 @@ public sealed class GithubCopilotAgentAdapter(IApprovalBroker? approvalBroker = 
                 return new PermissionDecisionReject { Feedback = "Task is running in PlanOnly (read-only) mode." };
             }
 
-            if (sessionApproved || approvalBroker is null)
+            if (sessionApproved)
             {
                 return new PermissionDecisionApproved();
             }
 
-            Guid approvalId = Guid.CreateVersion7();
             string title = $"GitHub Copilot 请求权限：{permRequest.GetType().Name}";
             string preview = $"session={invocation.SessionId}";
-            Task<ApprovalDecision> approvalTask = approvalBroker.RequestApprovalAsync(
-                new ApprovalRequest(approvalId, request.TaskId, title, "GitHub Copilot permission request", preview),
-                cancellationToken);
-
-            writer.TryWrite(new ApprovalRequiredEvent(approvalId, title, "GitHub Copilot 请求执行受控操作，请确认是否放行。", preview));
-
-            ApprovalDecision decision = await approvalTask.ConfigureAwait(false);
+            ApprovalRequest approvalRequest = new(Guid.CreateVersion7(), request.TaskId, title, "GitHub Copilot permission request", preview);
+            ApprovalDecision decision = await approvalPolicy.EvaluateAsync(
+                request.ExecutionMode,
+                approvalRequest,
+                req => writer.TryWrite(new ApprovalRequiredEvent(req.ApprovalId, req.Title, "GitHub Copilot 请求执行受控操作，请确认是否放行。", req.Preview)),
+                cancellationToken).ConfigureAwait(false);
 
             if (decision.Action == ApprovalAction.Deny)
             {

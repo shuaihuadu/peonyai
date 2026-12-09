@@ -9,10 +9,11 @@ namespace PeonyAI.AgentClientProtocol;
 public sealed class AcpAgentAdapter : IAgentAdapter
 {
     private const int SupportedProtocolVersion = 1;
-    private static readonly JsonSerializerOptions jsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly AcpAgentOptions _options;
-    private readonly IApprovalBroker _approvalBroker;
+    private readonly DefaultApprovalPolicy _approvalPolicy;
+    private readonly IWorkspaceFileGuard? _fileGuard;
+    private readonly IExternalProcessRunner _processRunner;
     private readonly AgentDescriptor _descriptor;
 
     /// <summary>
@@ -20,10 +21,18 @@ public sealed class AcpAgentAdapter : IAgentAdapter
     /// </summary>
     /// <param name="approvalBroker">统一权限审批协调器。</param>
     /// <param name="options">可选的 ACP 运行时启动配置。</param>
-    public AcpAgentAdapter(IApprovalBroker approvalBroker, AcpAgentOptions? options = null)
+    /// <param name="fileGuard">可选的工作区文件边界保护与自动备份服务。</param>
+    /// <param name="processRunner">可选的外部进程运行器。</param>
+    public AcpAgentAdapter(
+        IApprovalBroker approvalBroker,
+        AcpAgentOptions? options = null,
+        IWorkspaceFileGuard? fileGuard = null,
+        IExternalProcessRunner? processRunner = null)
     {
         ArgumentNullException.ThrowIfNull(approvalBroker);
-        this._approvalBroker = approvalBroker;
+        this._approvalPolicy = new DefaultApprovalPolicy(approvalBroker);
+        this._fileGuard = fileGuard;
+        this._processRunner = processRunner ?? ExternalProcessRunner.Shared;
         this._options = options ?? new AcpAgentOptions();
         this._descriptor = new AgentDescriptor(
             this._options.Id,
@@ -213,30 +222,12 @@ public sealed class AcpAgentAdapter : IAgentAdapter
         ChannelWriter<AgentRunEvent> writer,
         CancellationToken cancellationToken)
     {
-        ProcessStartInfo startInfo = new()
-        {
-            FileName = executable,
-            WorkingDirectory = request.FolderPath,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            StandardInputEncoding = Encoding.UTF8,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-        };
-
-        foreach (string arg in this.ResolveArguments(request.EnvironmentVariables))
-        {
-            startInfo.ArgumentList.Add(arg);
-        }
-
+        Dictionary<string, string> mergedEnv = new(StringComparer.Ordinal);
         if (this._options.EnvironmentVariables is not null)
         {
             foreach (KeyValuePair<string, string> pair in this._options.EnvironmentVariables)
             {
-                startInfo.Environment[pair.Key] = pair.Value;
+                mergedEnv[pair.Key] = pair.Value;
             }
         }
 
@@ -246,277 +237,211 @@ public sealed class AcpAgentAdapter : IAgentAdapter
             {
                 if (!string.IsNullOrWhiteSpace(pair.Key))
                 {
-                    startInfo.Environment[pair.Key] = pair.Value;
+                    mergedEnv[pair.Key] = pair.Value;
                 }
             }
         }
 
-        using Process? process = Process.Start(startInfo);
-        if (process is null)
-        {
-            writer.TryWrite(new RunFailedEvent("acp_start_failed", $"Failed to start ACP process '{executable}'."));
-            writer.TryComplete();
-            return;
-        }
-
-        ConcurrentDictionary<long, TaskCompletionSource<JsonElement>> pendingResponses = new();
-        using SemaphoreSlim stdinLock = new(1, 1);
-        long nextRpcId = 0;
-        StringBuilder stderr = new();
         string? activeSessionId = null;
+        StdioJsonRpcClient? rpcClient = null;
+        InteractiveProcessSession? session = null;
 
-        async Task SendJsonAsync(object payload, CancellationToken ct)
+        try
         {
-            string line = JsonSerializer.Serialize(payload, jsonOptions);
-            await stdinLock.WaitAsync(ct).ConfigureAwait(false);
-            try
-            {
-                await process.StandardInput.WriteLineAsync(line.AsMemory(), ct).ConfigureAwait(false);
-                await process.StandardInput.FlushAsync(ct).ConfigureAwait(false);
-            }
-            finally
-            {
-                stdinLock.Release();
-            }
-        }
+            session = this._processRunner.StartInteractive(
+                executable,
+                this.ResolveArguments(request.EnvironmentVariables),
+                request.FolderPath,
+                mergedEnv.Count > 0 ? mergedEnv : null,
+                cancellationToken);
 
-        async Task<JsonElement> SendRequestAsync(string method, object parameters, CancellationToken ct)
-        {
-            long id = Interlocked.Increment(ref nextRpcId);
-            TaskCompletionSource<JsonElement> tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            pendingResponses[id] = tcs;
-            using CancellationTokenRegistration reg = ct.Register(() => tcs.TrySetCanceled(ct));
-
-            await SendJsonAsync(new { jsonrpc = "2.0", id, method, @params = parameters }, ct).ConfigureAwait(false);
-            return await tcs.Task.ConfigureAwait(false);
-        }
-
-        await using CancellationTokenRegistration cancelReg = cancellationToken.Register(() =>
-        {
-            if (!string.IsNullOrWhiteSpace(activeSessionId))
-            {
-                _ = Task.Run(async () =>
+            rpcClient = new StdioJsonRpcClient(
+                session,
+                onNotification: message =>
                 {
-                    try
+                    AcpProtocolFrame frame = ParseFrame(message.RawLine);
+                    foreach (AgentRunEvent evt in frame.Events)
                     {
-                        await SendJsonAsync(
-                            new
-                            {
-                                jsonrpc = "2.0",
-                                method = "session/cancel",
-                                @params = new { sessionId = activeSessionId },
-                            },
-                            CancellationToken.None).ConfigureAwait(false);
+                        writer.TryWrite(evt);
                     }
-                    catch (Exception)
-                    {
-                        // Ignore cancel notification errors during teardown.
-                    }
-                }, CancellationToken.None);
-            }
-
-            ExternalCliProcessRunner.TryKillProcessTree(process);
-        });
-
-        Task stderrTask = Task.Run(async () =>
-        {
-            try
-            {
-                string err = await process.StandardError.ReadToEndAsync(CancellationToken.None).ConfigureAwait(false);
-                if (!string.IsNullOrWhiteSpace(err))
+                },
+                onServerRequest: async message =>
                 {
-                    lock (stderr)
+                    if (rpcClient is null)
                     {
-                        stderr.Append(err);
+                        return;
                     }
-                }
-            }
-            catch (Exception)
-            {
-                // Ignore stderr drain failures during shutdown.
-            }
-        }, CancellationToken.None);
 
-        List<Task> backgroundHandlers = [];
-        Task readerTask = Task.Run(async () =>
-        {
-            try
-            {
-                string? line;
-                while ((line = await process.StandardOutput.ReadLineAsync(cancellationToken).ConfigureAwait(false)) is not null)
-                {
-                    AcpProtocolFrame frame = ParseFrame(line);
-
+                    AcpProtocolFrame frame = ParseFrame(message.RawLine);
                     foreach (AgentRunEvent evt in frame.Events)
                     {
                         writer.TryWrite(evt);
                     }
 
-                    if (frame.ResponseId is long responseId && pendingResponses.TryRemove(responseId, out TaskCompletionSource<JsonElement>? tcs))
-                    {
-                        if (!string.IsNullOrWhiteSpace(frame.ResponseErrorMessage))
-                        {
-                            tcs.TrySetException(new InvalidOperationException(frame.ResponseErrorMessage));
-                        }
-                        else if (frame.ResponseResult is JsonElement resultElement)
-                        {
-                            tcs.TrySetResult(resultElement);
-                        }
-                        else
-                        {
-                            using JsonDocument emptyDoc = JsonDocument.Parse("{}");
-                            tcs.TrySetResult(emptyDoc.RootElement.Clone());
-                        }
-                    }
-
                     if (frame.PermissionPrompt is AcpPermissionPrompt permissionPrompt)
                     {
-                        Task handlerTask = Task.Run(
-                            () => this.HandlePermissionRequestAsync(permissionPrompt, request, writer, SendJsonAsync, cancellationToken),
-                            CancellationToken.None);
-                        lock (backgroundHandlers)
-                        {
-                            backgroundHandlers.Add(handlerTask);
-                        }
+                        await this.HandlePermissionRequestAsync(permissionPrompt, request, writer, rpcClient, cancellationToken).ConfigureAwait(false);
                     }
                     else if (frame.ClientRequestId is JsonElement reqId && !string.IsNullOrWhiteSpace(frame.ClientRequestMethod))
                     {
-                        Task handlerTask = Task.Run(
-                            () => HandleClientRequestAsync(reqId, frame.ClientRequestMethod, frame.ClientRequestParams, request, writer, SendJsonAsync, cancellationToken),
-                            CancellationToken.None);
-                        lock (backgroundHandlers)
-                        {
-                            backgroundHandlers.Add(handlerTask);
-                        }
+                        await this.HandleClientRequestAsync(reqId, frame.ClientRequestMethod, frame.ClientRequestParams, request, writer, rpcClient, cancellationToken).ConfigureAwait(false);
                     }
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                // Cancelled by caller.
-            }
-            finally
-            {
-                foreach (TaskCompletionSource<JsonElement> pending in pendingResponses.Values)
-                {
-                    pending.TrySetException(new InvalidOperationException("ACP process exited before responding."));
-                }
-            }
-        }, CancellationToken.None);
+                });
 
-        try
-        {
-            writer.TryWrite(new StepUpdatedEvent("acp-init", $"正在连接 {this._descriptor.DisplayName}", $"Command: {Path.GetFileName(executable)}", false));
+            await using (rpcClient.ConfigureAwait(false))
+            {
+                rpcClient.StartReading(cancellationToken);
 
-            JsonElement initResult = await SendRequestAsync(
-                "initialize",
-                new
+                await using CancellationTokenRegistration cancelReg = cancellationToken.Register(() =>
                 {
-                    protocolVersion = SupportedProtocolVersion,
-                    clientCapabilities = new
+                    if (!string.IsNullOrWhiteSpace(activeSessionId))
                     {
-                        fs = new
+                        _ = Task.Run(async () =>
                         {
-                            readTextFile = true,
-                            writeTextFile = request.ExecutionMode != ExecutionMode.PlanOnly,
-                        },
-                        terminal = false,
-                    },
-                    clientInfo = new
-                    {
-                        name = "peonyai",
-                        title = "Peony AI",
-                        version = "0.1.0",
-                    },
-                },
-                cancellationToken).ConfigureAwait(false);
+                            try
+                            {
+                                await rpcClient.SendNotificationAsync(
+                                    "session/cancel",
+                                    new { sessionId = activeSessionId },
+                                    CancellationToken.None).ConfigureAwait(false);
+                            }
+                            catch (Exception)
+                            {
+                                // Ignore cancel notification errors during teardown.
+                            }
+                        }, CancellationToken.None);
+                    }
 
-            bool supportsLoadSession = initResult.TryGetProperty("agentCapabilities", out JsonElement capsProp)
-                && capsProp.TryGetProperty("loadSession", out JsonElement loadProp)
-                && loadProp.ValueKind == JsonValueKind.True;
-            bool supportsResumeSession = capsProp.ValueKind == JsonValueKind.Object
-                && capsProp.TryGetProperty("sessionCapabilities", out JsonElement sessionCaps)
-                && sessionCaps.ValueKind == JsonValueKind.Object
-                && sessionCaps.TryGetProperty("resume", out JsonElement resumeProp)
-                && resumeProp.ValueKind == JsonValueKind.Object;
+                    session.KillProcessTree();
+                });
 
-            if (!string.IsNullOrWhiteSpace(request.ExternalSessionId) && supportsResumeSession)
-            {
-                _ = await SendRequestAsync(
-                    "session/resume",
-                    new
-                    {
-                        sessionId = request.ExternalSessionId,
-                        cwd = request.FolderPath,
-                        mcpServers = Array.Empty<object>(),
-                    },
-                    cancellationToken).ConfigureAwait(false);
-                activeSessionId = request.ExternalSessionId;
-            }
-            else if (!string.IsNullOrWhiteSpace(request.ExternalSessionId) && supportsLoadSession)
-            {
-                _ = await SendRequestAsync(
-                    "session/load",
-                    new
-                    {
-                        sessionId = request.ExternalSessionId,
-                        cwd = request.FolderPath,
-                        mcpServers = Array.Empty<object>(),
-                    },
-                    cancellationToken).ConfigureAwait(false);
-                activeSessionId = request.ExternalSessionId;
-            }
-            else
-            {
-                JsonElement newSessionResult = await SendRequestAsync(
-                    "session/new",
-                    new
-                    {
-                        cwd = request.FolderPath,
-                        mcpServers = Array.Empty<object>(),
-                    },
-                    cancellationToken).ConfigureAwait(false);
-                activeSessionId = newSessionResult.TryGetProperty("sessionId", out JsonElement sessionIdProp)
-                    ? sessionIdProp.GetString()
-                    : null;
-            }
-
-            if (string.IsNullOrWhiteSpace(activeSessionId))
-            {
-                writer.TryWrite(new RunFailedEvent("acp_session_error", "ACP agent did not return a valid sessionId."));
-                return;
-            }
-
-            writer.TryWrite(new SessionBoundEvent(activeSessionId));
-            writer.TryWrite(new StepUpdatedEvent("acp-init", $"已连接 {this._descriptor.DisplayName}", $"Session: {activeSessionId}", true));
-
-            JsonElement promptResult = await SendRequestAsync(
-                "session/prompt",
-                new
+                async Task<JsonElement> SendAcpRequestAsync(string method, object parameters)
                 {
-                    sessionId = activeSessionId,
-                    prompt = new object[]
+                    JsonRpcMessage response = await rpcClient.SendRequestAsync(method, parameters, cancellationToken).ConfigureAwait(false);
+                    if (response.Error is JsonElement errorObj)
                     {
-                        new { type = "text", text = request.Prompt },
-                    },
-                },
-                cancellationToken).ConfigureAwait(false);
+                        string msg = errorObj.TryGetProperty("message", out JsonElement msgProp)
+                            ? msgProp.GetString() ?? $"ACP '{method}' failed."
+                            : $"ACP '{method}' failed.";
+                        throw new InvalidOperationException(msg);
+                    }
 
-            string stopReason = promptResult.TryGetProperty("stopReason", out JsonElement stopProp)
-                ? stopProp.GetString() ?? "end_turn"
-                : "end_turn";
+                    if (response.Result is JsonElement resultElement)
+                    {
+                        return resultElement;
+                    }
 
-            if (string.Equals(stopReason, "cancelled", StringComparison.OrdinalIgnoreCase))
-            {
-                writer.TryWrite(new RunFailedEvent("cancelled", "ACP prompt turn was cancelled."));
-            }
-            else if (string.Equals(stopReason, "refusal", StringComparison.OrdinalIgnoreCase))
-            {
-                writer.TryWrite(new RunFailedEvent("acp_refusal", "ACP agent refused to continue."));
-            }
-            else
-            {
-                writer.TryWrite(new RunCompletedEvent($"Completed ({stopReason})"));
+                    using JsonDocument emptyDoc = JsonDocument.Parse("{}");
+                    return emptyDoc.RootElement.Clone();
+                }
+
+                writer.TryWrite(new StepUpdatedEvent("acp-init", $"正在连接 {this._descriptor.DisplayName}", $"Command: {Path.GetFileName(executable)}", false));
+
+                JsonElement initResult = await SendAcpRequestAsync(
+                    "initialize",
+                    new
+                    {
+                        protocolVersion = SupportedProtocolVersion,
+                        clientCapabilities = new
+                        {
+                            fs = new
+                            {
+                                readTextFile = true,
+                                writeTextFile = request.ExecutionMode != ExecutionMode.PlanOnly,
+                            },
+                            terminal = false,
+                        },
+                        clientInfo = new
+                        {
+                            name = "peonyai",
+                            title = "Peony AI",
+                            version = "0.1.0",
+                        },
+                    }).ConfigureAwait(false);
+
+                bool supportsLoadSession = initResult.TryGetProperty("agentCapabilities", out JsonElement capsProp)
+                    && capsProp.TryGetProperty("loadSession", out JsonElement loadProp)
+                    && loadProp.ValueKind == JsonValueKind.True;
+                bool supportsResumeSession = capsProp.ValueKind == JsonValueKind.Object
+                    && capsProp.TryGetProperty("sessionCapabilities", out JsonElement sessionCaps)
+                    && sessionCaps.ValueKind == JsonValueKind.Object
+                    && sessionCaps.TryGetProperty("resume", out JsonElement resumeProp)
+                    && resumeProp.ValueKind == JsonValueKind.Object;
+
+                if (!string.IsNullOrWhiteSpace(request.ExternalSessionId) && supportsResumeSession)
+                {
+                    _ = await SendAcpRequestAsync(
+                        "session/resume",
+                        new
+                        {
+                            sessionId = request.ExternalSessionId,
+                            cwd = request.FolderPath,
+                            mcpServers = Array.Empty<object>(),
+                        }).ConfigureAwait(false);
+                    activeSessionId = request.ExternalSessionId;
+                }
+                else if (!string.IsNullOrWhiteSpace(request.ExternalSessionId) && supportsLoadSession)
+                {
+                    _ = await SendAcpRequestAsync(
+                        "session/load",
+                        new
+                        {
+                            sessionId = request.ExternalSessionId,
+                            cwd = request.FolderPath,
+                            mcpServers = Array.Empty<object>(),
+                        }).ConfigureAwait(false);
+                    activeSessionId = request.ExternalSessionId;
+                }
+                else
+                {
+                    JsonElement newSessionResult = await SendAcpRequestAsync(
+                        "session/new",
+                        new
+                        {
+                            cwd = request.FolderPath,
+                            mcpServers = Array.Empty<object>(),
+                        }).ConfigureAwait(false);
+                    activeSessionId = newSessionResult.TryGetProperty("sessionId", out JsonElement sessionIdProp)
+                        ? sessionIdProp.GetString()
+                        : null;
+                }
+
+                if (string.IsNullOrWhiteSpace(activeSessionId))
+                {
+                    writer.TryWrite(new RunFailedEvent("acp_session_error", "ACP agent did not return a valid sessionId."));
+                    return;
+                }
+
+                writer.TryWrite(new SessionBoundEvent(activeSessionId));
+                writer.TryWrite(new StepUpdatedEvent("acp-init", $"已连接 {this._descriptor.DisplayName}", $"Session: {activeSessionId}", true));
+
+                JsonElement promptResult = await SendAcpRequestAsync(
+                    "session/prompt",
+                    new
+                    {
+                        sessionId = activeSessionId,
+                        prompt = new object[]
+                        {
+                            new { type = "text", text = request.Prompt },
+                        },
+                    }).ConfigureAwait(false);
+
+                string stopReason = promptResult.TryGetProperty("stopReason", out JsonElement stopProp)
+                    ? stopProp.GetString() ?? "end_turn"
+                    : "end_turn";
+
+                if (string.Equals(stopReason, "cancelled", StringComparison.OrdinalIgnoreCase))
+                {
+                    writer.TryWrite(new RunFailedEvent("cancelled", "ACP prompt turn was cancelled."));
+                }
+                else if (string.Equals(stopReason, "refusal", StringComparison.OrdinalIgnoreCase))
+                {
+                    writer.TryWrite(new RunFailedEvent("acp_refusal", "ACP agent refused to continue."));
+                }
+                else
+                {
+                    writer.TryWrite(new RunCompletedEvent($"Completed ({stopReason})"));
+                }
             }
         }
         catch (OperationCanceledException)
@@ -525,24 +450,12 @@ public sealed class AcpAgentAdapter : IAgentAdapter
         }
         catch (Exception ex)
         {
-            string details = stderr.Length > 0 ? $"{ex.Message} ({stderr.ToString().Trim()})" : ex.Message;
+            string stderr = session?.GetStandardErrorSnapshot() ?? string.Empty;
+            string details = !string.IsNullOrWhiteSpace(stderr) ? $"{ex.Message} ({stderr})" : ex.Message;
             writer.TryWrite(new RunFailedEvent("acp_error", details));
         }
         finally
         {
-            ExternalCliProcessRunner.TryKillProcessTree(process);
-            await Task.WhenAll(readerTask, stderrTask).ConfigureAwait(false);
-            Task[] handlers;
-            lock (backgroundHandlers)
-            {
-                handlers = [.. backgroundHandlers];
-            }
-
-            if (handlers.Length > 0)
-            {
-                await Task.WhenAll(handlers).ConfigureAwait(false);
-            }
-
             writer.TryComplete();
         }
     }
@@ -551,59 +464,40 @@ public sealed class AcpAgentAdapter : IAgentAdapter
         AcpPermissionPrompt prompt,
         AgentRunRequest request,
         ChannelWriter<AgentRunEvent> writer,
-        Func<object, CancellationToken, Task> sendJsonAsync,
+        StdioJsonRpcClient rpcClient,
         CancellationToken cancellationToken)
     {
         try
         {
-            ApprovalAction decisionAction;
-            if (request.ExecutionMode == ExecutionMode.PlanOnly)
-            {
-                decisionAction = ApprovalAction.Deny;
-            }
-            else if (request.ExecutionMode == ExecutionMode.AutoHandle)
-            {
-                decisionAction = ApprovalAction.AllowOnce;
-            }
-            else
-            {
-                ApprovalRequest approval = new(
-                    Guid.CreateVersion7(),
-                    request.TaskId,
-                    prompt.ActionTitle,
-                    prompt.Summary,
-                    prompt.ToolCallId);
-                Task<ApprovalDecision> approvalTask = this._approvalBroker.RequestApprovalAsync(approval, cancellationToken);
-                writer.TryWrite(new ApprovalRequiredEvent(approval.ApprovalId, approval.Title, approval.Description, approval.Preview));
-                ApprovalDecision decision = await approvalTask.ConfigureAwait(false);
-                decisionAction = decision.Action;
-            }
+            ApprovalRequest approval = new(
+                Guid.CreateVersion7(),
+                request.TaskId,
+                prompt.ActionTitle,
+                prompt.Summary,
+                prompt.ToolCallId);
+            ApprovalDecision decision = await this._approvalPolicy.EvaluateAsync(
+                request.ExecutionMode,
+                approval,
+                req => writer.TryWrite(new ApprovalRequiredEvent(req.ApprovalId, req.Title, req.Description, req.Preview)),
+                cancellationToken).ConfigureAwait(false);
 
-            string? selectedOptionId = SelectPermissionOption(prompt.Options, decisionAction);
+            string? selectedOptionId = SelectPermissionOption(prompt.Options, decision.Action);
             object outcome = selectedOptionId is not null
                 ? new { outcome = "selected", optionId = selectedOptionId }
                 : new { outcome = "cancelled" };
 
-            await sendJsonAsync(
-                new
-                {
-                    jsonrpc = "2.0",
-                    id = prompt.RpcRequestId,
-                    result = new { outcome },
-                },
+            await rpcClient.SendResponseAsync(
+                prompt.RpcRequestId,
+                new { outcome },
                 cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
             try
             {
-                await sendJsonAsync(
-                    new
-                    {
-                        jsonrpc = "2.0",
-                        id = prompt.RpcRequestId,
-                        result = new { outcome = new { outcome = "cancelled" } },
-                    },
+                await rpcClient.SendResponseAsync(
+                    prompt.RpcRequestId,
+                    new { outcome = new { outcome = "cancelled" } },
                     CancellationToken.None).ConfigureAwait(false);
             }
             catch (Exception)
@@ -613,13 +507,13 @@ public sealed class AcpAgentAdapter : IAgentAdapter
         }
     }
 
-    private static async Task HandleClientRequestAsync(
+    private async Task HandleClientRequestAsync(
         JsonElement requestId,
         string method,
         JsonElement? parameters,
         AgentRunRequest request,
         ChannelWriter<AgentRunEvent> writer,
-        Func<object, CancellationToken, Task> sendJsonAsync,
+        StdioJsonRpcClient rpcClient,
         CancellationToken cancellationToken)
     {
         try
@@ -627,15 +521,15 @@ public sealed class AcpAgentAdapter : IAgentAdapter
             if (string.Equals(method, "fs/read_text_file", StringComparison.Ordinal) && parameters is JsonElement readParams)
             {
                 string? rawPath = readParams.TryGetProperty("path", out JsonElement pathProp) ? pathProp.GetString() : null;
-                if (string.IsNullOrWhiteSpace(rawPath) || !IsPathInsideFolder(request.FolderPath, rawPath, out string fullPath))
+                if (string.IsNullOrWhiteSpace(rawPath) || !TryResolveSafePath(request.FolderPath, rawPath, out string fullPath))
                 {
-                    await SendErrorAsync(requestId, -32602, "Requested path is outside the authorized workspace folder.", sendJsonAsync, cancellationToken).ConfigureAwait(false);
+                    await rpcClient.SendErrorResponseAsync(requestId, -32602, "Requested path is outside the authorized workspace folder.", cancellationToken).ConfigureAwait(false);
                     return;
                 }
 
                 if (!File.Exists(fullPath))
                 {
-                    await SendErrorAsync(requestId, -32002, $"File not found: {rawPath}", sendJsonAsync, cancellationToken).ConfigureAwait(false);
+                    await rpcClient.SendErrorResponseAsync(requestId, -32002, $"File not found: {rawPath}", cancellationToken).ConfigureAwait(false);
                     return;
                 }
 
@@ -655,9 +549,7 @@ public sealed class AcpAgentAdapter : IAgentAdapter
                     content = string.Join('\n', slice);
                 }
 
-                await sendJsonAsync(
-                    new { jsonrpc = "2.0", id = requestId, result = new { content } },
-                    cancellationToken).ConfigureAwait(false);
+                await rpcClient.SendResponseAsync(requestId, new { content }, cancellationToken).ConfigureAwait(false);
                 return;
             }
 
@@ -665,87 +557,81 @@ public sealed class AcpAgentAdapter : IAgentAdapter
             {
                 if (request.ExecutionMode == ExecutionMode.PlanOnly)
                 {
-                    await SendErrorAsync(requestId, -32600, "File writes are disabled in PlanOnly mode.", sendJsonAsync, cancellationToken).ConfigureAwait(false);
+                    await rpcClient.SendErrorResponseAsync(requestId, -32600, "File writes are disabled in PlanOnly mode.", cancellationToken).ConfigureAwait(false);
                     return;
                 }
 
                 string? rawPath = writeParams.TryGetProperty("path", out JsonElement pathProp) ? pathProp.GetString() : null;
                 string content = writeParams.TryGetProperty("content", out JsonElement contentProp) ? contentProp.GetString() ?? string.Empty : string.Empty;
-                if (string.IsNullOrWhiteSpace(rawPath) || !IsPathInsideFolder(request.FolderPath, rawPath, out string fullPath))
+                if (string.IsNullOrWhiteSpace(rawPath) || !TryResolveSafePath(request.FolderPath, rawPath, out string fullPath))
                 {
-                    await SendErrorAsync(requestId, -32602, "Requested path is outside the authorized workspace folder.", sendJsonAsync, cancellationToken).ConfigureAwait(false);
+                    await rpcClient.SendErrorResponseAsync(requestId, -32602, "Requested path is outside the authorized workspace folder.", cancellationToken).ConfigureAwait(false);
                     return;
                 }
 
-                bool existed = File.Exists(fullPath);
-                string? directory = Path.GetDirectoryName(fullPath);
-                if (!string.IsNullOrWhiteSpace(directory))
+                string relativePath = Path.GetRelativePath(request.FolderPath, fullPath);
+                FileChangeRecord change;
+                if (this._fileGuard is not null)
                 {
-                    Directory.CreateDirectory(directory);
+                    change = await this._fileGuard.WriteTextFileAsync(
+                        request.TaskId,
+                        request.FolderPath,
+                        relativePath,
+                        content,
+                        cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    bool existed = File.Exists(fullPath);
+                    string? directory = Path.GetDirectoryName(fullPath);
+                    if (!string.IsNullOrWhiteSpace(directory))
+                    {
+                        Directory.CreateDirectory(directory);
+                    }
+
+                    await File.WriteAllTextAsync(fullPath, content, new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
+                    change = new FileChangeRecord(
+                        Guid.CreateVersion7(),
+                        request.TaskId,
+                        relativePath,
+                        existed ? FileChangeType.Modified : FileChangeType.Added,
+                        null,
+                        null,
+                        false,
+                        DateTimeOffset.UtcNow);
                 }
 
-                await File.WriteAllTextAsync(fullPath, content, new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
-                string relativePath = Path.GetRelativePath(request.FolderPath, fullPath);
-                FileChangeRecord change = new(
-                    Guid.CreateVersion7(),
-                    request.TaskId,
-                    relativePath,
-                    existed ? FileChangeType.Modified : FileChangeType.Added,
-                    null,
-                    null,
-                    false,
-                    DateTimeOffset.UtcNow);
                 writer.TryWrite(new FileChangedEvent(change));
                 writer.TryWrite(new ArtifactProducedEvent(new ArtifactInfo(
                     $"acp-file-{Guid.CreateVersion7():N}",
                     Path.GetFileName(fullPath),
-                    relativePath,
+                    change.RelativePath,
                     ArtifactType.File)));
 
-                await sendJsonAsync(
-                    new { jsonrpc = "2.0", id = requestId, result = new { } },
-                    cancellationToken).ConfigureAwait(false);
+                await rpcClient.SendResponseAsync(requestId, new { }, cancellationToken).ConfigureAwait(false);
                 return;
             }
 
-            await SendErrorAsync(requestId, -32601, $"Unsupported ACP client method '{method}'.", sendJsonAsync, cancellationToken).ConfigureAwait(false);
+            await rpcClient.SendErrorResponseAsync(requestId, -32601, $"Unsupported ACP client method '{method}'.", cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
-            await SendErrorAsync(requestId, -32603, ex.Message, sendJsonAsync, cancellationToken).ConfigureAwait(false);
+            await rpcClient.SendErrorResponseAsync(requestId, -32603, ex.Message, cancellationToken).ConfigureAwait(false);
         }
     }
 
-    private static Task SendErrorAsync(
-        JsonElement requestId,
-        int code,
-        string message,
-        Func<object, CancellationToken, Task> sendJsonAsync,
-        CancellationToken cancellationToken)
+    private static bool TryResolveSafePath(string rootFolder, string candidatePath, out string fullPath)
     {
-        return sendJsonAsync(
-            new
-            {
-                jsonrpc = "2.0",
-                id = requestId,
-                error = new { code, message },
-            },
-            cancellationToken);
-    }
-
-    private static bool IsPathInsideFolder(string rootFolder, string candidatePath, out string fullPath)
-    {
-        string normalizedRoot = Path.GetFullPath(rootFolder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        fullPath = Path.IsPathRooted(candidatePath)
-            ? Path.GetFullPath(candidatePath)
-            : Path.GetFullPath(Path.Combine(normalizedRoot, candidatePath));
-
-        StringComparison comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-
-        return string.Equals(fullPath, normalizedRoot, comparison)
-            || fullPath.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, comparison);
+        try
+        {
+            fullPath = WorkspacePathGuard.ResolveSafePath(rootFolder, candidatePath);
+            return true;
+        }
+        catch (Exception)
+        {
+            fullPath = string.Empty;
+            return false;
+        }
     }
 
     private static IReadOnlyList<AgentRunEvent> ParseSessionUpdate(JsonElement parameters)

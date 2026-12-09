@@ -3,22 +3,19 @@
 namespace PeonyAI.Models;
 
 /// <summary>
-/// 根据任务所选模型提供方，为外部智能体运行时（如 Claude Code）解析应注入的子进程环境变量：
-/// <list type="bullet">
-/// <item><description><see cref="ModelProviderType.ClaudeMessages"/>：直连官方或 Anthropic Messages 兼容端点。</description></item>
-/// <item><description><see cref="ModelProviderType.OpenAIChatCompletion"/> / <see cref="ModelProviderType.OpenAICompatible"/>：自动路由至本地宿主内置的 Anthropic Messages 兼容桥接端点。</description></item>
-/// </list>
+/// 根据任务所选模型提供方，通过 <see cref="IAgentEnvironmentStrategy"/> 策略注册表为外部智能体运行时解析并合并子进程环境变量。
 /// </summary>
-/// <param name="store">本地 SQLite 存储。</param>
+/// <param name="store">工作空间持久化契约。</param>
 /// <param name="secretStore">进程内模型密钥存储。</param>
 /// <param name="hostEndpoint">本地宿主监听地址与认证令牌。</param>
+/// <param name="strategies">可选的外部运行时环境变量策略集合；为空时使用默认策略。</param>
 public sealed class ExternalAgentEnvironmentResolver(
-    PeonySqliteStore store,
+    IWorkspaceStore store,
     IModelSecretStore secretStore,
-    HostRuntimeEndpoint hostEndpoint)
+    HostRuntimeEndpoint hostEndpoint,
+    IEnumerable<IAgentEnvironmentStrategy>? strategies = null)
 {
-    private const string DefaultAnthropicBaseUrl = "https://api.anthropic.com";
-    private const string LocalBridgeFallbackApiKey = "peony-local-bridge";
+    private readonly IReadOnlyList<IAgentEnvironmentStrategy> _strategies = BuildStrategies(secretStore, hostEndpoint, strategies);
 
     /// <summary>
     /// 为目标外部智能体执行请求解析并合并所需的子进程环境变量。
@@ -33,9 +30,13 @@ public sealed class ExternalAgentEnvironmentResolver(
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (string.IsNullOrWhiteSpace(request.ModelProviderId))
+        {
+            return request.EnvironmentVariables;
+        }
 
-        if (!string.Equals(agentId, "claude-code", StringComparison.OrdinalIgnoreCase)
-            || string.IsNullOrWhiteSpace(request.ModelProviderId))
+        IAgentEnvironmentStrategy? strategy = this._strategies.FirstOrDefault(s => s.CanHandle(agentId));
+        if (strategy is null)
         {
             return request.EnvironmentVariables;
         }
@@ -48,46 +49,13 @@ public sealed class ExternalAgentEnvironmentResolver(
             return request.EnvironmentVariables;
         }
 
-        Dictionary<string, string> resolved = new(StringComparer.Ordinal);
-        string effectiveModel = !string.IsNullOrWhiteSpace(request.ModelId)
-            ? request.ModelId.Trim()
-            : provider.DefaultModel.Trim();
-
-        switch (provider.Type)
+        IReadOnlyDictionary<string, string>? strategyEnv = strategy.BuildEnvironment(provider, request);
+        if (strategyEnv is null || strategyEnv.Count == 0)
         {
-            case ModelProviderType.ClaudeMessages:
-            {
-                resolved["ANTHROPIC_BASE_URL"] = NormalizeAnthropicBaseUrl(provider.BaseUrl);
-                string? apiKey = secretStore.GetSecret(provider.Id);
-                if (!string.IsNullOrWhiteSpace(apiKey))
-                {
-                    resolved["ANTHROPIC_API_KEY"] = apiKey;
-                }
-
-                break;
-            }
-
-            case ModelProviderType.OpenAIChatCompletion:
-            case ModelProviderType.OpenAICompatible:
-            case ModelProviderType.AzureOpenAI:
-            {
-                string hostBase = hostEndpoint.BaseUrl.Trim().TrimEnd('/');
-                resolved["ANTHROPIC_BASE_URL"] = $"{hostBase}/compat/anthropic/{Uri.EscapeDataString(provider.Id)}";
-                resolved["ANTHROPIC_API_KEY"] = !string.IsNullOrWhiteSpace(hostEndpoint.HostToken)
-                    ? hostEndpoint.HostToken
-                    : LocalBridgeFallbackApiKey;
-                break;
-            }
-
-            default:
-                return request.EnvironmentVariables;
+            return request.EnvironmentVariables;
         }
 
-        if (!string.IsNullOrWhiteSpace(effectiveModel))
-        {
-            resolved["ANTHROPIC_MODEL"] = effectiveModel;
-        }
-
+        Dictionary<string, string> resolved = new(strategyEnv, StringComparer.Ordinal);
         if (request.EnvironmentVariables is not null)
         {
             foreach (KeyValuePair<string, string> pair in request.EnvironmentVariables)
@@ -99,21 +67,22 @@ public sealed class ExternalAgentEnvironmentResolver(
         return resolved;
     }
 
-    private static string NormalizeAnthropicBaseUrl(string? baseUrl)
+    private static List<IAgentEnvironmentStrategy> BuildStrategies(
+        IModelSecretStore secretStore,
+        HostRuntimeEndpoint hostEndpoint,
+        IEnumerable<IAgentEnvironmentStrategy>? customStrategies)
     {
-        string raw = string.IsNullOrWhiteSpace(baseUrl)
-            ? DefaultAnthropicBaseUrl
-            : baseUrl.Trim().TrimEnd('/');
-        if (raw.EndsWith("/v1/messages", StringComparison.OrdinalIgnoreCase))
+        List<IAgentEnvironmentStrategy> list = [];
+        if (customStrategies is not null)
         {
-            return raw[..^"/v1/messages".Length];
+            list.AddRange(customStrategies);
         }
 
-        if (raw.EndsWith("/v1", StringComparison.OrdinalIgnoreCase))
+        if (!list.Any(static s => s is ClaudeCodeEnvironmentStrategy))
         {
-            return raw[..^"/v1".Length];
+            list.Add(new ClaudeCodeEnvironmentStrategy(secretStore, hostEndpoint));
         }
 
-        return raw;
+        return list;
     }
 }

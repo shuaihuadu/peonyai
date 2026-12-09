@@ -3,26 +3,47 @@
 namespace PeonyAI.Agents;
 
 /// <summary>
-/// 负责在本地环境检测版本更新、安装或升级支持的外部智能体运行时 CLI（如 Codex、Claude Code、GitHub Copilot、Pi Agent）。
+/// 通过策略注册表与包描述符统一编排外部智能体运行时 CLI 的版本检测、安装/升级与首选可执行路径持久化。
 /// </summary>
 /// <param name="runtimeEnvironmentService">可选的本机运行环境解析服务，用于优先采用用户自定义的 npm 路径。</param>
-/// <param name="httpClientFactory">可选的 HTTP 客户端工厂，用于查询 npm 官方最新版本号。</param>
-/// <param name="store">可选的本地 SQLite 存储，用于持久化已安装外部智能体的首选可执行路径。</param>
+/// <param name="httpClientFactory">可选的 HTTP 客户端工厂，用于查询远端最新版本号。</param>
+/// <param name="store">可选的工作空间持久化契约，用于持久化已安装外部智能体的首选可执行路径。</param>
+/// <param name="processRunner">可选的外部进程运行器。</param>
+/// <param name="descriptors">可选的运行时安装包描述符集合（由各外部适配器插件自注册）。</param>
+/// <param name="strategies">可选的安装策略集合。</param>
 public sealed partial class AgentRuntimeInstaller(
     RuntimeEnvironmentService? runtimeEnvironmentService = null,
     IHttpClientFactory? httpClientFactory = null,
-    PeonySqliteStore? store = null)
+    IWorkspaceStore? store = null,
+    IExternalProcessRunner? processRunner = null,
+    IEnumerable<AgentRuntimePackageDescriptor>? descriptors = null,
+    IEnumerable<IAgentRuntimeInstallerStrategy>? strategies = null)
 {
     private const string PreferredExecutablesSettingsKey = "preferred_agent_executables";
-    private static readonly TimeSpan installTimeout = TimeSpan.FromMinutes(3);
     private static readonly TimeSpan registryCacheTtl = TimeSpan.FromMinutes(10);
-    private static readonly TimeSpan registryRequestTimeout = TimeSpan.FromSeconds(4);
-    private static readonly JsonSerializerOptions settingsJsonOptions = new(JsonSerializerDefaults.Web);
 
+    private static readonly AgentRuntimePackageDescriptor[] defaultDescriptors =
+    [
+        new("peony", "builtin", ManualGuidance: "Peony 是默认内置智能体，无需单独安装。"),
+        new("codex", "npm", "@openai/codex@latest", "codex"),
+        new("claude-code", "npm", "@anthropic-ai/claude-code@latest", "claude"),
+        new("github-copilot", "npm", "@github/copilot@latest", "copilot"),
+        new("pi-agent", "npm", "@mariozechner/pi-coding-agent@latest", "pi"),
+        new("antigravity", "antigravity-script", ExecutableName: "agy"),
+        new("acp", "manual", ManualGuidance: "ACP 为通用协议适配器，请在环境变量 PEONYAI_ACP_COMMAND 中配置任意兼容 ACP 的本机可执行命令。"),
+    ];
+
+    private readonly IExternalProcessRunner _processRunner = processRunner ?? ExternalProcessRunner.Shared;
+    private readonly Dictionary<string, AgentRuntimePackageDescriptor> _descriptors = BuildDescriptorMap(descriptors);
+    private readonly List<IAgentRuntimeInstallerStrategy> _strategies = BuildStrategies(
+        processRunner ?? ExternalProcessRunner.Shared,
+        runtimeEnvironmentService,
+        httpClientFactory,
+        strategies);
     private readonly ConcurrentDictionary<string, (string Version, DateTimeOffset FetchedAt)> _latestVersionCache = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// 在宿主启动时从 SQLite 加载已记录的外部智能体首选可执行文件路径，防止被 PATH 中靠前的旧副本遮蔽。
+    /// 在宿主启动时从本地存储加载已记录的外部智能体首选可执行文件路径，防止被 PATH 中靠前的旧副本遮蔽。
     /// </summary>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>异步任务。</returns>
@@ -41,7 +62,7 @@ public sealed partial class AgentRuntimeInstaller(
 
         try
         {
-            Dictionary<string, string>? saved = JsonSerializer.Deserialize<Dictionary<string, string>>(raw, settingsJsonOptions);
+            Dictionary<string, string>? saved = JsonSerializer.Deserialize<Dictionary<string, string>>(raw, JsonDefaults.Web);
             if (saved is null)
             {
                 return;
@@ -53,7 +74,7 @@ public sealed partial class AgentRuntimeInstaller(
                     && !string.IsNullOrWhiteSpace(pair.Value)
                     && File.Exists(pair.Value))
                 {
-                    ExternalCliProcessRunner.RegisterPreferredExecutable(pair.Key, pair.Value);
+                    this._processRunner.ExecutableLocator.RegisterPreferred(pair.Key, pair.Value);
                 }
             }
         }
@@ -71,24 +92,19 @@ public sealed partial class AgentRuntimeInstaller(
     /// <returns>支持一键安装时返回 <see langword="true"/>。</returns>
     public static bool TryGetNpmPackage(string agentId, out string packageName)
     {
-        switch (agentId.Trim().ToLowerInvariant())
+        string normalized = agentId.Trim();
+        AgentRuntimePackageDescriptor? match = defaultDescriptors.FirstOrDefault(d =>
+            string.Equals(d.AgentId, normalized, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(d.InstallKind, "npm", StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(d.PackageName));
+        if (match is not null)
         {
-            case "codex":
-                packageName = "@openai/codex@latest";
-                return true;
-            case "claude-code":
-                packageName = "@anthropic-ai/claude-code@latest";
-                return true;
-            case "github-copilot":
-                packageName = "@github/copilot@latest";
-                return true;
-            case "pi-agent":
-                packageName = "@mariozechner/pi-coding-agent@latest";
-                return true;
-            default:
-                packageName = string.Empty;
-                return false;
+            packageName = match.PackageName!;
+            return true;
         }
+
+        packageName = string.Empty;
+        return false;
     }
 
     /// <summary>
@@ -102,103 +118,45 @@ public sealed partial class AgentRuntimeInstaller(
         ArgumentException.ThrowIfNullOrWhiteSpace(agentId);
         string normalized = agentId.Trim().ToLowerInvariant();
 
-        if (normalized == "peony")
-        {
-            return new AgentInstallResult(true, normalized, "Peony 是默认内置智能体，无需单独安装。");
-        }
-
-        if (normalized == "antigravity")
-        {
-            AgentInstallResult installResult = await InstallAntigravityCliAsync(cancellationToken).ConfigureAwait(false);
-            if (installResult.Success)
-            {
-                this._latestVersionCache.TryRemove(normalized, out _);
-            }
-
-            return installResult;
-        }
-
-        if (normalized == "acp")
-        {
-            return new AgentInstallResult(
-                false,
-                normalized,
-                "ACP 为通用协议适配器，请在环境变量 PEONYAI_ACP_COMMAND 中配置任意兼容 ACP 的本机可执行命令。");
-        }
-
-        if (!TryGetNpmPackage(normalized, out string packageName))
+        if (!this._descriptors.TryGetValue(normalized, out AgentRuntimePackageDescriptor? descriptor))
         {
             return new AgentInstallResult(false, normalized, $"暂不支持自动安装智能体 '{agentId}'。");
         }
 
-        string npmExecutable = runtimeEnvironmentService is not null
-            ? await runtimeEnvironmentService.ResolveExecutableAsync("npm", cancellationToken).ConfigureAwait(false)
-            : ExternalCliProcessRunner.ResolveExecutable("npm");
-        string displayCommand = $"npm install -g {packageName}";
-
-        ProcessStartInfo startInfo = new()
+        if (string.Equals(descriptor.InstallKind, "builtin", StringComparison.OrdinalIgnoreCase))
         {
-            FileName = npmExecutable,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-        };
-        startInfo.ArgumentList.Add("install");
-        startInfo.ArgumentList.Add("-g");
-        startInfo.ArgumentList.Add(packageName);
+            return new AgentInstallResult(true, normalized, descriptor.ManualGuidance ?? "内置智能体无需单独安装。");
+        }
 
-        using CancellationTokenSource timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutCts.CancelAfter(installTimeout);
-
-        try
+        if (string.Equals(descriptor.InstallKind, "manual", StringComparison.OrdinalIgnoreCase))
         {
-            using Process? process = Process.Start(startInfo);
-            if (process is null)
+            return new AgentInstallResult(false, normalized, descriptor.ManualGuidance ?? $"请手动配置智能体 '{agentId}'。");
+        }
+
+        IAgentRuntimeInstallerStrategy? strategy = this._strategies.FirstOrDefault(s => s.CanHandle(descriptor));
+        if (strategy is null)
+        {
+            return new AgentInstallResult(false, normalized, $"暂不支持自动安装智能体 '{agentId}'。");
+        }
+
+        (AgentInstallResult result, string? installedBinary) = await strategy
+            .InstallAsync(descriptor, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (result.Success)
+        {
+            this._latestVersionCache.TryRemove(normalized, out _);
+            if (!string.IsNullOrWhiteSpace(installedBinary) && !string.IsNullOrWhiteSpace(descriptor.ExecutableName))
             {
-                return new AgentInstallResult(false, normalized, "未能启动 npm 进程，请确认本机已安装 Node.js 与 npm。", displayCommand);
+                await this.PinPreferredExecutableAsync(descriptor.ExecutableName, installedBinary, cancellationToken).ConfigureAwait(false);
             }
-
-            await using CancellationTokenRegistration cancelReg = timeoutCts.Token.Register(() =>
-                ExternalCliProcessRunner.TryKillProcessTree(process));
-
-            Task<string> stdoutTask = process.StandardOutput.ReadToEndAsync(timeoutCts.Token);
-            Task<string> stderrTask = process.StandardError.ReadToEndAsync(timeoutCts.Token);
-            await process.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
-            string stdout = await stdoutTask.ConfigureAwait(false);
-            string stderr = await stderrTask.ConfigureAwait(false);
-
-            string combined = string.Join(
-                Environment.NewLine,
-                new[] { stdout.Trim(), stderr.Trim() }.Where(static s => !string.IsNullOrWhiteSpace(s)));
-            string tail = combined.Length > 600 ? combined[^600..] : combined;
-
-            if (process.ExitCode == 0)
-            {
-                this._latestVersionCache.TryRemove(normalized, out _);
-                await this.PinInstalledNpmBinaryAsync(normalized, npmExecutable, cancellationToken).ConfigureAwait(false);
-                return new AgentInstallResult(true, normalized, $"已安装或更新至最新版本（{packageName}）。", displayCommand, tail);
-            }
-
-            string reason = string.IsNullOrWhiteSpace(tail)
-                ? $"安装命令退出码为 {process.ExitCode}。"
-                : tail;
-            return new AgentInstallResult(false, normalized, $"安装失败：{reason}", displayCommand, tail);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            return new AgentInstallResult(false, normalized, "安装超时（超过 3 分钟），请检查网络连接或手动运行安装命令。", displayCommand);
-        }
-        catch (Exception ex)
-        {
-            return new AgentInstallResult(false, normalized, $"无法执行安装（请确认已安装 Node.js / npm）：{ex.Message}", displayCommand);
-        }
+
+        return result;
     }
 
     /// <summary>
-    /// 批量检查已注册外部智能体的 npm 最新版本并与本机版本比对。
+    /// 批量检查已注册外部智能体的最新版本并与本机版本比对。
     /// </summary>
     /// <param name="statuses">当前已注册的智能体状态列表。</param>
     /// <param name="cancellationToken">取消令牌。</param>
@@ -212,19 +170,18 @@ public sealed partial class AgentRuntimeInstaller(
 
         foreach (RegisteredAgentStatus status in statuses)
         {
-            string id = status.Descriptor.Id;
-            if (string.Equals(id, "antigravity", StringComparison.OrdinalIgnoreCase))
-            {
-                tasks.Add(this.CheckAntigravityUpdateAsync(id, status.Availability, cancellationToken));
-                continue;
-            }
-
-            if (!TryGetNpmPackage(id, out string packageWithTag))
+            if (!this._descriptors.TryGetValue(status.Descriptor.Id, out AgentRuntimePackageDescriptor? descriptor))
             {
                 continue;
             }
 
-            tasks.Add(this.CheckSingleUpdateAsync(id, packageWithTag, status.Availability, cancellationToken));
+            IAgentRuntimeInstallerStrategy? strategy = this._strategies.FirstOrDefault(s => s.CanHandle(descriptor));
+            if (strategy is null)
+            {
+                continue;
+            }
+
+            tasks.Add(this.CheckSingleUpdateAsync(descriptor, strategy, status.Availability, cancellationToken));
         }
 
         AgentUpdateInfo[] results = await Task.WhenAll(tasks).ConfigureAwait(false);
@@ -295,250 +252,41 @@ public sealed partial class AgentRuntimeInstaller(
         return string.Compare(latParts[1], curParts[1], StringComparison.OrdinalIgnoreCase) > 0;
     }
 
-    private async Task<AgentUpdateInfo> CheckAntigravityUpdateAsync(
-        string agentId,
-        AgentAvailability availability,
-        CancellationToken cancellationToken)
-    {
-        string? currentVersion = ExtractSemVer(availability.Version);
-        string? latestVersion = await this.FetchLatestAntigravityVersionAsync(agentId, cancellationToken).ConfigureAwait(false);
-        bool hasUpdate = availability.IsAvailable && IsNewerVersion(currentVersion, latestVersion);
-        return new AgentUpdateInfo(agentId, currentVersion, latestVersion, hasUpdate);
-    }
-
-    private async Task<string?> FetchLatestAntigravityVersionAsync(
-        string agentId,
-        CancellationToken cancellationToken)
-    {
-        if (this._latestVersionCache.TryGetValue(agentId, out (string Version, DateTimeOffset FetchedAt) cached)
-            && DateTimeOffset.UtcNow - cached.FetchedAt < registryCacheTtl)
-        {
-            return cached.Version;
-        }
-
-        string os = OperatingSystem.IsMacOS() ? "darwin" : OperatingSystem.IsWindows() ? "win32" : "linux";
-        string arch = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64" : "x64";
-        string manifestUrl = $"https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/{os}_{arch}.json";
-
-        try
-        {
-            using CancellationTokenSource timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeoutCts.CancelAfter(registryRequestTimeout);
-
-            using HttpClient? fallbackClient = httpClientFactory is null ? new HttpClient() : null;
-            HttpClient client = httpClientFactory?.CreateClient("npm-registry") ?? fallbackClient!;
-            using HttpResponseMessage response = await client.GetAsync(new Uri(manifestUrl), timeoutCts.Token).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode)
-            {
-                return null;
-            }
-
-            await using Stream stream = await response.Content.ReadAsStreamAsync(timeoutCts.Token).ConfigureAwait(false);
-            using JsonDocument doc = await JsonDocument.ParseAsync(stream, cancellationToken: timeoutCts.Token).ConfigureAwait(false);
-            string? version = doc.RootElement.TryGetProperty("version", out JsonElement verProp)
-                ? verProp.GetString()
-                : null;
-            if (!string.IsNullOrWhiteSpace(version))
-            {
-                this._latestVersionCache[agentId] = (version, DateTimeOffset.UtcNow);
-            }
-
-            return version;
-        }
-        catch (Exception)
-        {
-            return null;
-        }
-    }
-
     private async Task<AgentUpdateInfo> CheckSingleUpdateAsync(
-        string agentId,
-        string packageWithTag,
+        AgentRuntimePackageDescriptor descriptor,
+        IAgentRuntimeInstallerStrategy strategy,
         AgentAvailability availability,
         CancellationToken cancellationToken)
     {
         string? currentVersion = ExtractSemVer(availability.Version);
-        string? latestVersion = await this.FetchLatestNpmVersionAsync(agentId, packageWithTag, cancellationToken).ConfigureAwait(false);
+        string? latestVersion = await this.GetCachedLatestVersionAsync(descriptor, strategy, cancellationToken).ConfigureAwait(false);
         bool hasUpdate = availability.IsAvailable && IsNewerVersion(currentVersion, latestVersion);
-        return new AgentUpdateInfo(agentId, currentVersion, latestVersion, hasUpdate);
+        return new AgentUpdateInfo(descriptor.AgentId, currentVersion, latestVersion, hasUpdate);
     }
 
-    private async Task<string?> FetchLatestNpmVersionAsync(
-        string agentId,
-        string packageWithTag,
+    private async Task<string?> GetCachedLatestVersionAsync(
+        AgentRuntimePackageDescriptor descriptor,
+        IAgentRuntimeInstallerStrategy strategy,
         CancellationToken cancellationToken)
     {
-        if (this._latestVersionCache.TryGetValue(agentId, out (string Version, DateTimeOffset FetchedAt) cached)
+        if (this._latestVersionCache.TryGetValue(descriptor.AgentId, out (string Version, DateTimeOffset FetchedAt) cached)
             && DateTimeOffset.UtcNow - cached.FetchedAt < registryCacheTtl)
         {
             return cached.Version;
         }
 
-        string packageName = packageWithTag.EndsWith("@latest", StringComparison.OrdinalIgnoreCase)
-            ? packageWithTag[..^"@latest".Length]
-            : packageWithTag;
-
-        try
+        string? version = await strategy.FetchLatestVersionAsync(descriptor, cancellationToken).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(version))
         {
-            using CancellationTokenSource timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeoutCts.CancelAfter(registryRequestTimeout);
-
-            using HttpClient? fallbackClient = httpClientFactory is null ? new HttpClient() : null;
-            HttpClient client = httpClientFactory?.CreateClient("npm-registry") ?? fallbackClient!;
-            using HttpResponseMessage response = await client
-                .GetAsync(new Uri($"https://registry.npmjs.org/{packageName}/latest"), timeoutCts.Token)
-                .ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode)
-            {
-                return null;
-            }
-
-            await using Stream stream = await response.Content.ReadAsStreamAsync(timeoutCts.Token).ConfigureAwait(false);
-            using JsonDocument doc = await JsonDocument.ParseAsync(stream, cancellationToken: timeoutCts.Token).ConfigureAwait(false);
-            string? version = doc.RootElement.TryGetProperty("version", out JsonElement verProp)
-                ? verProp.GetString()
-                : null;
-            if (!string.IsNullOrWhiteSpace(version))
-            {
-                this._latestVersionCache[agentId] = (version, DateTimeOffset.UtcNow);
-            }
-
-            return version;
+            this._latestVersionCache[descriptor.AgentId] = (version, DateTimeOffset.UtcNow);
         }
-        catch (Exception)
-        {
-            return null;
-        }
+
+        return version;
     }
 
-    private static async Task<AgentInstallResult> InstallAntigravityCliAsync(CancellationToken cancellationToken)
+    private async Task PinPreferredExecutableAsync(string cliName, string foundPath, CancellationToken cancellationToken)
     {
-        ProcessStartInfo startInfo;
-        string displayCommand;
-
-        if (OperatingSystem.IsWindows())
-        {
-            displayCommand = "irm https://antigravity.google/cli/install.ps1 | iex";
-            startInfo = new ProcessStartInfo
-            {
-                FileName = ExternalCliProcessRunner.ResolveExecutable("powershell"),
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                StandardOutputEncoding = Encoding.UTF8,
-                StandardErrorEncoding = Encoding.UTF8,
-            };
-            startInfo.ArgumentList.Add("-NoProfile");
-            startInfo.ArgumentList.Add("-ExecutionPolicy");
-            startInfo.ArgumentList.Add("Bypass");
-            startInfo.ArgumentList.Add("-Command");
-            startInfo.ArgumentList.Add(displayCommand);
-        }
-        else
-        {
-            displayCommand = "curl -fsSL https://antigravity.google/cli/install.sh | bash";
-            startInfo = new ProcessStartInfo
-            {
-                FileName = "/bin/bash",
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                StandardOutputEncoding = Encoding.UTF8,
-                StandardErrorEncoding = Encoding.UTF8,
-            };
-            startInfo.ArgumentList.Add("-c");
-            startInfo.ArgumentList.Add(displayCommand);
-        }
-
-        using CancellationTokenSource timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutCts.CancelAfter(installTimeout);
-
-        try
-        {
-            using Process? process = Process.Start(startInfo);
-            if (process is null)
-            {
-                return new AgentInstallResult(false, "antigravity", "未能启动 Google Antigravity CLI 官方安装脚本。", displayCommand);
-            }
-
-            await using CancellationTokenRegistration cancelReg = timeoutCts.Token.Register(() =>
-                ExternalCliProcessRunner.TryKillProcessTree(process));
-
-            Task<string> stdoutTask = process.StandardOutput.ReadToEndAsync(timeoutCts.Token);
-            Task<string> stderrTask = process.StandardError.ReadToEndAsync(timeoutCts.Token);
-            await process.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
-            string stdout = await stdoutTask.ConfigureAwait(false);
-            string stderr = await stderrTask.ConfigureAwait(false);
-
-            string combined = string.Join(
-                Environment.NewLine,
-                new[] { stdout.Trim(), stderr.Trim() }.Where(static s => !string.IsNullOrWhiteSpace(s)));
-            string tail = combined.Length > 600 ? combined[^600..] : combined;
-
-            if (process.ExitCode == 0)
-            {
-                return new AgentInstallResult(true, "antigravity", "已安装或更新 Google Antigravity CLI（agy）。", displayCommand, tail);
-            }
-
-            string reason = string.IsNullOrWhiteSpace(tail)
-                ? $"安装脚本退出码为 {process.ExitCode}。"
-                : tail;
-            return new AgentInstallResult(false, "antigravity", $"安装失败：{reason}", displayCommand, tail);
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            return new AgentInstallResult(false, "antigravity", "安装超时（超过 3 分钟），请检查网络连接或手动运行安装命令。", displayCommand);
-        }
-        catch (Exception ex)
-        {
-            return new AgentInstallResult(false, "antigravity", $"无法执行官方安装脚本：{ex.Message}", displayCommand);
-        }
-    }
-
-    private async Task PinInstalledNpmBinaryAsync(
-        string agentId,
-        string npmExecutable,
-        CancellationToken cancellationToken)
-    {
-        string? cliName = agentId switch
-        {
-            "codex" => "codex",
-            "claude-code" => "claude",
-            "github-copilot" => "copilot",
-            "pi-agent" => "pi",
-            _ => null,
-        };
-        if (string.IsNullOrWhiteSpace(cliName))
-        {
-            return;
-        }
-
-        string? npmDir = Path.IsPathRooted(npmExecutable) ? Path.GetDirectoryName(npmExecutable) : null;
-        if (string.IsNullOrWhiteSpace(npmDir))
-        {
-            return;
-        }
-
-        string[] extensions = OperatingSystem.IsWindows() ? [".cmd", ".exe", ".bat", ""] : [""];
-        string? foundPath = null;
-        foreach (string ext in extensions)
-        {
-            string candidate = Path.Combine(npmDir, cliName + ext);
-            if (File.Exists(candidate))
-            {
-                foundPath = candidate;
-                break;
-            }
-        }
-
-        if (string.IsNullOrWhiteSpace(foundPath))
-        {
-            return;
-        }
-
-        ExternalCliProcessRunner.RegisterPreferredExecutable(cliName, foundPath);
+        this._processRunner.ExecutableLocator.RegisterPreferred(cliName, foundPath);
 
         if (store is null)
         {
@@ -551,7 +299,7 @@ public sealed partial class AgentRuntimeInstaller(
         {
             try
             {
-                Dictionary<string, string>? existing = JsonSerializer.Deserialize<Dictionary<string, string>>(raw, settingsJsonOptions);
+                Dictionary<string, string>? existing = JsonSerializer.Deserialize<Dictionary<string, string>>(raw, JsonDefaults.Web);
                 if (existing is not null)
                 {
                     foreach (KeyValuePair<string, string> pair in existing)
@@ -567,8 +315,53 @@ public sealed partial class AgentRuntimeInstaller(
         }
 
         saved[cliName] = foundPath;
-        string serialized = JsonSerializer.Serialize(saved, settingsJsonOptions);
+        string serialized = JsonSerializer.Serialize(saved, JsonDefaults.Web);
         await store.SetSettingAsync(PreferredExecutablesSettingsKey, serialized, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static Dictionary<string, AgentRuntimePackageDescriptor> BuildDescriptorMap(
+        IEnumerable<AgentRuntimePackageDescriptor>? customDescriptors)
+    {
+        Dictionary<string, AgentRuntimePackageDescriptor> map = new(StringComparer.OrdinalIgnoreCase);
+        foreach (AgentRuntimePackageDescriptor descriptor in defaultDescriptors)
+        {
+            map[descriptor.AgentId] = descriptor;
+        }
+
+        if (customDescriptors is not null)
+        {
+            foreach (AgentRuntimePackageDescriptor descriptor in customDescriptors)
+            {
+                map[descriptor.AgentId] = descriptor;
+            }
+        }
+
+        return map;
+    }
+
+    private static List<IAgentRuntimeInstallerStrategy> BuildStrategies(
+        IExternalProcessRunner processRunner,
+        RuntimeEnvironmentService? runtimeEnvironmentService,
+        IHttpClientFactory? httpClientFactory,
+        IEnumerable<IAgentRuntimeInstallerStrategy>? customStrategies)
+    {
+        List<IAgentRuntimeInstallerStrategy> list = [];
+        if (customStrategies is not null)
+        {
+            list.AddRange(customStrategies);
+        }
+
+        if (!list.Any(static s => s is NpmRuntimeInstallerStrategy))
+        {
+            list.Add(new NpmRuntimeInstallerStrategy(processRunner, runtimeEnvironmentService, httpClientFactory));
+        }
+
+        if (!list.Any(static s => s is AntigravityRuntimeInstallerStrategy))
+        {
+            list.Add(new AntigravityRuntimeInstallerStrategy(processRunner, httpClientFactory));
+        }
+
+        return list;
     }
 
     [GeneratedRegex(@"\b(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\b", RegexOptions.CultureInvariant)]

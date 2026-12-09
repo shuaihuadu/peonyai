@@ -9,13 +9,16 @@ namespace PeonyAI.Tools;
 /// <param name="fileGuard">文件边界保护与备份服务。</param>
 /// <param name="approvalBroker">人机确认审批代理。</param>
 /// <param name="emitEvent">向任务事件流发射事件的回调。</param>
+/// <param name="approvalPolicy">可选的审批决策策略。</param>
 public sealed class PeonyFolderTools(
     AgentRunRequest request,
-    FileGuardService fileGuard,
+    IWorkspaceFileGuard fileGuard,
     IApprovalBroker approvalBroker,
-    Action<AgentRunEvent> emitEvent)
+    Action<AgentRunEvent> emitEvent,
+    IApprovalPolicy? approvalPolicy = null)
 {
     private const int MaxReadBytes = 64 * 1024;
+    private readonly IApprovalPolicy _approvalPolicy = approvalPolicy ?? new DefaultApprovalPolicy(approvalBroker);
     private bool _sessionWriteApproved = request.ExecutionMode == ExecutionMode.AutoHandle;
 
     /// <summary>
@@ -38,7 +41,7 @@ public sealed class PeonyFolderTools(
     {
         string targetDir = string.IsNullOrWhiteSpace(subPath)
             ? Path.GetFullPath(request.FolderPath)
-            : FileGuardService.ResolveSafePath(request.FolderPath, subPath);
+            : fileGuard.ResolveSafePath(request.FolderPath, subPath);
 
         if (!Directory.Exists(targetDir))
         {
@@ -70,7 +73,7 @@ public sealed class PeonyFolderTools(
         [Description("Relative path of the file inside the bound folder.")] string relativePath,
         CancellationToken cancellationToken = default)
     {
-        string safePath = FileGuardService.ResolveSafePath(request.FolderPath, relativePath);
+        string safePath = fileGuard.ResolveSafePath(request.FolderPath, relativePath);
         if (!File.Exists(safePath))
         {
             return $"File not found: {relativePath}";
@@ -177,14 +180,12 @@ public sealed class PeonyFolderTools(
             return null;
         }
 
-        Guid approvalId = Guid.CreateVersion7();
-        Task<ApprovalDecision> approvalTask = approvalBroker.RequestApprovalAsync(
-            new ApprovalRequest(approvalId, request.TaskId, title, description, preview),
-            cancellationToken);
-
-        emitEvent(new ApprovalRequiredEvent(approvalId, title, description, preview));
-
-        ApprovalDecision decision = await approvalTask.ConfigureAwait(false);
+        ApprovalRequest approvalRequest = new(Guid.CreateVersion7(), request.TaskId, title, description, preview);
+        ApprovalDecision decision = await this._approvalPolicy.EvaluateAsync(
+            request.ExecutionMode,
+            approvalRequest,
+            req => emitEvent(new ApprovalRequiredEvent(req.ApprovalId, req.Title, req.Description, req.Preview)),
+            cancellationToken).ConfigureAwait(false);
 
         if (decision.Action == ApprovalAction.Deny)
         {

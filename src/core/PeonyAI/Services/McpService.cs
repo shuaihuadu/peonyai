@@ -3,11 +3,11 @@
 namespace PeonyAI.Services;
 
 /// <summary>MCP 配置管理与连接测试服务。</summary>
-/// <param name="store">工作空间存储。</param>
+/// <param name="store">MCP 服务仓储。</param>
 /// <param name="manager">MCP 客户端管理器。</param>
-public sealed class McpService(IWorkspaceStore store, McpClientManager manager)
+public sealed class McpService(IMcpServerRepository store, McpClientManager manager)
 {
-    /// <inheritdoc cref="IWorkspaceStore.ListMcpServersAsync" />
+    /// <inheritdoc cref="IMcpServerRepository.ListMcpServersAsync" />
     public Task<IReadOnlyList<McpServerDefinition>> ListAsync(CancellationToken ct) => store.ListMcpServersAsync(ct);
 
     /// <summary>创建或保存 MCP 配置。</summary>
@@ -22,7 +22,7 @@ public sealed class McpService(IWorkspaceStore store, McpClientManager manager)
         return store.UpsertMcpServerAsync(normalized, ct);
     }
 
-    /// <inheritdoc cref="IWorkspaceStore.DeleteMcpServerAsync" />
+    /// <inheritdoc cref="IMcpServerRepository.DeleteMcpServerAsync" />
     public Task<bool> DeleteAsync(string id, CancellationToken ct) => store.DeleteMcpServerAsync(id, ct);
 
     /// <summary>测试指定 MCP 连接。</summary>

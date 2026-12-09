@@ -21,7 +21,12 @@ public sealed class AntigravityAgentAdapter : IAgentAdapter
     /// 初始化 <see cref="AntigravityAgentAdapter"/> 实例。
     /// </summary>
     /// <param name="approvalBroker">统一权限审批协调器。</param>
-    public AntigravityAgentAdapter(IApprovalBroker approvalBroker)
+    /// <param name="fileGuard">可选的工作区文件边界保护与备份服务。</param>
+    /// <param name="processRunner">可选的外部进程运行器。</param>
+    public AntigravityAgentAdapter(
+        IApprovalBroker approvalBroker,
+        IWorkspaceFileGuard? fileGuard = null,
+        IExternalProcessRunner? processRunner = null)
     {
         ArgumentNullException.ThrowIfNull(approvalBroker);
         AcpAgentOptions options = new(
@@ -31,7 +36,7 @@ public sealed class AntigravityAgentAdapter : IAgentAdapter
             AccentColor: descriptorInstance.AccentColor,
             Command: "agy",
             Arguments: ["acp"]);
-        this._acpAdapter = new AcpAgentAdapter(approvalBroker, options);
+        this._acpAdapter = new AcpAgentAdapter(approvalBroker, options, fileGuard, processRunner);
     }
 
     /// <inheritdoc />

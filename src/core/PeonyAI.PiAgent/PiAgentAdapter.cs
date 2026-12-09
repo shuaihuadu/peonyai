@@ -47,7 +47,13 @@ public sealed class PiAgentAdapter : IAgentAdapter
         StringBuilder stderr = new();
         bool receivedText = false;
 
-        await foreach (string line in ExternalCliProcessRunner.StreamLinesAsync("pi", args, request.FolderPath, stderr, cancellationToken).ConfigureAwait(false))
+        await foreach (string line in ExternalCliProcessRunner.StreamLinesAsync(
+            "pi",
+            args,
+            request.FolderPath,
+            stderr,
+            request.EnvironmentVariables,
+            cancellationToken).ConfigureAwait(false))
         {
             receivedText = true;
             yield return new TextDeltaEvent(line + "\n");

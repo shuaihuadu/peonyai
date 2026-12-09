@@ -5,8 +5,8 @@ namespace PeonyAI.Extensions;
 /// <summary>
 /// 扫描多个本地技能目录中的 `SKILL.md` 文件并管理各技能的启用状态。
 /// </summary>
-/// <param name="store">本地 SQLite 存储。</param>
-public sealed class SkillDirectoryScanner(PeonySqliteStore store)
+/// <param name="store">工作空间持久化契约。</param>
+public sealed class SkillDirectoryScanner(IWorkspaceStore store)
 {
     private const string DisabledSkillsSettingKey = "disabled_skills";
 

@@ -5,11 +5,11 @@ namespace PeonyAI.Scheduling;
 /// <summary>
 /// 执行单条定时任务计划并将结果摘要持久化到 `schedule_runs` 表。
 /// </summary>
-/// <param name="store">本地 SQLite 存储。</param>
+/// <param name="store">工作空间持久化契约。</param>
 /// <param name="agentRegistry">智能体适配器注册表。</param>
 /// <param name="environmentResolver">可选的外部运行时环境变量解析器。</param>
 public sealed class ScheduleExecutor(
-    PeonySqliteStore store,
+    IWorkspaceStore store,
     AgentRegistry agentRegistry,
     ExternalAgentEnvironmentResolver? environmentResolver = null)
 {

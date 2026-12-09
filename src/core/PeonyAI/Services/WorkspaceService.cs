@@ -6,7 +6,7 @@ namespace PeonyAI.Services;
 /// <param name="store">工作空间存储。</param>
 public sealed class WorkspaceService(IWorkspaceStore store)
 {
-    /// <inheritdoc cref="IWorkspaceStore.ListProfilesAsync" />
+    /// <inheritdoc cref="IProfileRepository.ListProfilesAsync" />
     public Task<IReadOnlyList<UserProfile>> ListProfilesAsync(CancellationToken ct) => store.ListProfilesAsync(ct);
 
     /// <summary>保存用户身份。</summary>
@@ -79,7 +79,7 @@ public sealed class WorkspaceService(IWorkspaceStore store)
         return new(folder);
     }
 
-    /// <inheritdoc cref="IWorkspaceStore.ListFoldersAsync" />
+    /// <inheritdoc cref="IFolderRepository.ListFoldersAsync" />
     public Task<IReadOnlyList<FolderInfo>> ListFoldersAsync(CancellationToken ct) => store.ListFoldersAsync(ct);
 
     /// <summary>注册现有目录。</summary>
@@ -98,7 +98,7 @@ public sealed class WorkspaceService(IWorkspaceStore store)
         return new(await store.UpsertFolderAsync(fullPath, name, ct).ConfigureAwait(false));
     }
 
-    /// <inheritdoc cref="IWorkspaceStore.DeleteFolderAsync" />
+    /// <inheritdoc cref="IFolderRepository.DeleteFolderAsync" />
     public Task<bool> DeleteFolderAsync(Guid id, CancellationToken ct) => store.DeleteFolderAsync(id, ct);
 
     /// <summary>列出目录顶层文件。</summary>

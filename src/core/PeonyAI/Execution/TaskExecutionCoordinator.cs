@@ -5,16 +5,14 @@ namespace PeonyAI.Execution;
 /// <summary>
 /// 协调智能体任务在后台执行、事件持久化、SSE 实时广播与取消控制。
 /// </summary>
-/// <param name="store">本地 SQLite 存储。</param>
+/// <param name="store">工作空间持久化契约。</param>
 /// <param name="agentRegistry">智能体适配器注册表。</param>
 /// <param name="environmentResolver">可选的外部运行时环境变量解析器。</param>
 public sealed class TaskExecutionCoordinator(
-    PeonySqliteStore store,
+    IWorkspaceStore store,
     AgentRegistry agentRegistry,
     ExternalAgentEnvironmentResolver? environmentResolver = null)
 {
-    private static readonly JsonSerializerOptions serializerOptions = new(JsonSerializerDefaults.Web);
-
     private readonly ConcurrentDictionary<Guid, CancellationTokenSource> _runningTasks = new();
     private readonly ConcurrentDictionary<Guid, ConcurrentDictionary<Guid, Channel<TaskEventRecord>>> _subscribers = new();
 
@@ -110,7 +108,7 @@ public sealed class TaskExecutionCoordinator(
             {
                 content = request.Prompt,
                 contextFiles = request.ContextFiles,
-            }, serializerOptions);
+            }, JsonDefaults.Web);
             await this.PublishEventAsync(request.TaskId, "UserMessageEvent", userMessage, CancellationToken.None).ConfigureAwait(false);
             IAgentAdapter? adapter = agentRegistry.FindById(agentId) ?? agentRegistry.FindById("peony");
             if (adapter is null)
@@ -176,7 +174,7 @@ public sealed class TaskExecutionCoordinator(
 
     private Task PublishEventAsync(Guid taskId, AgentRunEvent runEvent, CancellationToken cancellationToken)
     {
-        string payload = JsonSerializer.Serialize(runEvent, serializerOptions);
+        string payload = JsonSerializer.Serialize(runEvent, JsonDefaults.Web);
         string eventType = runEvent.GetType().Name;
         return this.PublishEventAsync(taskId, eventType, payload, cancellationToken);
     }
