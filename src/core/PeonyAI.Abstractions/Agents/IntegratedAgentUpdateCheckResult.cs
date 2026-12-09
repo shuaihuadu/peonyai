@@ -9,4 +9,4 @@ namespace PeonyAI;
 /// <param name="CurrentVersion">本机解析出的语义版本号。</param>
 /// <param name="LatestVersion">npm 官方源上的最新语义版本号。</param>
 /// <param name="HasUpdate">是否存在可更新的新版本。</param>
-public sealed record IIntegratedAgentUpdateCheckResult(string AgentId, string? CurrentVersion, string? LatestVersion, bool HasUpdate);
+public sealed record IntegratedAgentUpdateCheckResult(string AgentId, string? CurrentVersion, string? LatestVersion, bool HasUpdate);

@@ -17,7 +17,7 @@ public sealed class NpmRuntimeInstallerStrategy(
     private static readonly TimeSpan registryRequestTimeout = TimeSpan.FromSeconds(4);
 
     /// <inheritdoc />
-    public bool CanHandle(IIntegratedAgentPackageDescriptor descriptor)
+    public bool CanHandle(IntegratedAgentPackageDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
         return string.Equals(descriptor.InstallKind, "npm", StringComparison.OrdinalIgnoreCase)
@@ -26,7 +26,7 @@ public sealed class NpmRuntimeInstallerStrategy(
 
     /// <inheritdoc />
     public async Task<(IntegratedAgentInstallResult Result, string? InstalledExecutablePath)> InstallAsync(
-        IIntegratedAgentPackageDescriptor descriptor,
+        IntegratedAgentPackageDescriptor descriptor,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
@@ -72,7 +72,7 @@ public sealed class NpmRuntimeInstallerStrategy(
 
     /// <inheritdoc />
     public async Task<string?> FetchLatestVersionAsync(
-        IIntegratedAgentPackageDescriptor descriptor,
+        IntegratedAgentPackageDescriptor descriptor,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(descriptor);

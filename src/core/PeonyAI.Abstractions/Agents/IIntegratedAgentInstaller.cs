@@ -12,7 +12,7 @@ public interface IIntegratedAgentInstaller
     /// </summary>
     /// <param name="descriptor">运行时安装包描述符。</param>
     /// <returns>支持返回 <see langword="true"/>。</returns>
-    bool CanHandle(AgentPackageDescriptor descriptor);
+    bool CanHandle(IntegratedAgentPackageDescriptor descriptor);
 
     /// <summary>
     /// 执行安装或升级操作。
@@ -20,7 +20,7 @@ public interface IIntegratedAgentInstaller
     /// <param name="descriptor">运行时安装包描述符。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>安装结果以及可选的已安装可执行文件绝对路径（用于固定首选路径）。</returns>
-    Task<(IntegratedAgentInstallResult Result, string? InstalledExecutablePath)> InstallAsync(AgentPackageDescriptor descriptor, CancellationToken cancellationToken = default);
+    Task<(IntegratedAgentInstallResult Result, string? InstalledExecutablePath)> InstallAsync(IntegratedAgentPackageDescriptor descriptor, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// 查询远端最新版本号。
@@ -28,5 +28,5 @@ public interface IIntegratedAgentInstaller
     /// <param name="descriptor">运行时安装包描述符。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>最新语义化版本号；查询失败时返回 <see langword="null"/>。</returns>
-    Task<string?> FetchLatestVersionAsync(AgentPackageDescriptor descriptor, CancellationToken cancellationToken = default);
+    Task<string?> FetchLatestVersionAsync(IntegratedAgentPackageDescriptor descriptor, CancellationToken cancellationToken = default);
 }

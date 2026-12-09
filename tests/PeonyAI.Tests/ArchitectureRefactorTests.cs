@@ -104,7 +104,7 @@ public sealed class ArchitectureRefactorTests
     public async Task AgentRuntimeInstaller_SupportsCustomDescriptorAndStrategyAsync()
     {
         // Arrange
-        IIntegratedAgentPackageDescriptor descriptor = new("custom-cli", "custom-kind", "custom-pkg", "custom-bin");
+        IntegratedAgentPackageDescriptor descriptor = new("custom-cli", "custom-kind", "custom-pkg", "custom-bin");
         FakeInstallerStrategy strategy = new();
         AgentRuntimeInstaller installer = new(
             descriptors: [descriptor],
@@ -115,7 +115,7 @@ public sealed class ArchitectureRefactorTests
         AgentRegisterStatus status = new(
             new AgentDescriptor("custom-cli", "Custom", "Desc", AgentOrigin.External, "#000", new AgentCapabilities(true, true, false, false)),
             new AgentAvailability(true, "1.0.0", "Ready"));
-        IReadOnlyDictionary<string, IIntegratedAgentUpdateCheckResult> updates = await installer.CheckUpdatesAsync([status]);
+        IReadOnlyDictionary<string, IntegratedAgentUpdateCheckResult> updates = await installer.CheckUpdatesAsync([status]);
 
         // Assert
         Assert.IsTrue(installResult.Success);
@@ -126,11 +126,11 @@ public sealed class ArchitectureRefactorTests
 
     private sealed class FakeInstallerStrategy : IIntegratedAgentInstaller
     {
-        public bool CanHandle(IIntegratedAgentPackageDescriptor descriptor) =>
+        public bool CanHandle(IntegratedAgentPackageDescriptor descriptor) =>
             string.Equals(descriptor.InstallKind, "custom-kind", StringComparison.OrdinalIgnoreCase);
 
         public Task<(IntegratedAgentInstallResult Result, string? InstalledExecutablePath)> InstallAsync(
-            IIntegratedAgentPackageDescriptor descriptor,
+            IntegratedAgentPackageDescriptor descriptor,
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult<(IntegratedAgentInstallResult, string?)>(
@@ -138,7 +138,7 @@ public sealed class ArchitectureRefactorTests
         }
 
         public Task<string?> FetchLatestVersionAsync(
-            IIntegratedAgentPackageDescriptor descriptor,
+            IntegratedAgentPackageDescriptor descriptor,
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult<string?>("2.0.0");

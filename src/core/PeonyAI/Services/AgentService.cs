@@ -21,7 +21,7 @@ public sealed class AgentService(IWorkspaceStore store, AgentRegistry registry, 
     /// <summary>检查运行时更新。</summary>
     /// <param name="ct">取消令牌。</param>
     /// <returns>各运行时的更新信息。</returns>
-    public async Task<IReadOnlyDictionary<string, IIntegratedAgentUpdateCheckResult>> CheckUpdatesAsync(CancellationToken ct)
+    public async Task<IReadOnlyDictionary<string, IntegratedAgentUpdateCheckResult>> CheckUpdatesAsync(CancellationToken ct)
     {
         IReadOnlyList<AgentRegisterStatus> adapters = await registry.GetStatusesAsync(ct).ConfigureAwait(false);
         return await installer.CheckUpdatesAsync(adapters, ct).ConfigureAwait(false);

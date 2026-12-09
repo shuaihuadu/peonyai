@@ -15,7 +15,7 @@ public sealed class AntigravityRuntimeInstallerStrategy(
     private static readonly TimeSpan manifestRequestTimeout = TimeSpan.FromSeconds(4);
 
     /// <inheritdoc />
-    public bool CanHandle(IIntegratedAgentPackageDescriptor descriptor)
+    public bool CanHandle(IntegratedAgentPackageDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
         return string.Equals(descriptor.InstallKind, "antigravity-script", StringComparison.OrdinalIgnoreCase);
@@ -23,7 +23,7 @@ public sealed class AntigravityRuntimeInstallerStrategy(
 
     /// <inheritdoc />
     public async Task<(IntegratedAgentInstallResult Result, string? InstalledExecutablePath)> InstallAsync(
-        IIntegratedAgentPackageDescriptor descriptor,
+        IntegratedAgentPackageDescriptor descriptor,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
@@ -80,7 +80,7 @@ public sealed class AntigravityRuntimeInstallerStrategy(
 
     /// <inheritdoc />
     public async Task<string?> FetchLatestVersionAsync(
-        IIntegratedAgentPackageDescriptor descriptor,
+        IntegratedAgentPackageDescriptor descriptor,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(descriptor);

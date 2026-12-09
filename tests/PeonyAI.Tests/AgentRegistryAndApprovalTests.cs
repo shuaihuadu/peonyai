@@ -20,7 +20,7 @@ public sealed class AgentRegistryAndApprovalTests
         [
             typeof(TaskRecord), typeof(TaskEventRecord),
             typeof(AgentRegisterStatus), typeof(AgentCatalog),
-            typeof(IIntegratedAgentUpdateCheckResult), typeof(IntegratedAgentInstallResult),
+            typeof(IntegratedAgentUpdateCheckResult), typeof(IntegratedAgentInstallResult),
             typeof(RuntimeEnvironmentStatus), typeof(RuntimeInstallResult),
             typeof(ModelConnectionTestResult), typeof(OperationResult<>),
         ];
