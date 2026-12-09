@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Extensions;
+namespace PeonyAI;
 
 /// <summary>
 /// 表示操作系统级包管理器（如 Homebrew、Winget）的规划策略接口。

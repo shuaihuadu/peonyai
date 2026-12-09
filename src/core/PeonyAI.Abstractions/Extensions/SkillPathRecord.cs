@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Extensions;
+namespace PeonyAI;
 
 /// <summary>
 /// 表示配置在本地的技能目录路径。

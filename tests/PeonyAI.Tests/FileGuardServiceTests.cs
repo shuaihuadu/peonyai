@@ -1,10 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
 using Microsoft.Data.Sqlite;
-using PeonyAI.Abstractions.Agents;
-using PeonyAI.Abstractions.Folders;
-using PeonyAI.Storage;
-using PeonyAI.Tools;
 
 namespace PeonyAI.Tests;
 

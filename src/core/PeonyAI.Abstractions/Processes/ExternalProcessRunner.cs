@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Processes;
+namespace PeonyAI;
 
 /// <summary>
 /// <see cref="IExternalProcessRunner"/> 的默认实现，统一管理子进程启动、UTF-8 编码、超时、stderr 排空与进程树回收。

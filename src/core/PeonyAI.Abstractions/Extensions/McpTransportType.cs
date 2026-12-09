@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Extensions;
+namespace PeonyAI;
 
 /// <summary>
 /// 表示 MCP 服务的传输接入方式。

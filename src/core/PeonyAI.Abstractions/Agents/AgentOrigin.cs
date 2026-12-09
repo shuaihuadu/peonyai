@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Agents;
+namespace PeonyAI;
 
 /// <summary>
 /// 表示智能体的来源。

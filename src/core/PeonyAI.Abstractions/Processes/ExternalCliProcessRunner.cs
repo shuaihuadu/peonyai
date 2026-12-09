@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Processes;
+namespace PeonyAI;
 
 /// <summary>
 /// 为外部 Agent 运行时与本地 MCP 子进程提供跨平台可执行文件探测、Stdio 流式读取与进程树回收的静态兼容门面。

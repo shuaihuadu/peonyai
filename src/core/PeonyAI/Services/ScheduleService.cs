@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Services;
+namespace PeonyAI;
 
 /// <summary>定时任务配置与手动执行服务。</summary>
 /// <param name="store">定时任务仓储。</param>

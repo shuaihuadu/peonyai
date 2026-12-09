@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Storage;
+namespace PeonyAI;
 
 /// <summary>自定义声明式智能体定义仓储契约。</summary>
 public interface ICustomAgentRepository

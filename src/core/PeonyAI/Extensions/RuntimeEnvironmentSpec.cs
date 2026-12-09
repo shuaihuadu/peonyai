@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Extensions;
+namespace PeonyAI;
 
 /// <summary>
 /// 描述一种受支持的本机开发/运行环境的探测与包管理器安装元数据。

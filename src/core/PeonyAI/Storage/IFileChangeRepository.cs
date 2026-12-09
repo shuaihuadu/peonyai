@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Storage;
+namespace PeonyAI;
 
 /// <summary>任务文件变更与备份快照仓储契约。</summary>
 public interface IFileChangeRepository

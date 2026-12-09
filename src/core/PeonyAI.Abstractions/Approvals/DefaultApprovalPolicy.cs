@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Approvals;
+namespace PeonyAI;
 
 /// <summary>
 /// 默认审批策略：在只读规划模式下拒绝、在自动模式下放行、在确认模式下委托给 <see cref="IApprovalBroker"/>（无代理时默认安全拒绝）。

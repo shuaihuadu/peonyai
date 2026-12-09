@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Extensions;
+namespace PeonyAI;
 
 /// <summary>
 /// 基于 Homebrew（macOS 及安装了 Linuxbrew 的 Linux 环境）的运行环境安装策略。

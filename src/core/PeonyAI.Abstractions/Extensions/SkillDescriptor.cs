@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Extensions;
+namespace PeonyAI;
 
 /// <summary>
 /// 描述从本机目录发现的技能元数据。

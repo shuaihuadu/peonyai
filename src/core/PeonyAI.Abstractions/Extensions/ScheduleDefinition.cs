@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Extensions;
+namespace PeonyAI;
 
 /// <summary>
 /// 表示一条定时任务计划定义。

@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Scheduling;
+namespace PeonyAI;
 
 /// <summary>
 /// 后台定时任务调度宿主服务，按分钟轮询检查到期计划并触发执行。

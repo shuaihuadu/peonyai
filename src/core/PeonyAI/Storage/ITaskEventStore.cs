@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Storage;
+namespace PeonyAI;
 
 /// <summary>任务事件流持久化契约。</summary>
 public interface ITaskEventStore

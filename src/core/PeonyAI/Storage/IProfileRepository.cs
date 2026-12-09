@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Storage;
+namespace PeonyAI;
 
 /// <summary>用户身份档案仓储契约。</summary>
 public interface IProfileRepository

@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Models;
+namespace PeonyAI;
 
 /// <summary>
 /// 在本地宿主进程内存中维护模型提供方的敏感凭据（由桌面端系统安全存储按需同步，不落盘）。

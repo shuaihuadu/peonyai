@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Services;
+namespace PeonyAI;
 
 /// <summary>智能体目录与自定义智能体管理。</summary>
 /// <param name="store">工作空间存储。</param>
@@ -21,7 +21,7 @@ public sealed class AgentService(IWorkspaceStore store, AgentRegistry registry, 
     /// <summary>检查运行时更新。</summary>
     /// <param name="ct">取消令牌。</param>
     /// <returns>各运行时的更新信息。</returns>
-    public async Task<IReadOnlyDictionary<string, AgentUpdateInfo>> CheckUpdatesAsync(CancellationToken ct)
+    public async Task<IReadOnlyDictionary<string, AgentUpdateCheckResult>> CheckUpdatesAsync(CancellationToken ct)
     {
         IReadOnlyList<RegisteredAgentStatus> adapters = await registry.GetStatusesAsync(ct).ConfigureAwait(false);
         return await installer.CheckUpdatesAsync(adapters, ct).ConfigureAwait(false);

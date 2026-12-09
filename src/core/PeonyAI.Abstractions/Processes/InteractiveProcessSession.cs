@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Processes;
+namespace PeonyAI;
 
 /// <summary>
 /// 封装一个带 Stdio 双向通信、后台标准错误收集与进程树回收能力的交互式子进程会话。

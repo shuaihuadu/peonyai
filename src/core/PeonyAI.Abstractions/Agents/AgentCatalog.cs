@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Services;
+namespace PeonyAI;
 
 /// <summary>工作空间可用智能体目录。</summary>
 /// <param name="Adapters">运行时状态。</param>

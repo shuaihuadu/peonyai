@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Execution;
+namespace PeonyAI;
 
 /// <summary>
 /// 协调智能体任务在后台执行、事件持久化、SSE 实时广播与取消控制。

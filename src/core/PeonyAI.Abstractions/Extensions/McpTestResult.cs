@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Extensions;
+namespace PeonyAI;
 
 /// <summary>
 /// 表示 MCP 服务连通性测试与工具探测的结果。

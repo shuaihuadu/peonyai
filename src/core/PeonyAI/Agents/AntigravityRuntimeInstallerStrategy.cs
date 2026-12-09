@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Agents;
+namespace PeonyAI;
 
 /// <summary>
 /// Google Antigravity CLI（agy）官方安装脚本与远端 Manifest 版本检查策略。
@@ -15,7 +15,7 @@ public sealed class AntigravityRuntimeInstallerStrategy(
     private static readonly TimeSpan manifestRequestTimeout = TimeSpan.FromSeconds(4);
 
     /// <inheritdoc />
-    public bool CanHandle(AgentRuntimePackageDescriptor descriptor)
+    public bool CanHandle(AgentPackageDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
         return string.Equals(descriptor.InstallKind, "antigravity-script", StringComparison.OrdinalIgnoreCase);
@@ -23,7 +23,7 @@ public sealed class AntigravityRuntimeInstallerStrategy(
 
     /// <inheritdoc />
     public async Task<(AgentInstallResult Result, string? InstalledExecutablePath)> InstallAsync(
-        AgentRuntimePackageDescriptor descriptor,
+        AgentPackageDescriptor descriptor,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
@@ -80,7 +80,7 @@ public sealed class AntigravityRuntimeInstallerStrategy(
 
     /// <inheritdoc />
     public async Task<string?> FetchLatestVersionAsync(
-        AgentRuntimePackageDescriptor descriptor,
+        AgentPackageDescriptor descriptor,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(descriptor);

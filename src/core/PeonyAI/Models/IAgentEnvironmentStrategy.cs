@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Models;
+namespace PeonyAI;
 
 /// <summary>
 /// 表示为特定外部智能体运行时解析模型提供方环境变量的策略接口。

@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Models;
+namespace PeonyAI;
 
 /// <summary>
 /// 根据任务所选模型提供方，通过 <see cref="IAgentEnvironmentStrategy"/> 策略注册表为外部智能体运行时解析并合并子进程环境变量。

@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Agents;
+namespace PeonyAI;
 
 /// <summary>
 /// 通过策略注册表与包描述符统一编排外部智能体运行时 CLI 的版本检测、安装/升级与首选可执行路径持久化。
@@ -16,13 +16,13 @@ public sealed partial class AgentRuntimeInstaller(
     IHttpClientFactory? httpClientFactory = null,
     IWorkspaceStore? store = null,
     IExternalProcessRunner? processRunner = null,
-    IEnumerable<AgentRuntimePackageDescriptor>? descriptors = null,
+    IEnumerable<AgentPackageDescriptor>? descriptors = null,
     IEnumerable<IAgentRuntimeInstallerStrategy>? strategies = null)
 {
     private const string PreferredExecutablesSettingsKey = "preferred_agent_executables";
     private static readonly TimeSpan registryCacheTtl = TimeSpan.FromMinutes(10);
 
-    private static readonly AgentRuntimePackageDescriptor[] defaultDescriptors =
+    private static readonly AgentPackageDescriptor[] defaultDescriptors =
     [
         new("peony", "builtin", ManualGuidance: "Peony 是默认内置智能体，无需单独安装。"),
         new("codex", "npm", "@openai/codex@latest", "codex"),
@@ -34,7 +34,7 @@ public sealed partial class AgentRuntimeInstaller(
     ];
 
     private readonly IExternalProcessRunner _processRunner = processRunner ?? ExternalProcessRunner.Shared;
-    private readonly Dictionary<string, AgentRuntimePackageDescriptor> _descriptors = BuildDescriptorMap(descriptors);
+    private readonly Dictionary<string, AgentPackageDescriptor> _descriptors = BuildDescriptorMap(descriptors);
     private readonly List<IAgentRuntimeInstallerStrategy> _strategies = BuildStrategies(
         processRunner ?? ExternalProcessRunner.Shared,
         runtimeEnvironmentService,
@@ -93,7 +93,7 @@ public sealed partial class AgentRuntimeInstaller(
     public static bool TryGetNpmPackage(string agentId, out string packageName)
     {
         string normalized = agentId.Trim();
-        AgentRuntimePackageDescriptor? match = defaultDescriptors.FirstOrDefault(d =>
+        AgentPackageDescriptor? match = defaultDescriptors.FirstOrDefault(d =>
             string.Equals(d.AgentId, normalized, StringComparison.OrdinalIgnoreCase)
             && string.Equals(d.InstallKind, "npm", StringComparison.OrdinalIgnoreCase)
             && !string.IsNullOrWhiteSpace(d.PackageName));
@@ -118,7 +118,7 @@ public sealed partial class AgentRuntimeInstaller(
         ArgumentException.ThrowIfNullOrWhiteSpace(agentId);
         string normalized = agentId.Trim().ToLowerInvariant();
 
-        if (!this._descriptors.TryGetValue(normalized, out AgentRuntimePackageDescriptor? descriptor))
+        if (!this._descriptors.TryGetValue(normalized, out AgentPackageDescriptor? descriptor))
         {
             return new AgentInstallResult(false, normalized, $"暂不支持自动安装智能体 '{agentId}'。");
         }
@@ -161,16 +161,16 @@ public sealed partial class AgentRuntimeInstaller(
     /// <param name="statuses">当前已注册的智能体状态列表。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>按智能体标识索引的更新检查结果字典。</returns>
-    public async Task<IReadOnlyDictionary<string, AgentUpdateInfo>> CheckUpdatesAsync(
+    public async Task<IReadOnlyDictionary<string, AgentUpdateCheckResult>> CheckUpdatesAsync(
         IReadOnlyList<RegisteredAgentStatus> statuses,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(statuses);
-        List<Task<AgentUpdateInfo>> tasks = [];
+        List<Task<AgentUpdateCheckResult>> tasks = [];
 
         foreach (RegisteredAgentStatus status in statuses)
         {
-            if (!this._descriptors.TryGetValue(status.Descriptor.Id, out AgentRuntimePackageDescriptor? descriptor))
+            if (!this._descriptors.TryGetValue(status.Descriptor.Id, out AgentPackageDescriptor? descriptor))
             {
                 continue;
             }
@@ -184,7 +184,7 @@ public sealed partial class AgentRuntimeInstaller(
             tasks.Add(this.CheckSingleUpdateAsync(descriptor, strategy, status.Availability, cancellationToken));
         }
 
-        AgentUpdateInfo[] results = await Task.WhenAll(tasks).ConfigureAwait(false);
+        AgentUpdateCheckResult[] results = await Task.WhenAll(tasks).ConfigureAwait(false);
         return results.ToDictionary(static r => r.AgentId, StringComparer.OrdinalIgnoreCase);
     }
 
@@ -252,8 +252,8 @@ public sealed partial class AgentRuntimeInstaller(
         return string.Compare(latParts[1], curParts[1], StringComparison.OrdinalIgnoreCase) > 0;
     }
 
-    private async Task<AgentUpdateInfo> CheckSingleUpdateAsync(
-        AgentRuntimePackageDescriptor descriptor,
+    private async Task<AgentUpdateCheckResult> CheckSingleUpdateAsync(
+        AgentPackageDescriptor descriptor,
         IAgentRuntimeInstallerStrategy strategy,
         AgentAvailability availability,
         CancellationToken cancellationToken)
@@ -261,11 +261,11 @@ public sealed partial class AgentRuntimeInstaller(
         string? currentVersion = ExtractSemVer(availability.Version);
         string? latestVersion = await this.GetCachedLatestVersionAsync(descriptor, strategy, cancellationToken).ConfigureAwait(false);
         bool hasUpdate = availability.IsAvailable && IsNewerVersion(currentVersion, latestVersion);
-        return new AgentUpdateInfo(descriptor.AgentId, currentVersion, latestVersion, hasUpdate);
+        return new AgentUpdateCheckResult(descriptor.AgentId, currentVersion, latestVersion, hasUpdate);
     }
 
     private async Task<string?> GetCachedLatestVersionAsync(
-        AgentRuntimePackageDescriptor descriptor,
+        AgentPackageDescriptor descriptor,
         IAgentRuntimeInstallerStrategy strategy,
         CancellationToken cancellationToken)
     {
@@ -319,18 +319,18 @@ public sealed partial class AgentRuntimeInstaller(
         await store.SetSettingAsync(PreferredExecutablesSettingsKey, serialized, cancellationToken).ConfigureAwait(false);
     }
 
-    private static Dictionary<string, AgentRuntimePackageDescriptor> BuildDescriptorMap(
-        IEnumerable<AgentRuntimePackageDescriptor>? customDescriptors)
+    private static Dictionary<string, AgentPackageDescriptor> BuildDescriptorMap(
+        IEnumerable<AgentPackageDescriptor>? customDescriptors)
     {
-        Dictionary<string, AgentRuntimePackageDescriptor> map = new(StringComparer.OrdinalIgnoreCase);
-        foreach (AgentRuntimePackageDescriptor descriptor in defaultDescriptors)
+        Dictionary<string, AgentPackageDescriptor> map = new(StringComparer.OrdinalIgnoreCase);
+        foreach (AgentPackageDescriptor descriptor in defaultDescriptors)
         {
             map[descriptor.AgentId] = descriptor;
         }
 
         if (customDescriptors is not null)
         {
-            foreach (AgentRuntimePackageDescriptor descriptor in customDescriptors)
+            foreach (AgentPackageDescriptor descriptor in customDescriptors)
             {
                 map[descriptor.AgentId] = descriptor;
             }

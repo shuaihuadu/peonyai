@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Extensions;
+namespace PeonyAI;
 
 /// <summary>
 /// 表示由操作系统包管理器生成的具体安装执行计划。

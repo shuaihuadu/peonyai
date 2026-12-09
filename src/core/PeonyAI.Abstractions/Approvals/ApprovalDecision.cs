@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Approvals;
+namespace PeonyAI;
 
 /// <summary>
 /// 表示用户提交的确认决策结果。

@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Extensions;
+namespace PeonyAI;
 
 /// <summary>
 /// 扫描多个本地技能目录中的 `SKILL.md` 文件并管理各技能的启用状态。

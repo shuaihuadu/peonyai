@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Models;
+namespace PeonyAI;
 
 /// <summary>
 /// 基于进程内线程安全字典实现的模型密钥存储，避免密钥落入 SQLite 或明文配置文件。

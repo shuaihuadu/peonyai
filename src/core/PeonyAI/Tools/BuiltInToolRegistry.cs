@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Tools;
+namespace PeonyAI;
 
 /// <summary>
 /// 管理系统内置工具的注册与开关状态，供后续迭代逐步扩展具体内置工具。

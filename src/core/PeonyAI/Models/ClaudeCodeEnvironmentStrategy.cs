@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Models;
+namespace PeonyAI;
 
 /// <summary>
 /// Claude Code 运行时的环境变量解析策略：支持 Anthropic 直连与 OpenAI/Azure 本地协议桥接。

@@ -1,11 +1,5 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using PeonyAI.Abstractions.Agents;
-using PeonyAI.Abstractions.Approvals;
-using PeonyAI.Abstractions.Processes;
-using PeonyAI.Abstractions.Tools;
-using PeonyAI.Agents;
-
 namespace PeonyAI.Tests;
 
 /// <summary>
@@ -110,7 +104,7 @@ public sealed class ArchitectureRefactorTests
     public async Task AgentRuntimeInstaller_SupportsCustomDescriptorAndStrategyAsync()
     {
         // Arrange
-        AgentRuntimePackageDescriptor descriptor = new("custom-cli", "custom-kind", "custom-pkg", "custom-bin");
+        AgentPackageDescriptor descriptor = new("custom-cli", "custom-kind", "custom-pkg", "custom-bin");
         FakeInstallerStrategy strategy = new();
         AgentRuntimeInstaller installer = new(
             descriptors: [descriptor],
@@ -121,7 +115,7 @@ public sealed class ArchitectureRefactorTests
         RegisteredAgentStatus status = new(
             new AgentDescriptor("custom-cli", "Custom", "Desc", AgentOrigin.External, "#000", new AgentCapabilities(true, true, false, false)),
             new AgentAvailability(true, "1.0.0", "Ready"));
-        IReadOnlyDictionary<string, AgentUpdateInfo> updates = await installer.CheckUpdatesAsync([status]);
+        IReadOnlyDictionary<string, AgentUpdateCheckResult> updates = await installer.CheckUpdatesAsync([status]);
 
         // Assert
         Assert.IsTrue(installResult.Success);
@@ -132,11 +126,11 @@ public sealed class ArchitectureRefactorTests
 
     private sealed class FakeInstallerStrategy : IAgentRuntimeInstallerStrategy
     {
-        public bool CanHandle(AgentRuntimePackageDescriptor descriptor) =>
+        public bool CanHandle(AgentPackageDescriptor descriptor) =>
             string.Equals(descriptor.InstallKind, "custom-kind", StringComparison.OrdinalIgnoreCase);
 
         public Task<(AgentInstallResult Result, string? InstalledExecutablePath)> InstallAsync(
-            AgentRuntimePackageDescriptor descriptor,
+            AgentPackageDescriptor descriptor,
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult<(AgentInstallResult, string?)>(
@@ -144,7 +138,7 @@ public sealed class ArchitectureRefactorTests
         }
 
         public Task<string?> FetchLatestVersionAsync(
-            AgentRuntimePackageDescriptor descriptor,
+            AgentPackageDescriptor descriptor,
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult<string?>("2.0.0");

@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Agents;
+namespace PeonyAI;
 
 /// <summary>
 /// 基于 Microsoft Agent Framework（MAF）的默认内置 Peony Agent 适配器，同时承载用户在应用内设计的自定义 Agent。

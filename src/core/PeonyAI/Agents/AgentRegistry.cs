@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Agents;
+namespace PeonyAI;
 
 /// <summary>
 /// 汇总并管理所有已注册的内置与外部智能体适配器。

@@ -2,7 +2,7 @@
 
 using System.ClientModel.Primitives;
 
-namespace PeonyAI.Models;
+namespace PeonyAI;
 
 /// <summary>
 /// 支持 OpenAI 官方接口与 OpenAI 兼容接口的 <see cref="IChatClientProvider"/> 策略实现。

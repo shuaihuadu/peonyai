@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Services;
+namespace PeonyAI;
 
 /// <summary>工作空间设置、用户身份和目录管理。</summary>
 /// <param name="store">工作空间存储。</param>

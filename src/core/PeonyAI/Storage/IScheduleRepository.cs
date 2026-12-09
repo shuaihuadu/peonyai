@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Storage;
+namespace PeonyAI;
 
 /// <summary>定时任务与执行历史仓储契约。</summary>
 public interface IScheduleRepository

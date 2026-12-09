@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Tools;
+namespace PeonyAI;
 
 /// <summary>
 /// 提供文件夹路径越界保护、文件修改前自动备份以及单文件/整任务一键恢复原样能力。

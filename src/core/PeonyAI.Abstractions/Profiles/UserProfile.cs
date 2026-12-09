@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Profiles;
+namespace PeonyAI;
 
 /// <summary>
 /// 表示保存在本机的用户个人资料与协作偏好（无需账号登录）。

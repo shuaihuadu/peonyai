@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Agents;
+namespace PeonyAI;
 
 /// <summary>
 /// 表示任务的协作与文件修改权限模式。

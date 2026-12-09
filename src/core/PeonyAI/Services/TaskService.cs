@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Services;
+namespace PeonyAI;
 
 /// <summary>任务执行、上下文编排和文件恢复服务。</summary>
 /// <param name="store">工作空间存储。</param>

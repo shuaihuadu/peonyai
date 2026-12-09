@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Processes;
+namespace PeonyAI;
 
 /// <summary>
 /// 默认的跨平台可执行文件定位器，支持首选路径覆盖与常见用户目录回退扫描。

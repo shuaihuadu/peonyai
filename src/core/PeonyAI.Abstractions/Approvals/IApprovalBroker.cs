@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Approvals;
+namespace PeonyAI;
 
 /// <summary>
 /// 协调智能体执行挂起与前端用户确认之间的异步审批代理。

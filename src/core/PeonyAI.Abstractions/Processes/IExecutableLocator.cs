@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Processes;
+namespace PeonyAI;
 
 /// <summary>
 /// 提供跨平台外部命令行可执行文件解析与首选路径注册能力。

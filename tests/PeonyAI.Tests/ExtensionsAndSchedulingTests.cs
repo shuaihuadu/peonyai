@@ -1,12 +1,7 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using PeonyAI.Abstractions.Agents;
-using PeonyAI.Abstractions.Extensions;
 using PeonyAI.ClaudeCode;
 using PeonyAI.Codex;
-using PeonyAI.Extensions;
-using PeonyAI.Scheduling;
-using PeonyAI.Storage;
 
 namespace PeonyAI.Tests;
 

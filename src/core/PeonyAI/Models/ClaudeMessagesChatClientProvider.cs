@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Models;
+namespace PeonyAI;
 
 /// <summary>
 /// 基于官方 Anthropic SDK 的 Claude Messages <see cref="IChatClientProvider"/> 策略实现。

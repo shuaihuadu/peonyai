@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Approvals;
+namespace PeonyAI;
 
 /// <summary>
 /// 统一根据任务执行模式与审批代理决定敏感操作是否允许执行的策略接口。

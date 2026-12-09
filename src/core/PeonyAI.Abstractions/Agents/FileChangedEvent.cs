@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Agents;
+namespace PeonyAI;
 
 /// <summary>
 /// 表示文件夹中发生了文件新增、修改或删除的事件。

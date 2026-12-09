@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Agents;
+namespace PeonyAI;
 
 /// <summary>
 /// 表示助手回复文本的流式增量事件。

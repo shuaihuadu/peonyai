@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Agents;
+namespace PeonyAI;
 
 /// <summary>
 /// 表示需要用户确认才能继续执行的审批事件。

@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Models;
+namespace PeonyAI;
 
 /// <summary>
 /// 表示模型提供方使用的协议类型。

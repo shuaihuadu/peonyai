@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Models;
+namespace PeonyAI;
 
 /// <summary>
 /// 表示已配置的模型提供方元数据（不包含敏感密钥）。

@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Folders;
+namespace PeonyAI;
 
 /// <summary>
 /// 描述任务生成的可预览成果元数据。

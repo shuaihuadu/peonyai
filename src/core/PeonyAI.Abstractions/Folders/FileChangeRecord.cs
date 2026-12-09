@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Folders;
+namespace PeonyAI;
 
 /// <summary>
 /// 记录一次任务对目标文件夹内单个文件的变更与恢复状态。

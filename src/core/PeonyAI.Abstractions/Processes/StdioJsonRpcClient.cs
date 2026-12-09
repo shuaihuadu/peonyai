@@ -1,9 +1,8 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
 using System.Text.Json;
-using PeonyAI.Abstractions.Serialization;
 
-namespace PeonyAI.Abstractions.Processes;
+namespace PeonyAI;
 
 /// <summary>
 /// 基于 <see cref="InteractiveProcessSession"/> 的通用 Stdio 行分隔 JSON-RPC 2.0 双向通信客户端，

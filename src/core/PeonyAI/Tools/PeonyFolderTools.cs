@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Tools;
+namespace PeonyAI;
 
 /// <summary>
 /// 为内置 Peony Agent 提供受控的文件夹读写工具集，统一经过路径边界校验、协作模式审批与文件自动备份。

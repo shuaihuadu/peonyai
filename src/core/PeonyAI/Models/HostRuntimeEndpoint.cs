@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Models;
+namespace PeonyAI;
 
 /// <summary>
 /// 表示当前本地宿主监听地址与内部认证令牌，供外部智能体运行时接入本地协议桥接端点使用。

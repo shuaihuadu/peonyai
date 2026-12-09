@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Models;
+namespace PeonyAI;
 
 /// <summary>
 /// 根据模型提供方配置通过 <see cref="IChatClientProvider"/> 策略注册表创建统一的 <see cref="IChatClient"/>。

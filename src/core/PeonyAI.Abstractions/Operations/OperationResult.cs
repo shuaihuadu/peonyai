@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Services;
+namespace PeonyAI;
 
 /// <summary>应用操作结果，不携带 HTTP 状态或请求上下文。</summary>
 /// <typeparam name="T">业务结果类型。</typeparam>

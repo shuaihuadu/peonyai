@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <RootNamespace>PeonyAI.Abstractions</RootNamespace>
+    <RootNamespace>PeonyAI</RootNamespace>
     <AssemblyName>PeonyAI.Abstractions</AssemblyName>
   </PropertyGroup>
 

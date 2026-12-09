@@ -1,20 +1,11 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using PeonyAI.Abstractions.Agents;
-using PeonyAI.Abstractions.Approvals;
 using PeonyAI.AgentClientProtocol;
-using PeonyAI.Agents;
 using PeonyAI.Antigravity;
-using PeonyAI.Approvals;
 using PeonyAI.ClaudeCode;
 using PeonyAI.Codex;
-using PeonyAI.Extensions;
 using PeonyAI.GithubCopilot;
-using PeonyAI.Models;
 using PeonyAI.PiAgent;
-using PeonyAI.Services;
-using PeonyAI.Storage;
-using PeonyAI.Tools;
 
 namespace PeonyAI.Tests;
 
@@ -29,7 +20,7 @@ public sealed class AgentRegistryAndApprovalTests
         [
             typeof(TaskRecord), typeof(TaskEventRecord),
             typeof(RegisteredAgentStatus), typeof(AgentCatalog),
-            typeof(AgentUpdateInfo), typeof(AgentInstallResult),
+            typeof(AgentUpdateCheckResult), typeof(AgentInstallResult),
             typeof(RuntimeEnvironmentStatus), typeof(RuntimeInstallResult),
             typeof(ModelConnectionTestResult), typeof(OperationResult<>),
         ];

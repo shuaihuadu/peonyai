@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Models;
+namespace PeonyAI;
 
 /// <summary>
 /// 包装底层 <see cref="IChatClient"/> 并在释放时同步释放关联的所有者资源（如 SDK 客户端）。

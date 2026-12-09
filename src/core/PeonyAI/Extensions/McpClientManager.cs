@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Extensions;
+namespace PeonyAI;
 
 /// <summary>
 /// 负责测试本机 Stdio 或远程 HTTP MCP 服务的连通性并探测其公开的工具列表。

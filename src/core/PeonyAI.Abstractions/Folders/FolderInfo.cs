@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Folders;
+namespace PeonyAI;
 
 /// <summary>
 /// 表示用户绑定的本机文件夹信息。

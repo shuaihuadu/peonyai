@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Scheduling;
+namespace PeonyAI;
 
 /// <summary>
 /// 执行单条定时任务计划并将结果摘要持久化到 `schedule_runs` 表。

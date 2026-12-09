@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Processes;
+namespace PeonyAI;
 
 /// <summary>
 /// 提供跨平台外部子进程的探测、一次性执行、逐行流式读取和交互式 Stdio 会话启动能力。

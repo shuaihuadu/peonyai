@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Tools;
+namespace PeonyAI;
 
 /// <summary>
 /// 提供跨平台工作区路径规范化与符号链接防逃逸校验工具。

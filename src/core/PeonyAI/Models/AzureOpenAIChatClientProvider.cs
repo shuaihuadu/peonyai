@@ -4,7 +4,7 @@ using Azure.Core;
 using Azure.Identity;
 using System.ClientModel.Primitives;
 
-namespace PeonyAI.Models;
+namespace PeonyAI;
 
 /// <summary>
 /// 支持 API Key、Azure CLI 与 Entra Client Secret 认证及客户端缓存的 Azure OpenAI <see cref="IChatClientProvider"/> 策略实现。

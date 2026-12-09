@@ -2,7 +2,7 @@
 
 using System.Text.Json;
 
-namespace PeonyAI.Abstractions.Processes;
+namespace PeonyAI;
 
 /// <summary>
 /// 表示一条已解析的 JSON-RPC 2.0 消息（响应、服务端反向请求或通知），兼容数字与字符串类型的请求标识。

@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Extensions;
+namespace PeonyAI;
 
 /// <summary>
 /// 负责检测、持久化自定义路径并通过 <see cref="IPackageManagerStrategy"/> 按操作系统包管理器一键安装常用本机运行环境。

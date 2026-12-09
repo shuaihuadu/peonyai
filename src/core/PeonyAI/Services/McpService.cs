@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Services;
+namespace PeonyAI;
 
 /// <summary>MCP 配置管理与连接测试服务。</summary>
 /// <param name="store">MCP 服务仓储。</param>

@@ -1,6 +1,5 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using PeonyAI.Abstractions.Serialization;
 using PeonyAI.Api.Http;
 
 namespace PeonyAI.Models;

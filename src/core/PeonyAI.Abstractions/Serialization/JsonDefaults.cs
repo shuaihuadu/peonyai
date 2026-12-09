@@ -2,7 +2,7 @@
 
 using System.Text.Json;
 
-namespace PeonyAI.Abstractions.Serialization;
+namespace PeonyAI;
 
 /// <summary>
 /// 提供全仓库统一的 JSON 序列化配置实例，避免各模块重复创建不一致的 <see cref="JsonSerializerOptions"/>。

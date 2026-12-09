@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Agents;
+namespace PeonyAI;
 
 /// <summary>
 /// 基于 npm 全局包安装与 npmjs 官方注册表查询的运行时安装策略。
@@ -17,7 +17,7 @@ public sealed class NpmRuntimeInstallerStrategy(
     private static readonly TimeSpan registryRequestTimeout = TimeSpan.FromSeconds(4);
 
     /// <inheritdoc />
-    public bool CanHandle(AgentRuntimePackageDescriptor descriptor)
+    public bool CanHandle(AgentPackageDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
         return string.Equals(descriptor.InstallKind, "npm", StringComparison.OrdinalIgnoreCase)
@@ -26,7 +26,7 @@ public sealed class NpmRuntimeInstallerStrategy(
 
     /// <inheritdoc />
     public async Task<(AgentInstallResult Result, string? InstalledExecutablePath)> InstallAsync(
-        AgentRuntimePackageDescriptor descriptor,
+        AgentPackageDescriptor descriptor,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
@@ -72,7 +72,7 @@ public sealed class NpmRuntimeInstallerStrategy(
 
     /// <inheritdoc />
     public async Task<string?> FetchLatestVersionAsync(
-        AgentRuntimePackageDescriptor descriptor,
+        AgentPackageDescriptor descriptor,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(descriptor);

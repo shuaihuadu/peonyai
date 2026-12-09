@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Services;
+namespace PeonyAI;
 
 /// <summary>本机技能扫描与路径管理服务。</summary>
 /// <param name="store">本机技能目录仓储。</param>

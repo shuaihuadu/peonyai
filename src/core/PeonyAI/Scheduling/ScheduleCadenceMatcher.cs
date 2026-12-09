@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Scheduling;
+namespace PeonyAI;
 
 /// <summary>
 /// 解析并匹配用户友好的定时任务频率表达（如“每天 09:00”“每个工作日 09:30”“每周五 17:30”“每月 1 日 10:00”）。

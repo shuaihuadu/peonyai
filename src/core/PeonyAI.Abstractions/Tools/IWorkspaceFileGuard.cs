@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Tools;
+namespace PeonyAI;
 
 /// <summary>
 /// 提供工作区文件夹边界校验（含符号链接防逃逸）、文件写删前自动备份及一键回滚的统一抽象。

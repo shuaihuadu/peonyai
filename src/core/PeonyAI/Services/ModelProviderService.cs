@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Services;
+namespace PeonyAI;
 
 /// <summary>模型 Provider 配置与凭据管理。</summary>
 /// <param name="store">模型提供方仓储。</param>

@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Folders;
+namespace PeonyAI;
 
 /// <summary>
 /// 表示文件夹中的文件变更类型。

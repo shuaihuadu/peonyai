@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Storage;
+namespace PeonyAI;
 
 /// <summary>
 /// 管理 Peony AI 本地 SQLite（WAL 模式）数据库初始化与全量持久化操作。
