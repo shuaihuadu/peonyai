@@ -7,4 +7,4 @@ namespace PeonyAI;
 /// </summary>
 /// <param name="Descriptor">获取智能体静态描述。</param>
 /// <param name="Availability">获取本机可用性探测结果。</param>
-public sealed record RegisteredAgentStatus(AgentDescriptor Descriptor, AgentAvailability Availability);
+public sealed record AgentRegisterStatus(AgentDescriptor Descriptor, AgentAvailability Availability);

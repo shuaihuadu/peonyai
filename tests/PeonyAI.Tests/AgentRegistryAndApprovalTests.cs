@@ -19,8 +19,8 @@ public sealed class AgentRegistryAndApprovalTests
         Type[] contracts =
         [
             typeof(TaskRecord), typeof(TaskEventRecord),
-            typeof(RegisteredAgentStatus), typeof(AgentCatalog),
-            typeof(AgentUpdateCheckResult), typeof(IntegratedAgentInstallResult),
+            typeof(AgentRegisterStatus), typeof(AgentCatalog),
+            typeof(IIntegratedAgentUpdateCheckResult), typeof(IntegratedAgentInstallResult),
             typeof(RuntimeEnvironmentStatus), typeof(RuntimeInstallResult),
             typeof(ModelConnectionTestResult), typeof(OperationResult<>),
         ];

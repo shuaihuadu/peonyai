@@ -10,4 +10,4 @@ namespace PeonyAI;
 /// <param name="PackageName">获取包管理器包名（如 <c>@openai/codex@latest</c>）。</param>
 /// <param name="ExecutableName">获取本机 CLI 可执行文件名（如 <c>codex</c> / <c>claude</c> / <c>agy</c>）。</param>
 /// <param name="ManualGuidance">获取不支持自动安装时的提示文案。</param>
-public sealed record AgentPackageDescriptor(string AgentId, string InstallKind, string? PackageName = null, string? ExecutableName = null, string? ManualGuidance = null);
+public sealed record IIntegratedAgentPackageDescriptor(string AgentId, string InstallKind, string? PackageName = null, string? ExecutableName = null, string? ManualGuidance = null);

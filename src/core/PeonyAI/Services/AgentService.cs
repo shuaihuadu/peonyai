@@ -13,7 +13,7 @@ public sealed class AgentService(IWorkspaceStore store, AgentRegistry registry, 
     /// <returns>运行时和自定义智能体。</returns>
     public async Task<AgentCatalog> GetCatalogAsync(CancellationToken ct)
     {
-        IReadOnlyList<RegisteredAgentStatus> adapters = await registry.GetStatusesAsync(ct).ConfigureAwait(false);
+        IReadOnlyList<AgentRegisterStatus> adapters = await registry.GetStatusesAsync(ct).ConfigureAwait(false);
         IReadOnlyList<CustomAgentDefinition> customAgents = await store.ListCustomAgentsAsync(ct).ConfigureAwait(false);
         return new AgentCatalog(adapters, customAgents);
     }
@@ -21,9 +21,9 @@ public sealed class AgentService(IWorkspaceStore store, AgentRegistry registry, 
     /// <summary>检查运行时更新。</summary>
     /// <param name="ct">取消令牌。</param>
     /// <returns>各运行时的更新信息。</returns>
-    public async Task<IReadOnlyDictionary<string, AgentUpdateCheckResult>> CheckUpdatesAsync(CancellationToken ct)
+    public async Task<IReadOnlyDictionary<string, IIntegratedAgentUpdateCheckResult>> CheckUpdatesAsync(CancellationToken ct)
     {
-        IReadOnlyList<RegisteredAgentStatus> adapters = await registry.GetStatusesAsync(ct).ConfigureAwait(false);
+        IReadOnlyList<AgentRegisterStatus> adapters = await registry.GetStatusesAsync(ct).ConfigureAwait(false);
         return await installer.CheckUpdatesAsync(adapters, ct).ConfigureAwait(false);
     }
 

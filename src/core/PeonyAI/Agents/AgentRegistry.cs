@@ -39,14 +39,14 @@ public sealed class AgentRegistry(IEnumerable<IAgentAdapter> adapters)
     /// </summary>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>智能体描述与可用状态的汇总列表。</returns>
-    public async Task<IReadOnlyList<RegisteredAgentStatus>> GetStatusesAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<AgentRegisterStatus>> GetStatusesAsync(CancellationToken cancellationToken = default)
     {
         IReadOnlyList<IAgentAdapter> ordered = this.ListAdapters();
-        Task<RegisteredAgentStatus>[] probeTasks = [.. ordered
+        Task<AgentRegisterStatus>[] probeTasks = [.. ordered
             .Select(async adapter =>
             {
                 AgentAvailability availability = await adapter.CheckAvailabilityAsync(cancellationToken).ConfigureAwait(false);
-                return new RegisteredAgentStatus(adapter.Descriptor, availability);
+                return new AgentRegisterStatus(adapter.Descriptor, availability);
             })];
 
         return await Task.WhenAll(probeTasks).ConfigureAwait(false);
