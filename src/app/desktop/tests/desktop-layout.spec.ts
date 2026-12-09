@@ -209,7 +209,7 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
                             },
                         },
                     ],
-                    customAgents: [],
+                    userDefinedAgents: [],
                 },
                 "/api/tasks": [
                     {

@@ -63,7 +63,7 @@ public sealed class CodexAgentAdapter(
         System.Threading.Channels.ChannelWriter<AgentRunEvent> writer,
         CancellationToken cancellationToken)
     {
-        bool sessionApproved = request.ExecutionMode == ExecutionMode.AutoHandle;
+        bool sessionApproved = request.ExecutionMode == AgentExecutionMode.AutoHandle;
         bool terminalEmitted = false;
         TaskCompletionSource<bool> turnFinished = new(TaskCreationOptions.RunContinuationsAsynchronously);
         IStdioJsonRpcClient? rpcClient = null;
@@ -161,8 +161,8 @@ public sealed class CodexAgentAdapter(
                         new
                         {
                             cwd = request.FolderPath,
-                            approvalPolicy = request.ExecutionMode == ExecutionMode.AutoHandle ? "never" : "on-request",
-                            sandbox = request.ExecutionMode == ExecutionMode.PlanOnly ? "read-only" : "workspace-write",
+                            approvalPolicy = request.ExecutionMode == AgentExecutionMode.AutoHandle ? "never" : "on-request",
+                            sandbox = request.ExecutionMode == AgentExecutionMode.PlanOnly ? "read-only" : "workspace-write",
                         },
                         cancellationToken).ConfigureAwait(false)
                     : await rpcClient.SendRequestAsync(

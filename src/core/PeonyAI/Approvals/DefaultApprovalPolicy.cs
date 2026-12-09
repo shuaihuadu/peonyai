@@ -10,19 +10,19 @@ public sealed class DefaultApprovalPolicy(IApprovalBroker? approvalBroker) : IAp
 {
     /// <inheritdoc />
     public async Task<ApprovalDecision> EvaluateAsync(
-        ExecutionMode executionMode,
+        AgentExecutionMode executionMode,
         ApprovalRequest request,
         Action<ApprovalRequest>? onApprovalRequested = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        if (executionMode == ExecutionMode.PlanOnly)
+        if (executionMode == AgentExecutionMode.PlanOnly)
         {
             return new ApprovalDecision(ApprovalAction.Deny, "Denied by PlanOnly execution mode.");
         }
 
-        if (executionMode == ExecutionMode.AutoHandle)
+        if (executionMode == AgentExecutionMode.AutoHandle)
         {
             return new ApprovalDecision(ApprovalAction.AllowOnce);
         }

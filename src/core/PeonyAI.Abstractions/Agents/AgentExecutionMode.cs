@@ -5,7 +5,7 @@ namespace PeonyAI;
 /// <summary>
 /// 表示任务的协作与文件修改权限模式。
 /// </summary>
-public enum ExecutionMode
+public enum AgentExecutionMode
 {
     /// <summary>
     /// 仅分析建议，不修改任何文件。

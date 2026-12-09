@@ -25,7 +25,7 @@ public sealed class TaskService(IWorkspaceStore store, TaskExecutionCoordinator 
     /// <param name="ct">取消令牌。</param>
     /// <returns>新任务或缺失资源信息。</returns>
     public async Task<OperationResult<TaskRecord>> CreateAsync(
-        Guid folderId, string prompt, string? agentId, ExecutionMode executionMode,
+        Guid folderId, string prompt, string? agentId, AgentExecutionMode executionMode,
         string? modelProviderId, string? modelId, IReadOnlyList<string>? contextFiles, CancellationToken ct)
     {
         FolderInfo? folder = await store.GetFolderAsync(folderId, ct).ConfigureAwait(false);
@@ -42,13 +42,13 @@ public sealed class TaskService(IWorkspaceStore store, TaskExecutionCoordinator 
         string? profileContext = activeProfile is null
             ? null
             : $"{activeProfile.Name} ({activeProfile.Role}, tone={activeProfile.Tone}): {activeProfile.Bio}";
-        IReadOnlyList<CustomAgentDefinition> customAgents = await store.ListCustomAgentsAsync(ct).ConfigureAwait(false);
-        CustomAgentDefinition? customAgent = customAgents.FirstOrDefault(a => string.Equals(a.Id, selectedAgentId, StringComparison.OrdinalIgnoreCase));
+        IReadOnlyList<UserDefinedAgent> userDefinedAgents = await store.ListUserDefinedAgentsAsync(ct).ConfigureAwait(false);
+        UserDefinedAgent? userDefinedAgent = userDefinedAgents.FirstOrDefault(a => string.Equals(a.Id, selectedAgentId, StringComparison.OrdinalIgnoreCase));
         AgentRunRequest runRequest = new(
             task.Id, folder.Path, prompt, executionMode,
-            modelProviderId ?? customAgent?.ModelProviderId, modelId ?? customAgent?.ModelId,
-            customAgent, profileContext, null, contextFiles);
-        coordinator.StartRun(runRequest, customAgent is not null ? "peony" : selectedAgentId);
+            modelProviderId ?? userDefinedAgent?.ModelProviderId, modelId ?? userDefinedAgent?.ModelId,
+            userDefinedAgent, profileContext, null, contextFiles);
+        coordinator.StartRun(runRequest, userDefinedAgent is not null ? "peony" : selectedAgentId);
         return new(task);
     }
 

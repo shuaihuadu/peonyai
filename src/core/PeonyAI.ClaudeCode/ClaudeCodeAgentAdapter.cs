@@ -103,7 +103,7 @@ public sealed class ClaudeCodeAgentAdapter(IExternalProcessRunner processRunner)
             args.Add(request.ExternalSessionId);
         }
 
-        if (request.ExecutionMode == ExecutionMode.PlanOnly)
+        if (request.ExecutionMode == AgentExecutionMode.PlanOnly)
         {
             args.Add("--permission-mode");
             args.Add("plan");

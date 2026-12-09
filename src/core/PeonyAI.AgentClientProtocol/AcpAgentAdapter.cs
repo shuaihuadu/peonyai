@@ -355,7 +355,7 @@ public sealed class AcpAgentAdapter : IAgentAdapter
                             fs = new
                             {
                                 readTextFile = true,
-                                writeTextFile = request.ExecutionMode != ExecutionMode.PlanOnly,
+                                writeTextFile = request.ExecutionMode != AgentExecutionMode.PlanOnly,
                             },
                             terminal = false,
                         },
@@ -563,7 +563,7 @@ public sealed class AcpAgentAdapter : IAgentAdapter
 
             if (string.Equals(method, "fs/write_text_file", StringComparison.Ordinal) && parameters is JsonElement writeParams)
             {
-                if (request.ExecutionMode == ExecutionMode.PlanOnly)
+                if (request.ExecutionMode == AgentExecutionMode.PlanOnly)
                 {
                     await rpcClient.SendErrorResponseAsync(requestId, -32600, "File writes are disabled in PlanOnly mode.", cancellationToken).ConfigureAwait(false);
                     return;

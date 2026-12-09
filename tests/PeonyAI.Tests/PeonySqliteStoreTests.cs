@@ -64,7 +64,7 @@ public sealed class PeonySqliteStoreTests
         FolderInfo folder = await this._store.UpsertFolderAsync(this._tempDirectory, "DemoFolder").ConfigureAwait(false);
 
         // Act
-        TaskRecord task = await this._store.CreateTaskAsync(folder.Id, "汇总报告", "peony", ExecutionMode.AskBeforeEdit).ConfigureAwait(false);
+        TaskRecord task = await this._store.CreateTaskAsync(folder.Id, "汇总报告", "peony", AgentExecutionMode.AskBeforeEdit).ConfigureAwait(false);
         TaskEventRecord first = await this._store.AppendTaskEventAsync(task.Id, "StepUpdatedEvent", """{"stepId":"s1"}""").ConfigureAwait(false);
         TaskEventRecord second = await this._store.AppendTaskEventAsync(task.Id, "TextDeltaEvent", """{"delta":"ok"}""").ConfigureAwait(false);
         await this._store.UpdateTaskStateAsync(task.Id, "completed", "ext-session-1").ConfigureAwait(false);
@@ -115,7 +115,7 @@ public sealed class PeonySqliteStoreTests
     {
         // Arrange
         FolderInfo folder = await this._store.UpsertFolderAsync(this._tempDirectory, "Workspace").ConfigureAwait(false);
-        TaskRecord task = await this._store.CreateTaskAsync(folder.Id, "Short title", "missing-agent", ExecutionMode.PlanOnly).ConfigureAwait(false);
+        TaskRecord task = await this._store.CreateTaskAsync(folder.Id, "Short title", "missing-agent", AgentExecutionMode.PlanOnly).ConfigureAwait(false);
         string[] prompts = ["A complete first message longer than the task title limit.\nSecond line.", "A complete follow-up message."];
         string[] files = [Path.Combine(this._tempDirectory, "report.md")];
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
@@ -126,7 +126,7 @@ public sealed class PeonySqliteStoreTests
         {
             await this._store.UpdateTaskStateAsync(task.Id, task.Status, null, timeout.Token).ConfigureAwait(false);
             TaskExecutionCoordinator coordinator = new(this._store, new AgentRegistry([]));
-            coordinator.StartRun(new AgentRunRequest(task.Id, this._tempDirectory, prompt, ExecutionMode.PlanOnly, ContextFiles: files), "missing-agent");
+            coordinator.StartRun(new AgentRunRequest(task.Id, this._tempDirectory, prompt, AgentExecutionMode.PlanOnly, ContextFiles: files), "missing-agent");
             await foreach (TaskEventRecord item in coordinator.SubscribeAsync(task.Id, afterSeq, timeout.Token).ConfigureAwait(false))
             {
                 afterSeq = item.Seq;

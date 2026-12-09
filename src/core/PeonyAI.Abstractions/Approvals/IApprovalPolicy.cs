@@ -15,5 +15,5 @@ public interface IApprovalPolicy
     /// <param name="onApprovalRequested">在进入挂起等待前触发的回调（用于发射 <see cref="ApprovalRequiredEvent"/>）。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>审批决策结果。</returns>
-    Task<ApprovalDecision> EvaluateAsync(ExecutionMode executionMode, ApprovalRequest request, Action<ApprovalRequest>? onApprovalRequested = null, CancellationToken cancellationToken = default);
+    Task<ApprovalDecision> EvaluateAsync(AgentExecutionMode executionMode, ApprovalRequest request, Action<ApprovalRequest>? onApprovalRequested = null, CancellationToken cancellationToken = default);
 }

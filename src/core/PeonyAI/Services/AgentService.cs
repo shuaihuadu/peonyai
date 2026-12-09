@@ -14,8 +14,8 @@ public sealed class AgentService(IWorkspaceStore store, AgentRegistry registry, 
     public async Task<AgentCatalog> GetCatalogAsync(CancellationToken ct)
     {
         IReadOnlyList<AgentRegisterStatus> adapters = await registry.GetStatusesAsync(ct).ConfigureAwait(false);
-        IReadOnlyList<CustomAgentDefinition> customAgents = await store.ListCustomAgentsAsync(ct).ConfigureAwait(false);
-        return new AgentCatalog(adapters, customAgents);
+        IReadOnlyList<UserDefinedAgent> userDefinedAgents = await store.ListUserDefinedAgentsAsync(ct).ConfigureAwait(false);
+        return new AgentCatalog(adapters, userDefinedAgents);
     }
 
     /// <summary>检查运行时更新。</summary>
@@ -33,29 +33,29 @@ public sealed class AgentService(IWorkspaceStore store, AgentRegistry registry, 
     /// <returns>安装结果。</returns>
     public Task<IntegratedAgentInstallResult> InstallAsync(string id, CancellationToken ct) => installer.InstallLatestAsync(id, ct);
 
-    /// <summary>创建自定义智能体。</summary>
-    /// <param name="definition">智能体定义。</param>
+    /// <summary>创建用户自定义智能体。</summary>
+    /// <param name="agent">智能体定义。</param>
     /// <param name="ct">取消令牌。</param>
     /// <returns>保存后的智能体。</returns>
-    public Task<CustomAgentDefinition> CreateCustomAsync(CustomAgentDefinition definition, CancellationToken ct)
+    public Task<UserDefinedAgent> CreateUserDefinedAsync(UserDefinedAgent agent, CancellationToken ct)
     {
-        CustomAgentDefinition normalized = string.IsNullOrWhiteSpace(definition.Id)
-            ? definition with { Id = $"custom-{Guid.CreateVersion7():N}" }
-            : definition;
-        return store.UpsertCustomAgentAsync(normalized, ct);
+        UserDefinedAgent normalized = string.IsNullOrWhiteSpace(agent.Id)
+            ? agent with { Id = $"custom-{Guid.CreateVersion7():N}" }
+            : agent;
+        return store.UpsertUserDefinedAgentAsync(normalized, ct);
     }
 
-    /// <summary>更新自定义智能体。</summary>
+    /// <summary>更新用户自定义智能体。</summary>
     /// <param name="id">智能体标识。</param>
-    /// <param name="definition">智能体定义。</param>
+    /// <param name="agent">智能体定义。</param>
     /// <param name="ct">取消令牌。</param>
     /// <returns>保存后的智能体。</returns>
-    public Task<CustomAgentDefinition> UpdateCustomAsync(string id, CustomAgentDefinition definition, CancellationToken ct) =>
-        store.UpsertCustomAgentAsync(definition with { Id = id }, ct);
+    public Task<UserDefinedAgent> UpdateUserDefinedAsync(string id, UserDefinedAgent agent, CancellationToken ct) =>
+        store.UpsertUserDefinedAgentAsync(agent with { Id = id }, ct);
 
-    /// <summary>删除自定义智能体。</summary>
+    /// <summary>删除用户自定义智能体。</summary>
     /// <param name="id">智能体标识。</param>
     /// <param name="ct">取消令牌。</param>
     /// <returns>是否已删除。</returns>
-    public Task<bool> DeleteCustomAsync(string id, CancellationToken ct) => store.DeleteCustomAgentAsync(id, ct);
+    public Task<bool> DeleteUserDefinedAsync(string id, CancellationToken ct) => store.DeleteUserDefinedAgentAsync(id, ct);
 }

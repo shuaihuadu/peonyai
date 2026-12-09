@@ -133,14 +133,16 @@ export function HomeView() {
             available: item.availability.isAvailable,
             color: item.descriptor.accentColor,
         }));
-        const custom = (agentsQuery.data?.customAgents ?? []).map((item) => ({
-            id: item.id,
-            name: item.name,
-            desc: item.description,
-            available: true,
-            color: item.accentColor,
-        }));
-        return [...adapters, ...custom];
+        const userDefined = (agentsQuery.data?.userDefinedAgents ?? []).map(
+            (item) => ({
+                id: item.id,
+                name: item.name,
+                desc: item.description,
+                available: true,
+                color: item.accentColor,
+            }),
+        );
+        return [...adapters, ...userDefined];
     }, [agentsQuery.data, t.common.unavailable]);
 
     const activeAgentId = activeTask?.agentId ?? draftAgentId;

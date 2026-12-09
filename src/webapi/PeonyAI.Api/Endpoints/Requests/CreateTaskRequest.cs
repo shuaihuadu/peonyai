@@ -16,7 +16,7 @@ public sealed record CreateTaskRequest(
     Guid FolderId,
     string Prompt,
     string? AgentId = null,
-    ExecutionMode ExecutionMode = ExecutionMode.AskBeforeEdit,
+    AgentExecutionMode ExecutionMode = AgentExecutionMode.AskBeforeEdit,
     string? ModelProviderId = null,
     string? ModelId = null,
     IReadOnlyList<string>? ContextFiles = null);

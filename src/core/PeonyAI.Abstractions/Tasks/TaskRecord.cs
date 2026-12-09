@@ -19,7 +19,7 @@ public sealed record TaskRecord(
     Guid FolderId,
     string Title,
     string AgentId,
-    ExecutionMode ExecutionMode,
+    AgentExecutionMode ExecutionMode,
     string Status,
     string? ExternalSessionId,
     DateTimeOffset CreatedAt,

@@ -71,12 +71,12 @@ public sealed class GithubCopilotAgentAdapter(IApprovalPolicy approvalPolicy) : 
         ChannelWriter<AgentRunEvent> writer,
         CancellationToken cancellationToken)
     {
-        bool sessionApproved = request.ExecutionMode == ExecutionMode.AutoHandle;
+        bool sessionApproved = request.ExecutionMode == AgentExecutionMode.AutoHandle;
         bool terminalEmitted = false;
 
         async Task<PermissionDecision> HandlePermissionAsync(PermissionRequest permRequest, PermissionInvocation invocation)
         {
-            if (request.ExecutionMode == ExecutionMode.PlanOnly)
+            if (request.ExecutionMode == AgentExecutionMode.PlanOnly)
             {
                 return new PermissionDecisionReject { Feedback = "Task is running in PlanOnly (read-only) mode." };
             }

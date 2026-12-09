@@ -57,7 +57,7 @@ public sealed class PeonyAgentAdapter(
             yield break;
         }
 
-        string agentName = request.CustomAgent?.Name ?? this.Descriptor.DisplayName;
+        string agentName = request.UserDefinedAgent?.Name ?? this.Descriptor.DisplayName;
         string modelId = string.IsNullOrWhiteSpace(request.ModelId) ? provider.DefaultModel : request.ModelId.Trim();
 
         yield return new StepUpdatedEvent(
@@ -134,7 +134,7 @@ public sealed class PeonyAgentAdapter(
     {
         IReadOnlyList<SkillDescriptor> all = await skillScanner.ScanAsync(cancellationToken).ConfigureAwait(false);
         IEnumerable<SkillDescriptor> enabled = all.Where(static s => s.Enabled);
-        if (request.CustomAgent?.SkillIds is { Count: > 0 } allowedIds)
+        if (request.UserDefinedAgent?.SkillIds is { Count: > 0 } allowedIds)
         {
             HashSet<string> allowed = new(allowedIds, StringComparer.OrdinalIgnoreCase);
             enabled = enabled.Where(s => allowed.Contains(s.Id));
@@ -185,10 +185,10 @@ public sealed class PeonyAgentAdapter(
             builder.AppendLine($"User profile and preferences: {request.ProfileContext}");
         }
 
-        if (!string.IsNullOrWhiteSpace(request.CustomAgent?.Instructions))
+        if (!string.IsNullOrWhiteSpace(request.UserDefinedAgent?.Instructions))
         {
-            builder.AppendLine("Custom agent instructions:");
-            builder.AppendLine(request.CustomAgent.Instructions);
+            builder.AppendLine("User-defined agent instructions:");
+            builder.AppendLine(request.UserDefinedAgent.Instructions);
         }
 
         if (activeSkills.Count > 0)

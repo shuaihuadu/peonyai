@@ -205,7 +205,7 @@ public sealed class WebApiIntegrationTests
         Assert.AreEqual($"/api/folders/{folder.Id}", createdFolder.Headers.Location?.OriginalString);
         Assert.AreEqual(HttpStatusCode.Accepted, createdTask.StatusCode);
         Assert.AreEqual($"/api/tasks/{task.Id}", createdTask.Headers.Location?.OriginalString);
-        Assert.AreEqual(ExecutionMode.AskBeforeEdit, task.ExecutionMode);
+        Assert.AreEqual(AgentExecutionMode.AskBeforeEdit, task.ExecutionMode);
         Assert.AreEqual("peony", task.AgentId);
         Assert.AreEqual(HttpStatusCode.OK, restore.StatusCode);
         Assert.AreEqual("{\"restored\":0}", await restore.Content.ReadAsStringAsync().ConfigureAwait(false));
@@ -319,7 +319,7 @@ public sealed class WebApiIntegrationTests
         // Arrange
         PeonySqliteStore store = new(Path.Combine(this._directory, "peonyai.db"));
         FolderInfo folder = await store.UpsertFolderAsync(this._directory, "Stream").ConfigureAwait(false);
-        TaskRecord task = await store.CreateTaskAsync(folder.Id, "Stream", "peony", ExecutionMode.AskBeforeEdit).ConfigureAwait(false);
+        TaskRecord task = await store.CreateTaskAsync(folder.Id, "Stream", "peony", AgentExecutionMode.AskBeforeEdit).ConfigureAwait(false);
         TaskEventRecord first = await store.AppendTaskEventAsync(task.Id, "TextDeltaEvent", "{\"delta\":\"first\"}").ConfigureAwait(false);
         TaskEventRecord second = await store.AppendTaskEventAsync(task.Id, "TextDeltaEvent", "{\"delta\":\"second\"}").ConfigureAwait(false);
         using CancellationTokenSource cancellation = new(TimeSpan.FromSeconds(15));

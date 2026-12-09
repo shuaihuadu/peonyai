@@ -19,7 +19,7 @@ public sealed class PeonyFolderTools(
 {
     private const int MaxReadBytes = 64 * 1024;
     private readonly IApprovalPolicy _approvalPolicy = approvalPolicy ?? new DefaultApprovalPolicy(approvalBroker);
-    private bool _sessionWriteApproved = request.ExecutionMode == ExecutionMode.AutoHandle;
+    private bool _sessionWriteApproved = request.ExecutionMode == AgentExecutionMode.AutoHandle;
 
     /// <summary>
     /// 构造供 Microsoft Agent Framework 使用的工具列表。
@@ -170,7 +170,7 @@ public sealed class PeonyFolderTools(
         string preview,
         CancellationToken cancellationToken)
     {
-        if (request.ExecutionMode == ExecutionMode.PlanOnly)
+        if (request.ExecutionMode == AgentExecutionMode.PlanOnly)
         {
             return "Operation denied: current task is in PlanOnly mode (read-only).";
         }

@@ -49,7 +49,7 @@ public sealed class PeonyMafAndModelsTests
         using FakeClaudeSseHandler handler = new();
         ChatClientFactory factory = new(secrets, new FakeHttpClientFactory(handler));
         PeonyAgentAdapter adapter = new(this._store, factory, this._fileGuard, this._approvalBroker, this._skillScanner);
-        AgentRunRequest request = new(Guid.CreateVersion7(), this._tempDir, "Hello", ExecutionMode.PlanOnly);
+        AgentRunRequest request = new(Guid.CreateVersion7(), this._tempDir, "Hello", AgentExecutionMode.PlanOnly);
 
         // Act
         List<AgentRunEvent> events = [];
@@ -88,7 +88,7 @@ public sealed class PeonyMafAndModelsTests
             Guid.CreateVersion7(),
             this._tempDir,
             "Summarize this folder",
-            ExecutionMode.PlanOnly,
+            AgentExecutionMode.PlanOnly,
             ModelProviderId: claudeConfig.Id,
             ProfileContext: "ShuaiHua (concise)");
 
@@ -118,10 +118,10 @@ public sealed class PeonyMafAndModelsTests
         string workDir = Path.Combine(this._tempDir, "work");
         Directory.CreateDirectory(workDir);
         FolderInfo folder = await this._store.UpsertFolderAsync(workDir, "Work").ConfigureAwait(false);
-        TaskRecord task = await this._store.CreateTaskAsync(folder.Id, "Write summary", "peony", ExecutionMode.AskBeforeEdit).ConfigureAwait(false);
+        TaskRecord task = await this._store.CreateTaskAsync(folder.Id, "Write summary", "peony", AgentExecutionMode.AskBeforeEdit).ConfigureAwait(false);
 
         List<AgentRunEvent> emitted = [];
-        AgentRunRequest request = new(task.Id, workDir, "Write report", ExecutionMode.AskBeforeEdit);
+        AgentRunRequest request = new(task.Id, workDir, "Write report", AgentExecutionMode.AskBeforeEdit);
         PeonyFolderTools folderTools = new(request, this._fileGuard, this._approvalBroker, evt =>
         {
             emitted.Add(evt);
@@ -155,7 +155,7 @@ public sealed class PeonyMafAndModelsTests
         // Arrange
         string workDir = Path.Combine(this._tempDir, "plan-work");
         Directory.CreateDirectory(workDir);
-        AgentRunRequest request = new(Guid.CreateVersion7(), workDir, "Analyze only", ExecutionMode.PlanOnly);
+        AgentRunRequest request = new(Guid.CreateVersion7(), workDir, "Analyze only", AgentExecutionMode.PlanOnly);
         List<AgentRunEvent> emitted = [];
         PeonyFolderTools folderTools = new(request, this._fileGuard, this._approvalBroker, emitted.Add);
         AIFunction writeTool = folderTools.CreateTools().OfType<AIFunction>().Single(static f => f.Name == "write_text_file");
@@ -248,13 +248,13 @@ public sealed class PeonyMafAndModelsTests
             Guid.CreateVersion7(),
             this._tempDir,
             "Hello",
-            ExecutionMode.AskBeforeEdit,
+            AgentExecutionMode.AskBeforeEdit,
             ModelProviderId: anthropicCompatible.Id);
         AgentRunRequest bridgedReq = new(
             Guid.CreateVersion7(),
             this._tempDir,
             "Hello",
-            ExecutionMode.AskBeforeEdit,
+            AgentExecutionMode.AskBeforeEdit,
             ModelProviderId: openAICompatible.Id,
             ModelId: "deepseek-reasoner");
 
@@ -417,12 +417,12 @@ public sealed class PeonyMafAndModelsTests
     }
 
     [TestMethod]
-    [DataRow(ModelProviderType.AzureOpenAI, ExecutionMode.PlanOnly, false)]
-    [DataRow(ModelProviderType.OpenAIChatCompletion, ExecutionMode.PlanOnly, false)]
-    [DataRow(ModelProviderType.AzureOpenAI, ExecutionMode.PlanOnly, true)]
-    [DataRow(ModelProviderType.AzureOpenAI, ExecutionMode.AskBeforeEdit, true)]
+    [DataRow(ModelProviderType.AzureOpenAI, AgentExecutionMode.PlanOnly, false)]
+    [DataRow(ModelProviderType.OpenAIChatCompletion, AgentExecutionMode.PlanOnly, false)]
+    [DataRow(ModelProviderType.AzureOpenAI, AgentExecutionMode.PlanOnly, true)]
+    [DataRow(ModelProviderType.AzureOpenAI, AgentExecutionMode.AskBeforeEdit, true)]
     public async Task PeonyHarness_UsesResponsesToolLoopAndPreservesFileGuardsAsync(
-        ModelProviderType providerType, ExecutionMode executionMode, bool writesFile)
+        ModelProviderType providerType, AgentExecutionMode executionMode, bool writesFile)
     {
         // Arrange
         ModelProviderConfig provider = new("harness-test", "Harness", providerType,
@@ -470,7 +470,7 @@ public sealed class PeonyMafAndModelsTests
         {
             Assert.Contains("Peony guarded file content", output);
         }
-        else if (executionMode == ExecutionMode.PlanOnly)
+        else if (executionMode == AgentExecutionMode.PlanOnly)
         {
             Assert.Contains("PlanOnly", output);
             Assert.IsFalse(File.Exists(Path.Combine(this._tempDir, "output.txt")));
@@ -559,7 +559,7 @@ public sealed class PeonyMafAndModelsTests
         PeonyAgentAdapter adapter = new(this._store, factory, this._fileGuard, this._approvalBroker, this._skillScanner);
         AgentRunRequest request = new(Guid.CreateVersion7(), this._tempDir,
             "Read harness-proof.txt using read_text_file and return its exact content. Do not modify any files.",
-            ExecutionMode.PlanOnly, ModelProviderId: provider.Id);
+            AgentExecutionMode.PlanOnly, ModelProviderId: provider.Id);
         using CancellationTokenSource timeout = new(TimeSpan.FromMinutes(2));
 
         // Act
@@ -594,7 +594,7 @@ public sealed class PeonyMafAndModelsTests
             provider with { AuthenticationMethod = ModelAuthenticationMethod.AzureCli }, CancellationToken.None).ConfigureAwait(false);
         ExternalAgentEnvironmentResolver resolver = new(this._store, secrets, new HostRuntimeEndpoint("http://127.0.0.1:7845", "host-test-token"));
         IReadOnlyDictionary<string, string>? environment = await resolver.ResolveAsync("claude-code",
-            new AgentRunRequest(Guid.CreateVersion7(), this._tempDir, "Hello", ExecutionMode.PlanOnly, ModelProviderId: provider.Id)).ConfigureAwait(false);
+            new AgentRunRequest(Guid.CreateVersion7(), this._tempDir, "Hello", AgentExecutionMode.PlanOnly, ModelProviderId: provider.Id)).ConfigureAwait(false);
 
         // Assert
         Assert.AreEqual(ModelAuthenticationMethod.AzureCli, saved.AuthenticationMethod);

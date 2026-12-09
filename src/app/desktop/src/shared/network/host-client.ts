@@ -28,7 +28,7 @@ export interface RegisteredAgentStatus {
     availability: AgentAvailability;
 }
 
-export interface CustomAgentDefinition {
+export interface UserDefinedAgent {
     id: string;
     name: string;
     description: string;
@@ -42,7 +42,7 @@ export interface CustomAgentDefinition {
 
 export interface AgentsResponse {
     adapters: RegisteredAgentStatus[];
-    customAgents: CustomAgentDefinition[];
+    userDefinedAgents: UserDefinedAgent[];
 }
 
 export interface AgentInstallResult {
@@ -276,20 +276,20 @@ export const hostClient = {
                 method: "POST",
             },
         ),
-    saveCustomAgent: (def: Omit<CustomAgentDefinition, "updatedAt">) =>
-        requestJson<CustomAgentDefinition>(
-            def.id
-                ? `/api/agents/custom/${encodeURIComponent(def.id)}`
+    saveUserDefinedAgent: (agent: Omit<UserDefinedAgent, "updatedAt">) =>
+        requestJson<UserDefinedAgent>(
+            agent.id
+                ? `/api/agents/custom/${encodeURIComponent(agent.id)}`
                 : "/api/agents/custom",
             {
-                method: def.id ? "PUT" : "POST",
+                method: agent.id ? "PUT" : "POST",
                 body: JSON.stringify({
-                    ...def,
+                    ...agent,
                     updatedAt: new Date().toISOString(),
                 }),
             },
         ),
-    deleteCustomAgent: (id: string) =>
+    deleteUserDefinedAgent: (id: string) =>
         requestJson<void>(`/api/agents/custom/${encodeURIComponent(id)}`, {
             method: "DELETE",
         }),

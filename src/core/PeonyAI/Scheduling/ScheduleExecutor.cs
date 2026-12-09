@@ -35,10 +35,10 @@ public sealed class ScheduleExecutor(
                 cancellationToken).ConfigureAwait(false);
         }
 
-        IReadOnlyList<CustomAgentDefinition> customAgents = await store.ListCustomAgentsAsync(cancellationToken).ConfigureAwait(false);
-        CustomAgentDefinition? customAgent = customAgents.FirstOrDefault(a =>
+        IReadOnlyList<UserDefinedAgent> userDefinedAgents = await store.ListUserDefinedAgentsAsync(cancellationToken).ConfigureAwait(false);
+        UserDefinedAgent? userDefinedAgent = userDefinedAgents.FirstOrDefault(a =>
             string.Equals(a.Id, schedule.AgentId, StringComparison.OrdinalIgnoreCase));
-        IAgentAdapter? adapter = agentRegistry.FindById(customAgent is not null ? "peony" : schedule.AgentId)
+        IAgentAdapter? adapter = agentRegistry.FindById(userDefinedAgent is not null ? "peony" : schedule.AgentId)
             ?? agentRegistry.FindById("peony");
         if (adapter is null)
         {
@@ -59,17 +59,17 @@ public sealed class ScheduleExecutor(
             folder.Id,
             $"[定时] {schedule.Name}",
             schedule.AgentId,
-            ExecutionMode.AutoHandle,
+            AgentExecutionMode.AutoHandle,
             cancellationToken).ConfigureAwait(false);
 
         AgentRunRequest request = new(
             task.Id,
             folder.Path,
             schedule.Prompt,
-            ExecutionMode.AutoHandle,
-            customAgent?.ModelProviderId,
-            customAgent?.ModelId,
-            customAgent,
+            AgentExecutionMode.AutoHandle,
+            userDefinedAgent?.ModelProviderId,
+            userDefinedAgent?.ModelId,
+            userDefinedAgent,
             profileContext);
 
         StringBuilder output = new();

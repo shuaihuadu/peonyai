@@ -21,7 +21,7 @@ public static class PeonyAIServiceCollectionExtensions
         services.AddSingleton<IWorkspaceStore>(store);
         services.AddSingleton<IProfileRepository>(store);
         services.AddSingleton<IModelProviderRepository>(store);
-        services.AddSingleton<ICustomAgentRepository>(store);
+        services.AddSingleton<IUserDefinedAgentRepository>(store);
         services.AddSingleton<IFolderRepository>(store);
         services.AddSingleton<ITaskRepository>(store);
         services.AddSingleton<ITaskEventStore>(store);

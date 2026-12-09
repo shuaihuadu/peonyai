@@ -4,10 +4,10 @@ import { AgentIcon } from "../components/agent-icon";
 import { resources } from "../shared/i18n/resources";
 import {
     hostClient,
-    type CustomAgentDefinition,
     type ModelAuthenticationMethod,
     type ModelProviderConfig,
     type ModelProviderType,
+    type UserDefinedAgent,
     type UserProfile,
 } from "../shared/network/host-client";
 import { useAppStore, type SettingsSection } from "../stores/app-store";
@@ -96,7 +96,7 @@ export function SettingsView() {
     const [installingEnvId, setInstallingEnvId] = useState<string | null>(null);
 
     const [editingAgent, setEditingAgent] = useState<Omit<
-        CustomAgentDefinition,
+        UserDefinedAgent,
         "updatedAt"
     > | null>(null);
 
@@ -319,13 +319,13 @@ export function SettingsView() {
         }
     };
 
-    const handleSaveCustomAgent = async () => {
+    const handleSaveUserDefinedAgent = async () => {
         if (!editingAgent || !editingAgent.name.trim()) {
             showToast("请填写智能体名称");
             return;
         }
         try {
-            await hostClient.saveCustomAgent(editingAgent);
+            await hostClient.saveUserDefinedAgent(editingAgent);
             setEditingAgent(null);
             await queryClient.invalidateQueries({ queryKey: ["agents"] });
             showToast("已保存自定义智能体");
@@ -445,7 +445,7 @@ export function SettingsView() {
     };
 
     const adapters = agentsQuery.data?.adapters ?? [];
-    const customAgents = agentsQuery.data?.customAgents ?? [];
+    const userDefinedAgents = agentsQuery.data?.userDefinedAgents ?? [];
     const providers = providersQuery.data ?? [];
 
     const renderAdapterCard = (item: (typeof adapters)[number]) => {
@@ -1079,7 +1079,7 @@ export function SettingsView() {
                                             className="btn-primary"
                                             type="button"
                                             onClick={() =>
-                                                void handleSaveCustomAgent()
+                                                void handleSaveUserDefinedAgent()
                                             }
                                         >
                                             {t.common.save}
@@ -1285,16 +1285,16 @@ export function SettingsView() {
                                     </button>
                                 </div>
 
-                                {customAgents.length > 0 && (
+                                {userDefinedAgents.length > 0 && (
                                     <>
                                         <div className="section-bar">
                                             <h3>
                                                 自定义智能体（
-                                                {customAgents.length}）
+                                                {userDefinedAgents.length}）
                                             </h3>
                                         </div>
                                         <div className="agent-card-grid">
-                                            {customAgents.map((a) => (
+                                            {userDefinedAgents.map((a) => (
                                                 <article
                                                     key={a.id}
                                                     className="agent-card"
@@ -1349,7 +1349,7 @@ export function SettingsView() {
                                                                 className="btn-ghost-danger"
                                                                 type="button"
                                                                 onClick={async () => {
-                                                                    await hostClient.deleteCustomAgent(
+                                                                    await hostClient.deleteUserDefinedAgent(
                                                                         a.id,
                                                                     );
                                                                     await queryClient.invalidateQueries(

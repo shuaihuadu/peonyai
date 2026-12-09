@@ -36,7 +36,7 @@ export function SchedulesView() {
     ...(agentsQuery.data?.adapters ?? [])
       .filter((a) => a.availability.isAvailable)
       .map((a) => ({ id: a.descriptor.id, name: a.descriptor.displayName })),
-    ...(agentsQuery.data?.customAgents ?? []).map((a) => ({ id: a.id, name: a.name })),
+    ...(agentsQuery.data?.userDefinedAgents ?? []).map((a) => ({ id: a.id, name: a.name })),
   ];
 
   const filtered =

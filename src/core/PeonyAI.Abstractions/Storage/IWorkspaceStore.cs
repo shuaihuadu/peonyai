@@ -6,7 +6,7 @@ namespace PeonyAI;
 public interface IWorkspaceStore :
     IProfileRepository,
     IModelProviderRepository,
-    ICustomAgentRepository,
+    IUserDefinedAgentRepository,
     IFolderRepository,
     ITaskRepository,
     ITaskEventStore,

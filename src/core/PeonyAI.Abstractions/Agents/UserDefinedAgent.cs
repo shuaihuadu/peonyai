@@ -5,7 +5,7 @@ namespace PeonyAI;
 /// <summary>
 /// 表示用户在应用内设计的自定义智能体定义。
 /// </summary>
-/// <param name="Id">获取自定义智能体唯一标识。</param>
+/// <param name="Id">获取用户自定义智能体唯一标识。</param>
 /// <param name="Name">获取展示名称。</param>
 /// <param name="Description">获取一句话简介。</param>
 /// <param name="AccentColor">获取标识配色。</param>
@@ -14,7 +14,7 @@ namespace PeonyAI;
 /// <param name="Instructions">获取工作说明与系统指令。</param>
 /// <param name="SkillIds">获取启用的技能标识列表。</param>
 /// <param name="UpdatedAt">获取最后更新时间。</param>
-public sealed record CustomAgentDefinition(
+public sealed record UserDefinedAgent(
     string Id,
     string Name,
     string Description,

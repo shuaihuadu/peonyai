@@ -30,35 +30,35 @@ public sealed class AgentsController(AgentService service) : ControllerBase
     public async Task<IActionResult> CheckUpdatesAsync(CancellationToken ct) =>
         this.Ok(await service.CheckUpdatesAsync(ct).ConfigureAwait(false));
 
-    /// <summary>创建自定义智能体。</summary>
-    /// <param name="definition">智能体定义。</param>
+    /// <summary>创建用户自定义智能体。</summary>
+    /// <param name="agent">智能体定义。</param>
     /// <param name="ct">取消令牌。</param>
     /// <returns>保存后的智能体或请求错误。</returns>
     [HttpPost("custom")]
-    public async Task<IActionResult> CreateCustomAsync([FromBody] CustomAgentDefinition definition, CancellationToken ct)
+    public async Task<IActionResult> CreateUserDefinedAsync([FromBody] UserDefinedAgent agent, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(definition.Name))
+        if (string.IsNullOrWhiteSpace(agent.Name))
         {
             return this.BadRequest(new { error = "Agent name is required." });
         }
 
-        return this.Ok(await service.CreateCustomAsync(definition, ct).ConfigureAwait(false));
+        return this.Ok(await service.CreateUserDefinedAsync(agent, ct).ConfigureAwait(false));
     }
 
-    /// <summary>更新自定义智能体。</summary>
+    /// <summary>更新用户自定义智能体。</summary>
     /// <param name="id">智能体标识。</param>
-    /// <param name="definition">智能体定义。</param>
+    /// <param name="agent">智能体定义。</param>
     /// <param name="ct">取消令牌。</param>
     /// <returns>保存后的智能体。</returns>
     [HttpPut("custom/{id}")]
-    public async Task<IActionResult> UpdateCustomAsync(string id, [FromBody] CustomAgentDefinition definition, CancellationToken ct) =>
-        this.Ok(await service.UpdateCustomAsync(id, definition, ct).ConfigureAwait(false));
+    public async Task<IActionResult> UpdateUserDefinedAsync(string id, [FromBody] UserDefinedAgent agent, CancellationToken ct) =>
+        this.Ok(await service.UpdateUserDefinedAsync(id, agent, ct).ConfigureAwait(false));
 
-    /// <summary>删除自定义智能体。</summary>
+    /// <summary>删除用户自定义智能体。</summary>
     /// <param name="id">智能体标识。</param>
     /// <param name="ct">取消令牌。</param>
     /// <returns>删除结果。</returns>
     [HttpDelete("custom/{id}")]
-    public async Task<IActionResult> DeleteCustomAsync(string id, CancellationToken ct) =>
-        await service.DeleteCustomAsync(id, ct).ConfigureAwait(false) ? this.NoContent() : this.NotFound();
+    public async Task<IActionResult> DeleteUserDefinedAsync(string id, CancellationToken ct) =>
+        await service.DeleteUserDefinedAsync(id, ct).ConfigureAwait(false) ? this.NoContent() : this.NotFound();
 }

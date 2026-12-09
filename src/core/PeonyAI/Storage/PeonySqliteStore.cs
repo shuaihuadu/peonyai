@@ -458,13 +458,13 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
     }
 
     /// <summary>
-    /// 列出所有自定义智能体定义。
+    /// 列出所有用户自定义智能体。
     /// </summary>
     /// <param name="cancellationToken">取消令牌。</param>
-    /// <returns>自定义智能体列表。</returns>
-    public async Task<IReadOnlyList<CustomAgentDefinition>> ListCustomAgentsAsync(CancellationToken cancellationToken = default)
+    /// <returns>用户自定义智能体列表。</returns>
+    public async Task<IReadOnlyList<UserDefinedAgent>> ListUserDefinedAgentsAsync(CancellationToken cancellationToken = default)
     {
-        List<CustomAgentDefinition> results = [];
+        List<UserDefinedAgent> results = [];
         await using SqliteConnection connection = await this.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "SELECT id, name, description, accent_color, model_provider_id, model_id, instructions, skill_ids_json, updated_at FROM custom_agents ORDER BY updated_at DESC";
@@ -472,7 +472,7 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
             IReadOnlyList<string> skills = JsonSerializer.Deserialize<List<string>>(reader.GetString(7)) ?? [];
-            results.Add(new CustomAgentDefinition(
+            results.Add(new UserDefinedAgent(
                 reader.GetString(0),
                 reader.GetString(1),
                 reader.GetString(2),
@@ -488,15 +488,15 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
     }
 
     /// <summary>
-    /// 保存或更新自定义智能体定义。
+    /// 保存或更新用户自定义智能体。
     /// </summary>
-    /// <param name="definition">自定义智能体定义。</param>
+    /// <param name="agent">用户自定义智能体定义。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>保存后的定义。</returns>
-    public async Task<CustomAgentDefinition> UpsertCustomAgentAsync(CustomAgentDefinition definition, CancellationToken cancellationToken = default)
+    public async Task<UserDefinedAgent> UpsertUserDefinedAgentAsync(UserDefinedAgent agent, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(definition);
-        CustomAgentDefinition updated = definition with { UpdatedAt = DateTimeOffset.UtcNow };
+        ArgumentNullException.ThrowIfNull(agent);
+        UserDefinedAgent updated = agent with { UpdatedAt = DateTimeOffset.UtcNow };
 
         await using SqliteConnection connection = await this.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
@@ -527,12 +527,12 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
     }
 
     /// <summary>
-    /// 删除指定自定义智能体。
+    /// 删除指定用户自定义智能体。
     /// </summary>
     /// <param name="agentId">智能体标识。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>是否删除了记录。</returns>
-    public async Task<bool> DeleteCustomAgentAsync(string agentId, CancellationToken cancellationToken = default)
+    public async Task<bool> DeleteUserDefinedAgentAsync(string agentId, CancellationToken cancellationToken = default)
     {
         await using SqliteConnection connection = await this.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
@@ -683,7 +683,7 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
         Guid folderId,
         string title,
         string agentId,
-        ExecutionMode executionMode,
+        AgentExecutionMode executionMode,
         CancellationToken cancellationToken = default)
     {
         DateTimeOffset now = DateTimeOffset.UtcNow;
@@ -1318,7 +1318,7 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
             Guid.Parse(reader.GetString(1)),
             reader.GetString(2),
             reader.GetString(3),
-            Enum.Parse<ExecutionMode>(reader.GetString(4), ignoreCase: true),
+            Enum.Parse<AgentExecutionMode>(reader.GetString(4), ignoreCase: true),
             reader.GetString(5),
             reader.IsDBNull(6) ? null : reader.GetString(6),
             DateTimeOffset.Parse(reader.GetString(7), CultureInfo.InvariantCulture),

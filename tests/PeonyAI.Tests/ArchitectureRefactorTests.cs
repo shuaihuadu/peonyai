@@ -19,9 +19,9 @@ public sealed class ArchitectureRefactorTests
         ApprovalRequest request = new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Write", "Desc", "preview");
 
         // Act
-        ApprovalDecision askDecision = await policy.EvaluateAsync(ExecutionMode.AskBeforeEdit, request);
-        ApprovalDecision planDecision = await policy.EvaluateAsync(ExecutionMode.PlanOnly, request);
-        ApprovalDecision autoDecision = await policy.EvaluateAsync(ExecutionMode.AutoHandle, request);
+        ApprovalDecision askDecision = await policy.EvaluateAsync(AgentExecutionMode.AskBeforeEdit, request);
+        ApprovalDecision planDecision = await policy.EvaluateAsync(AgentExecutionMode.PlanOnly, request);
+        ApprovalDecision autoDecision = await policy.EvaluateAsync(AgentExecutionMode.AutoHandle, request);
 
         // Assert
         Assert.AreEqual(ApprovalAction.Deny, askDecision.Action);
