@@ -2,16 +2,24 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { resources } from "../shared/i18n/resources";
 import { hostClient } from "../shared/network/host-client";
+import {
+  formatDateTime,
+  getSystemTimeZone,
+  getTimeZoneOptions,
+} from "../shared/time/format";
 import { useAppStore, type SchedulesSection } from "../stores/app-store";
 
 export function SchedulesView() {
   const queryClient = useQueryClient();
   const { locale, schedulesSection, setSchedulesSection, showToast } = useAppStore();
   const t = resources[locale];
+  const systemTimeZone = getSystemTimeZone();
+  const timeZoneOptions = getTimeZoneOptions(t.schedules.systemTimeZone);
 
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [cadence, setCadence] = useState("每天 09:00");
+  const [timeZoneId, setTimeZoneId] = useState(systemTimeZone);
   const [agentId, setAgentId] = useState("peony");
   const [folderId, setFolderId] = useState("");
   const [prompt, setPrompt] = useState("");
@@ -76,6 +84,7 @@ export function SchedulesView() {
         prompt: prompt.trim(),
         enabled: true,
         lastRunSummary: null,
+        timeZoneId: timeZoneId || systemTimeZone,
       });
       setName("");
       setPrompt("");
@@ -128,7 +137,7 @@ export function SchedulesView() {
                     <div>
                       <h4>{run.scheduleId}</h4>
                       <p>
-                        {new Date(run.executedAt).toLocaleString()} · {run.summary}
+                        {formatDateTime(run.executedAt, locale)} · {run.summary}
                       </p>
                     </div>
                     <span className="badge badge-added">{run.status}</span>
@@ -179,6 +188,20 @@ export function SchedulesView() {
                         <option value="每个工作日 09:30">每个工作日 09:30</option>
                         <option value="每周五 17:30">每周五 17:30</option>
                         <option value="每月 1 日 10:00">每月 1 日 10:00</option>
+                      </select>
+                    </div>
+                    <div className="form-field">
+                      <label>{t.schedules.timeZoneLabel}</label>
+                      <select
+                        className="form-select"
+                        value={timeZoneId}
+                        onChange={(e) => setTimeZoneId(e.target.value)}
+                      >
+                        {timeZoneOptions.map((tz) => (
+                          <option key={tz.id} value={tz.id}>
+                            {tz.label}
+                          </option>
+                        ))}
                       </select>
                     </div>
                     <div className="form-field">
@@ -251,6 +274,7 @@ export function SchedulesView() {
                           <span className={`badge ${sch.enabled ? "badge-added" : "badge-restored"}`}>
                             {sch.cadence}
                           </span>
+                          <span className="mini-pill">{sch.timeZoneId || systemTimeZone}</span>
                           <span className="mini-pill">{sch.agentId}</span>
                           {folder && <span className="mini-pill">{folder.name}</span>}
                         </div>

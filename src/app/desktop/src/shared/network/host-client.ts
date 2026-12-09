@@ -190,6 +190,7 @@ export interface ScheduleDefinition {
     enabled: boolean;
     lastRunSummary: string | null;
     updatedAt: string;
+    timeZoneId?: string | null;
 }
 
 export interface ScheduleRunRecord {

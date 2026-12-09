@@ -87,6 +87,8 @@ export interface UiDictionary {
         addSchedule: string;
         runNow: string;
         paused: string;
+        timeZoneLabel: string;
+        systemTimeZone: string;
     };
     settings: {
         title: string;
@@ -238,6 +240,8 @@ export const resources: Record<AppLocale, UiDictionary> = {
             addSchedule: "+ 添加定时任务",
             runNow: "立即运行",
             paused: "已暂停",
+            timeZoneLabel: "执行时区",
+            systemTimeZone: "当前系统时区",
         },
         settings: {
             title: "设置",
@@ -386,6 +390,8 @@ export const resources: Record<AppLocale, UiDictionary> = {
             navPaused: "Paused",
             navHistory: "Run History",
             addSchedule: "+ Add schedule",
+            timeZoneLabel: "Time Zone",
+            systemTimeZone: "System default",
             runNow: "Run now",
             paused: "Paused",
         },

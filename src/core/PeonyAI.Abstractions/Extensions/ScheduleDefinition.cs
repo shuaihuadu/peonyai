@@ -14,6 +14,7 @@ namespace PeonyAI;
 /// <param name="Enabled">获取是否处于开启状态。</param>
 /// <param name="LastRunSummary">获取最近一次执行摘要。</param>
 /// <param name="UpdatedAt">获取最后更新时间。</param>
+/// <param name="TimeZoneId">获取可选的 IANA 时区标识（例如 <c>Asia/Shanghai</c>、<c>America/New_York</c>）；为空时跟随系统本机时区。</param>
 public sealed record ScheduleDefinition(
     string Id,
     string Name,
@@ -23,4 +24,5 @@ public sealed record ScheduleDefinition(
     string Prompt,
     bool Enabled,
     string? LastRunSummary,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    string? TimeZoneId = null);

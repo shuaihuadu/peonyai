@@ -10,14 +10,17 @@ namespace PeonyAI;
 /// <param name="fileGuard">文件夹边界保护与备份服务。</param>
 /// <param name="approvalBroker">人机确认审批代理。</param>
 /// <param name="skillScanner">本机多路径技能扫描器。</param>
+/// <param name="timeProvider">可选时钟提供器；为空时使用系统时钟。</param>
 public sealed class PeonyBuiltInAgentAdapter(
     IWorkspaceStore store,
     ChatClientFactory chatClientFactory,
     IWorkspaceFileGuard fileGuard,
     IApprovalBroker approvalBroker,
-    SkillDirectoryScanner skillScanner) : IAgentAdapter
+    SkillDirectoryScanner skillScanner,
+    TimeProvider? timeProvider = null) : IAgentAdapter
 {
     private const int MaxContextFileBytes = 32 * 1024;
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
     private static readonly AgentDescriptor descriptorInstance = new(
         "peony",
@@ -71,7 +74,7 @@ public sealed class PeonyBuiltInAgentAdapter(
         }
 
         IReadOnlyList<SkillDescriptor> activeSkills = await this.LoadActiveSkillsAsync(request, cancellationToken).ConfigureAwait(false);
-        string instructions = BuildInstructions(request, activeSkills);
+        string instructions = this.BuildInstructions(request, activeSkills);
         string userPrompt = await BuildPromptWithContextFilesAsync(request, cancellationToken).ConfigureAwait(false);
 
         Channel<AgentRunEvent> eventChannel = Channel.CreateUnbounded<AgentRunEvent>();
@@ -169,10 +172,11 @@ public sealed class PeonyBuiltInAgentAdapter(
         return providers.FirstOrDefault(static p => p.Enabled);
     }
 
-    private static string BuildInstructions(AgentRunRequest request, IReadOnlyList<SkillDescriptor> activeSkills)
+    private string BuildInstructions(AgentRunRequest request, IReadOnlyList<SkillDescriptor> activeSkills)
     {
         StringBuilder builder = new();
         builder.AppendLine("You are Peony, a helpful desktop AI agent assisting the user with files, documents, spreadsheets, scripts, and research.");
+        builder.AppendLine($"Current local time: {TimeZoneResolver.FormatLocalTimeContext(this._timeProvider.GetUtcNow())}");
         builder.AppendLine($"Current working folder: {request.FolderPath}");
         builder.AppendLine($"Execution mode: {request.ExecutionMode}");
 

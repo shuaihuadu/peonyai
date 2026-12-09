@@ -49,6 +49,7 @@ public static class PeonyAIServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(hostEndpoint);
 
         services.AddSingleton(hostEndpoint);
+        services.AddSingleton(TimeProvider.System);
         services.AddSingleton<IExecutableLocator>(DefaultExecutableLocator.Shared);
         services.AddSingleton<IExternalProcessRunner>(ExternalProcessRunner.Shared);
         services.AddSingleton<IModelSecretStore, InMemoryModelSecretStore>();

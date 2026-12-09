@@ -159,7 +159,8 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
                 prompt TEXT NOT NULL,
                 enabled INTEGER NOT NULL DEFAULT 1,
                 last_run_summary TEXT NULL,
-                updated_at TEXT NOT NULL
+                updated_at TEXT NOT NULL,
+                time_zone_id TEXT NULL
             );
 
             CREATE TABLE IF NOT EXISTS schedule_runs (
@@ -181,6 +182,7 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
 
         await this.EnsureModelAuthenticationColumnsAsync(connection, cancellationToken).ConfigureAwait(false);
+        await EnsureScheduleColumnsAsync(connection, cancellationToken).ConfigureAwait(false);
         await this.EnsureDefaultSeedDataAsync(connection, cancellationToken).ConfigureAwait(false);
     }
 
@@ -211,6 +213,27 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
                 addColumn.CommandText = $"ALTER TABLE model_providers ADD COLUMN {name} {definition};";
                 await addColumn.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
+        }
+    }
+
+    private static async Task EnsureScheduleColumnsAsync(SqliteConnection connection, CancellationToken cancellationToken)
+    {
+        HashSet<string> columns = new(StringComparer.OrdinalIgnoreCase);
+        await using (SqliteCommand probe = connection.CreateCommand())
+        {
+            probe.CommandText = "PRAGMA table_info(schedules);";
+            await using SqliteDataReader reader = await probe.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                columns.Add(reader.GetString(1));
+            }
+        }
+
+        if (!columns.Contains("time_zone_id"))
+        {
+            await using SqliteCommand addColumn = connection.CreateCommand();
+            addColumn.CommandText = "ALTER TABLE schedules ADD COLUMN time_zone_id TEXT NULL;";
+            await addColumn.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -961,7 +984,7 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
         List<ScheduleDefinition> results = [];
         await using SqliteConnection connection = await this.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = "SELECT id, name, cadence, agent_id, folder_id, prompt, enabled, last_run_summary, updated_at FROM schedules ORDER BY updated_at DESC";
+        command.CommandText = "SELECT id, name, cadence, agent_id, folder_id, prompt, enabled, last_run_summary, updated_at, time_zone_id FROM schedules ORDER BY updated_at DESC";
         await using SqliteDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
@@ -974,7 +997,8 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
                 reader.GetString(5),
                 reader.GetInt64(6) == 1,
                 reader.IsDBNull(7) ? null : reader.GetString(7),
-                DateTimeOffset.Parse(reader.GetString(8), CultureInfo.InvariantCulture)));
+                DateTimeOffset.Parse(reader.GetString(8), CultureInfo.InvariantCulture),
+                reader.IsDBNull(9) ? null : reader.GetString(9)));
         }
 
         return results;
@@ -994,8 +1018,8 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
         await using SqliteConnection connection = await this.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO schedules (id, name, cadence, agent_id, folder_id, prompt, enabled, last_run_summary, updated_at)
-            VALUES ($id, $name, $cadence, $agentId, $folderId, $prompt, $enabled, $lastRun, $updated)
+            INSERT INTO schedules (id, name, cadence, agent_id, folder_id, prompt, enabled, last_run_summary, updated_at, time_zone_id)
+            VALUES ($id, $name, $cadence, $agentId, $folderId, $prompt, $enabled, $lastRun, $updated, $timeZoneId)
             ON CONFLICT(id) DO UPDATE SET
                 name = excluded.name,
                 cadence = excluded.cadence,
@@ -1004,7 +1028,8 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
                 prompt = excluded.prompt,
                 enabled = excluded.enabled,
                 last_run_summary = excluded.last_run_summary,
-                updated_at = excluded.updated_at
+                updated_at = excluded.updated_at,
+                time_zone_id = excluded.time_zone_id
             """;
         command.Parameters.AddWithValue("$id", updated.Id);
         command.Parameters.AddWithValue("$name", updated.Name);
@@ -1015,6 +1040,7 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
         command.Parameters.AddWithValue("$enabled", updated.Enabled ? 1 : 0);
         command.Parameters.AddWithValue("$lastRun", (object?)updated.LastRunSummary ?? DBNull.Value);
         command.Parameters.AddWithValue("$updated", updated.UpdatedAt.ToString("O", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$timeZoneId", string.IsNullOrWhiteSpace(updated.TimeZoneId) ? DBNull.Value : updated.TimeZoneId.Trim());
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         return updated;
     }

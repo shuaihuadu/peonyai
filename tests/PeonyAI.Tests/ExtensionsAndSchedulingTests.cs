@@ -193,4 +193,104 @@ public sealed class ExtensionsAndSchedulingTests
         Assert.IsNotNull(cleared);
         Assert.IsNull(cleared.CustomPath);
     }
+
+    [TestMethod]
+    public void ScheduleCadenceMatcher_MatchesEnglishWeeklyAndMonthlyCadences()
+    {
+        // Arrange
+        DateTimeOffset fridayEvening = new(2026, 12, 11, 17, 30, 0, TimeSpan.Zero);
+        DateTimeOffset mondayMorning = new(2026, 12, 7, 9, 0, 0, TimeSpan.Zero);
+        DateTimeOffset firstOfMonth = new(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+
+        // Act & Assert
+        Assert.IsTrue(ScheduleCadenceMatcher.IsDueAt("Daily 17:30", fridayEvening));
+        Assert.IsTrue(ScheduleCadenceMatcher.IsDueAt("Weekdays 09:00", mondayMorning));
+        Assert.IsTrue(ScheduleCadenceMatcher.IsDueAt("Weekly Fri 17:30", fridayEvening));
+        Assert.IsTrue(ScheduleCadenceMatcher.IsDueAt("Weekly Monday 09:00", mondayMorning));
+        Assert.IsFalse(ScheduleCadenceMatcher.IsDueAt("Weekly Monday 17:30", fridayEvening));
+        Assert.IsTrue(ScheduleCadenceMatcher.IsDueAt("Monthly 1st 10:00", firstOfMonth));
+        Assert.IsTrue(ScheduleCadenceMatcher.IsDueAt("Monthly 1 10:00", firstOfMonth));
+    }
+
+    [TestMethod]
+    public async Task ScheduleRunnerService_EvaluatesSchedulesInTheirConfiguredIanaTimeZonesAndDeduplicatesDstFallbackAsync()
+    {
+        // Arrange
+        FolderInfo folder = await this._store.UpsertFolderAsync(this._tempRoot, "tz-test").ConfigureAwait(false);
+        await this._store.UpsertScheduleAsync(new ScheduleDefinition(
+            "sch-ny",
+            "New York Morning",
+            "Daily 09:00",
+            "peony",
+            folder.Id,
+            "Run NY brief",
+            true,
+            null,
+            DateTimeOffset.UtcNow,
+            "America/New_York")).ConfigureAwait(false);
+        await this._store.UpsertScheduleAsync(new ScheduleDefinition(
+            "sch-sh",
+            "Shanghai Morning",
+            "Daily 09:00",
+            "peony",
+            folder.Id,
+            "Run Shanghai brief",
+            true,
+            null,
+            DateTimeOffset.UtcNow,
+            "Asia/Shanghai")).ConfigureAwait(false);
+        await this._store.UpsertScheduleAsync(new ScheduleDefinition(
+            "sch-dst",
+            "NY DST Fallback",
+            "Daily 01:30",
+            "peony",
+            folder.Id,
+            "Run DST check",
+            true,
+            null,
+            DateTimeOffset.UtcNow,
+            "America/New_York")).ConfigureAwait(false);
+
+        AgentRegistry registry = new([]);
+        ScheduleExecutor executor = new(this._store, registry);
+        using ScheduleRunnerService runner = new(this._store, executor);
+
+        // 2026-12-09 14:00:00Z = 09:00 EST (America/New_York) = 22:00 CST (Asia/Shanghai)
+        DateTimeOffset nyMorningUtc = new(2026, 12, 9, 14, 0, 0, TimeSpan.Zero);
+
+        // 2026-11-01 is US DST fall-back day:
+        // 05:30:00Z = 01:30 EDT (-04:00), 06:30:00Z = 01:30 EST (-05:00)
+        DateTimeOffset dstFirstOccurrenceUtc = new(2026, 11, 1, 5, 30, 0, TimeSpan.Zero);
+        DateTimeOffset dstSecondOccurrenceUtc = new(2026, 11, 1, 6, 30, 0, TimeSpan.Zero);
+
+        // Act
+        IReadOnlyList<ScheduleDefinition> persisted = await this._store.ListSchedulesAsync().ConfigureAwait(false);
+        IReadOnlyList<string> triggeredAtNyMorning = await runner.TickAsync(nyMorningUtc).ConfigureAwait(false);
+        IReadOnlyList<string> triggeredFirstDst = await runner.TickAsync(dstFirstOccurrenceUtc).ConfigureAwait(false);
+        IReadOnlyList<string> triggeredSecondDst = await runner.TickAsync(dstSecondOccurrenceUtc).ConfigureAwait(false);
+
+        // Assert
+        Assert.AreEqual("America/New_York", persisted.Single(static s => s.Id == "sch-ny").TimeZoneId);
+        Assert.AreEqual(1, triggeredAtNyMorning.Count);
+        Assert.AreEqual("sch-ny", triggeredAtNyMorning[0]);
+        Assert.AreEqual(1, triggeredFirstDst.Count);
+        Assert.AreEqual("sch-dst", triggeredFirstDst[0]);
+        Assert.AreEqual(0, triggeredSecondDst.Count);
+    }
+
+    [TestMethod]
+    public void TimeZoneResolver_FormatsContextWithOffsetAndIanaId()
+    {
+        // Arrange
+        DateTimeOffset utcInstant = new(2026, 12, 9, 5, 45, 0, TimeSpan.Zero);
+        TimeZoneInfo tokyo = TimeZoneResolver.ResolveTimeZone("Asia/Tokyo");
+
+        // Act
+        string formatted = TimeZoneResolver.FormatLocalTimeContext(utcInstant, tokyo);
+
+        // Assert
+        Assert.IsTrue(TimeZoneResolver.IsValidTimeZoneId("Asia/Tokyo"));
+        Assert.IsFalse(TimeZoneResolver.IsValidTimeZoneId("Mars/Olympus_Mons"));
+        Assert.AreEqual("2026-12-09 14:45:00 +09:00 (Asia/Tokyo)", formatted);
+    }
 }

@@ -19,8 +19,17 @@ public sealed class SchedulesController(ScheduleService service) : ControllerBas
     /// <param name="ct">取消令牌。</param>
     /// <returns>保存后的计划。</returns>
     [HttpPost]
-    public async Task<IActionResult> SaveAsync([FromBody] ScheduleDefinition schedule, CancellationToken ct) =>
-        this.Ok(await service.SaveAsync(schedule, ct).ConfigureAwait(false));
+    public async Task<IActionResult> SaveAsync([FromBody] ScheduleDefinition schedule, CancellationToken ct)
+    {
+        try
+        {
+            return this.Ok(await service.SaveAsync(schedule, ct).ConfigureAwait(false));
+        }
+        catch (ArgumentException ex)
+        {
+            return this.BadRequest(new { error = ex.Message });
+        }
+    }
 
     /// <summary>删除计划。</summary>
     /// <param name="id">计划标识。</param>

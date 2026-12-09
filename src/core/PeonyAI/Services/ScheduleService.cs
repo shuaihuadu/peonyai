@@ -16,9 +16,27 @@ public sealed class ScheduleService(IScheduleRepository store, ScheduleExecutor 
     /// <returns>保存后的配置。</returns>
     public Task<ScheduleDefinition> SaveAsync(ScheduleDefinition schedule, CancellationToken ct)
     {
-        ScheduleDefinition normalized = string.IsNullOrWhiteSpace(schedule.Id)
-            ? schedule with { Id = $"sch-{Guid.CreateVersion7():N}" }
-            : schedule;
+        ArgumentNullException.ThrowIfNull(schedule);
+
+        string timeZoneId;
+        if (string.IsNullOrWhiteSpace(schedule.TimeZoneId))
+        {
+            timeZoneId = TimeZoneResolver.GetLocalIanaId();
+        }
+        else if (TimeZoneResolver.IsValidTimeZoneId(schedule.TimeZoneId))
+        {
+            timeZoneId = TimeZoneResolver.ToIanaId(TimeZoneResolver.ResolveTimeZone(schedule.TimeZoneId));
+        }
+        else
+        {
+            throw new ArgumentException($"Unsupported time zone identifier '{schedule.TimeZoneId}'.", nameof(schedule));
+        }
+
+        ScheduleDefinition normalized = schedule with
+        {
+            Id = string.IsNullOrWhiteSpace(schedule.Id) ? $"sch-{Guid.CreateVersion7():N}" : schedule.Id,
+            TimeZoneId = timeZoneId,
+        };
         return store.UpsertScheduleAsync(normalized, ct);
     }
 
