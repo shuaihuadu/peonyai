@@ -132,7 +132,7 @@ public sealed class McpClientManager(
         try
         {
             string[] args = parts.Skip(1).ToArray();
-            await using InteractiveProcessSession session = this._processRunner.StartInteractive(
+            await using IInteractiveProcessSession session = this._processRunner.StartInteractive(
                 parts[0],
                 args,
                 Environment.CurrentDirectory,

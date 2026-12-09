@@ -44,14 +44,15 @@ public sealed class AgentRegistryAndApprovalTests
         ChatClientFactory factory = new(new InMemoryModelSecretStore(), new StubHttpClientFactory());
         FileGuardService fileGuard = new(store, Path.Combine(tempRoot, "checkpoints"));
         InMemoryApprovalBroker approvalBroker = new();
+        DefaultApprovalPolicy approvalPolicy = new(approvalBroker);
         SkillDirectoryScanner skillScanner = new(store);
         IAgentAdapter[] adapters =
         [
-            new CodexAgentAdapter(approvalBroker),
-            new ClaudeCodeAgentAdapter(),
-            new GithubCopilotAgentAdapter(approvalBroker),
-            new PiAgentAdapter(),
-            new AntigravityAgentAdapter(approvalBroker),
+            new CodexAgentAdapter(ExternalProcessRunner.Shared, StdioJsonRpcClientFactory.Shared, approvalPolicy),
+            new ClaudeCodeAgentAdapter(ExternalProcessRunner.Shared),
+            new GithubCopilotAgentAdapter(approvalPolicy),
+            new PiAgentAdapter(ExternalProcessRunner.Shared),
+            new AntigravityAgentAdapter(ExternalProcessRunner.Shared, StdioJsonRpcClientFactory.Shared, approvalPolicy, fileGuard),
             new PeonyBuiltInAgentAdapter(store, factory, fileGuard, approvalBroker, skillScanner),
         ];
         AgentRegistry registry = new(adapters);
@@ -152,7 +153,7 @@ public sealed class AgentRegistryAndApprovalTests
     public async Task GithubCopilot_CheckAvailability_UsesBundledRuntimeWithoutGlobalCliAsync()
     {
         // Arrange
-        GithubCopilotAgentAdapter adapter = new();
+        GithubCopilotAgentAdapter adapter = new(new DefaultApprovalPolicy(null));
         string? originalPath = Environment.GetEnvironmentVariable("PATH");
         string? originalRuntimePath = Environment.GetEnvironmentVariable("COPILOT_CLI_PATH");
         string? originalConnection = Environment.GetEnvironmentVariable("COPILOT_SDK_DEFAULT_CONNECTION");
@@ -182,7 +183,7 @@ public sealed class AgentRegistryAndApprovalTests
     public async Task GithubCopilot_CheckAvailability_RejectsMissingSpawnedRuntimeAsync()
     {
         // Arrange
-        GithubCopilotAgentAdapter adapter = new();
+        GithubCopilotAgentAdapter adapter = new(new DefaultApprovalPolicy(null));
         string? originalRuntimePath = Environment.GetEnvironmentVariable("COPILOT_CLI_PATH");
         string? originalConnection = Environment.GetEnvironmentVariable("COPILOT_SDK_DEFAULT_CONNECTION");
         try
@@ -209,7 +210,7 @@ public sealed class AgentRegistryAndApprovalTests
     public async Task GithubCopilot_CheckAvailability_PropagatesCancellationAsync()
     {
         // Arrange
-        GithubCopilotAgentAdapter adapter = new();
+        GithubCopilotAgentAdapter adapter = new(new DefaultApprovalPolicy(null));
         using CancellationTokenSource cancellation = new();
         cancellation.Cancel();
 

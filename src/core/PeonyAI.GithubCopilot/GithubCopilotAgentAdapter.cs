@@ -5,8 +5,8 @@ namespace PeonyAI.GithubCopilot;
 /// <summary>
 /// GitHub Copilot 本机智能体运行时适配器，基于官方 <c>Microsoft.Copilot.SDK</c> 实现流式输出、会话续跑与权限审批桥接。
 /// </summary>
-/// <param name="approvalBroker">可选人机确认审批代理。</param>
-public sealed class GithubCopilotAgentAdapter(IApprovalBroker? approvalBroker = null) : IAgentAdapter
+/// <param name="approvalPolicy">统一审批决策策略。</param>
+public sealed class GithubCopilotAgentAdapter(IApprovalPolicy approvalPolicy) : IAgentAdapter
 {
     private static readonly AgentDescriptor descriptorInstance = new(
         "github-copilot",
@@ -73,7 +73,6 @@ public sealed class GithubCopilotAgentAdapter(IApprovalBroker? approvalBroker = 
     {
         bool sessionApproved = request.ExecutionMode == ExecutionMode.AutoHandle;
         bool terminalEmitted = false;
-        DefaultApprovalPolicy approvalPolicy = new(approvalBroker);
 
         async Task<PermissionDecision> HandlePermissionAsync(PermissionRequest permRequest, PermissionInvocation invocation)
         {

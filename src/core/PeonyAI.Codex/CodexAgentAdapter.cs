@@ -5,11 +5,13 @@ namespace PeonyAI.Codex;
 /// <summary>
 /// OpenAI Codex 本机智能体运行时适配器，支持 <c>codex app-server</c>（JSON-RPC 2.0 双向流式与审批）以及 <c>codex exec --json</c> 事件解析。
 /// </summary>
-/// <param name="approvalBroker">可选人机确认审批代理。</param>
-/// <param name="processRunner">可选的外部进程运行器。</param>
+/// <param name="processRunner">外部进程运行器。</param>
+/// <param name="jsonRpcClientFactory">Stdio JSON-RPC 客户端工厂。</param>
+/// <param name="approvalPolicy">统一审批决策策略。</param>
 public sealed class CodexAgentAdapter(
-    IApprovalBroker? approvalBroker = null,
-    IExternalProcessRunner? processRunner = null) : IAgentAdapter
+    IExternalProcessRunner processRunner,
+    IStdioJsonRpcClientFactory jsonRpcClientFactory,
+    IApprovalPolicy approvalPolicy) : IAgentAdapter
 {
     private static readonly AgentDescriptor descriptorInstance = new(
         "codex",
@@ -19,15 +21,13 @@ public sealed class CodexAgentAdapter(
         "#2563eb",
         new AgentCapabilities(true, true, true, false));
 
-    private readonly IExternalProcessRunner _processRunner = processRunner ?? ExternalProcessRunner.Shared;
-
     /// <inheritdoc />
     public AgentDescriptor Descriptor => descriptorInstance;
 
     /// <inheritdoc />
     public Task<AgentAvailability> CheckAvailabilityAsync(CancellationToken cancellationToken = default)
     {
-        return this._processRunner.ProbeAsync(
+        return processRunner.ProbeAsync(
             "codex",
             "--version",
             "Install OpenAI Codex CLI (`codex`) to enable this runtime.",
@@ -66,19 +66,18 @@ public sealed class CodexAgentAdapter(
         bool sessionApproved = request.ExecutionMode == ExecutionMode.AutoHandle;
         bool terminalEmitted = false;
         TaskCompletionSource<bool> turnFinished = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        DefaultApprovalPolicy approvalPolicy = new(approvalBroker);
-        StdioJsonRpcClient? rpcClient = null;
+        IStdioJsonRpcClient? rpcClient = null;
 
         try
         {
-            InteractiveProcessSession session = this._processRunner.StartInteractive(
+            IInteractiveProcessSession session = processRunner.StartInteractive(
                 "codex",
                 ["app-server"],
                 request.FolderPath,
                 request.EnvironmentVariables,
                 cancellationToken);
 
-            rpcClient = new StdioJsonRpcClient(
+            rpcClient = jsonRpcClientFactory.Create(
                 session,
                 onNotification: message =>
                 {

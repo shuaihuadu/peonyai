@@ -1,20 +1,18 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using System.Text.Json;
-
 namespace PeonyAI;
 
 /// <summary>
-/// 基于 <see cref="InteractiveProcessSession"/> 的通用 Stdio 行分隔 JSON-RPC 2.0 双向通信客户端，
+/// 基于 <see cref="IInteractiveProcessSession"/> 的通用 Stdio 行分隔 JSON-RPC 2.0 双向通信客户端，
 /// 统一处理请求/响应 ID 关联（兼容数值与字符串 ID）、通知分发、服务端反向请求和优雅回收。
 /// </summary>
 /// <param name="session">底层交互式子进程会话。</param>
 /// <param name="onNotification">收到服务端单向通知时的回调。</param>
 /// <param name="onServerRequest">收到服务端反向请求时的异步处理回调。</param>
 public sealed class StdioJsonRpcClient(
-    InteractiveProcessSession session,
+    IInteractiveProcessSession session,
     Action<JsonRpcMessage>? onNotification = null,
-    Func<JsonRpcMessage, Task>? onServerRequest = null) : IAsyncDisposable
+    Func<JsonRpcMessage, Task>? onServerRequest = null) : IStdioJsonRpcClient
 {
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private readonly ConcurrentDictionary<string, TaskCompletionSource<JsonRpcMessage>> _pendingRequests = new(StringComparer.Ordinal);
@@ -24,10 +22,8 @@ public sealed class StdioJsonRpcClient(
     private Task? _readerTask;
     private bool _disposed;
 
-    /// <summary>
-    /// 获取底层交互式子进程会话。
-    /// </summary>
-    public InteractiveProcessSession Session => session;
+    /// <inheritdoc />
+    public IInteractiveProcessSession Session => session;
 
     /// <summary>
     /// 启动后台标准输出读取循环。

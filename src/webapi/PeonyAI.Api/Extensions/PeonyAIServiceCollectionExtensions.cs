@@ -52,6 +52,7 @@ public static class PeonyAIServiceCollectionExtensions
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<IExecutableLocator>(DefaultExecutableLocator.Shared);
         services.AddSingleton<IExternalProcessRunner>(ExternalProcessRunner.Shared);
+        services.AddSingleton<IStdioJsonRpcClientFactory>(StdioJsonRpcClientFactory.Shared);
         services.AddSingleton<IModelSecretStore, InMemoryModelSecretStore>();
         services.AddSingleton<ChatClientFactory>();
         services.AddSingleton<ExternalAgentEnvironmentResolver>();

@@ -5,7 +5,8 @@ namespace PeonyAI.ClaudeCode;
 /// <summary>
 /// Anthropic Claude Code 本机智能体运行时适配器，通过 `claude -p --output-format stream-json` 对接流式事件。
 /// </summary>
-public sealed class ClaudeCodeAgentAdapter : IAgentAdapter
+/// <param name="processRunner">外部进程运行器。</param>
+public sealed class ClaudeCodeAgentAdapter(IExternalProcessRunner processRunner) : IAgentAdapter
 {
     private static readonly AgentDescriptor descriptorInstance = new(
         "claude-code",
@@ -21,7 +22,7 @@ public sealed class ClaudeCodeAgentAdapter : IAgentAdapter
     /// <inheritdoc />
     public Task<AgentAvailability> CheckAvailabilityAsync(CancellationToken cancellationToken = default)
     {
-        return ExternalCliProcessRunner.ProbeAsync(
+        return processRunner.ProbeAsync(
             "claude",
             "--version",
             "Install Claude Code CLI (`claude`) to enable this runtime.",
@@ -48,7 +49,7 @@ public sealed class ClaudeCodeAgentAdapter : IAgentAdapter
         StringBuilder stderr = new();
         bool emittedTerminal = false;
 
-        await foreach (string line in ExternalCliProcessRunner.StreamLinesAsync(
+        await foreach (string line in processRunner.StreamLinesAsync(
             "claude",
             args,
             request.FolderPath,

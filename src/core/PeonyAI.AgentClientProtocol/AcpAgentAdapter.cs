@@ -11,28 +11,36 @@ public sealed class AcpAgentAdapter : IAgentAdapter
     private const int SupportedProtocolVersion = 1;
 
     private readonly AcpAgentOptions _options;
-    private readonly DefaultApprovalPolicy _approvalPolicy;
-    private readonly IWorkspaceFileGuard? _fileGuard;
+    private readonly IApprovalPolicy _approvalPolicy;
+    private readonly IWorkspaceFileGuard _fileGuard;
     private readonly IExternalProcessRunner _processRunner;
+    private readonly IStdioJsonRpcClientFactory _jsonRpcClientFactory;
     private readonly AgentDescriptor _descriptor;
 
     /// <summary>
     /// 初始化 <see cref="AcpAgentAdapter"/> 实例。
     /// </summary>
-    /// <param name="approvalBroker">统一权限审批协调器。</param>
+    /// <param name="processRunner">外部进程运行器。</param>
+    /// <param name="jsonRpcClientFactory">Stdio JSON-RPC 客户端工厂。</param>
+    /// <param name="approvalPolicy">统一审批决策策略。</param>
+    /// <param name="fileGuard">工作区文件边界保护与自动备份服务。</param>
     /// <param name="options">可选的 ACP 运行时启动配置。</param>
-    /// <param name="fileGuard">可选的工作区文件边界保护与自动备份服务。</param>
-    /// <param name="processRunner">可选的外部进程运行器。</param>
     public AcpAgentAdapter(
-        IApprovalBroker approvalBroker,
-        AcpAgentOptions? options = null,
-        IWorkspaceFileGuard? fileGuard = null,
-        IExternalProcessRunner? processRunner = null)
+        IExternalProcessRunner processRunner,
+        IStdioJsonRpcClientFactory jsonRpcClientFactory,
+        IApprovalPolicy approvalPolicy,
+        IWorkspaceFileGuard fileGuard,
+        AcpAgentOptions? options = null)
     {
-        ArgumentNullException.ThrowIfNull(approvalBroker);
-        this._approvalPolicy = new DefaultApprovalPolicy(approvalBroker);
+        ArgumentNullException.ThrowIfNull(processRunner);
+        ArgumentNullException.ThrowIfNull(jsonRpcClientFactory);
+        ArgumentNullException.ThrowIfNull(approvalPolicy);
+        ArgumentNullException.ThrowIfNull(fileGuard);
+
+        this._processRunner = processRunner;
+        this._jsonRpcClientFactory = jsonRpcClientFactory;
+        this._approvalPolicy = approvalPolicy;
         this._fileGuard = fileGuard;
-        this._processRunner = processRunner ?? ExternalProcessRunner.Shared;
         this._options = options ?? new AcpAgentOptions();
         this._descriptor = new AgentDescriptor(
             this._options.Id,
@@ -58,7 +66,7 @@ public sealed class AcpAgentAdapter : IAgentAdapter
                 $"Configure an ACP executable via {AcpAgentOptions.CommandEnvironmentVariable} or AcpAgentOptions.Command to enable this runtime."));
         }
 
-        string resolved = ExternalCliProcessRunner.ResolveExecutable(command);
+        string resolved = this._processRunner.ExecutableLocator.Resolve(command);
         bool exists = Path.IsPathRooted(resolved) && File.Exists(resolved);
         return Task.FromResult(exists
             ? new AgentAvailability(true, $"ACP v{SupportedProtocolVersion} ({Path.GetFileName(resolved)})", "Ready")
@@ -81,7 +89,7 @@ public sealed class AcpAgentAdapter : IAgentAdapter
             yield break;
         }
 
-        string executable = ExternalCliProcessRunner.ResolveExecutable(command);
+        string executable = this._processRunner.ExecutableLocator.Resolve(command);
         if (!Path.IsPathRooted(executable) || !File.Exists(executable))
         {
             yield return new RunFailedEvent("runtime_unavailable", $"ACP executable '{command}' was not found on PATH.");
@@ -243,8 +251,8 @@ public sealed class AcpAgentAdapter : IAgentAdapter
         }
 
         string? activeSessionId = null;
-        StdioJsonRpcClient? rpcClient = null;
-        InteractiveProcessSession? session = null;
+        IStdioJsonRpcClient? rpcClient = null;
+        IInteractiveProcessSession? session = null;
 
         try
         {
@@ -255,7 +263,7 @@ public sealed class AcpAgentAdapter : IAgentAdapter
                 mergedEnv.Count > 0 ? mergedEnv : null,
                 cancellationToken);
 
-            rpcClient = new StdioJsonRpcClient(
+            rpcClient = this._jsonRpcClientFactory.Create(
                 session,
                 onNotification: message =>
                 {
@@ -464,7 +472,7 @@ public sealed class AcpAgentAdapter : IAgentAdapter
         AcpPermissionPrompt prompt,
         AgentRunRequest request,
         ChannelWriter<AgentRunEvent> writer,
-        StdioJsonRpcClient rpcClient,
+        IStdioJsonRpcClient rpcClient,
         CancellationToken cancellationToken)
     {
         try
@@ -513,7 +521,7 @@ public sealed class AcpAgentAdapter : IAgentAdapter
         JsonElement? parameters,
         AgentRunRequest request,
         ChannelWriter<AgentRunEvent> writer,
-        StdioJsonRpcClient rpcClient,
+        IStdioJsonRpcClient rpcClient,
         CancellationToken cancellationToken)
     {
         try
@@ -521,7 +529,7 @@ public sealed class AcpAgentAdapter : IAgentAdapter
             if (string.Equals(method, "fs/read_text_file", StringComparison.Ordinal) && parameters is JsonElement readParams)
             {
                 string? rawPath = readParams.TryGetProperty("path", out JsonElement pathProp) ? pathProp.GetString() : null;
-                if (string.IsNullOrWhiteSpace(rawPath) || !TryResolveSafePath(request.FolderPath, rawPath, out string fullPath))
+                if (string.IsNullOrWhiteSpace(rawPath) || !this.TryResolveSafePath(request.FolderPath, rawPath, out string fullPath))
                 {
                     await rpcClient.SendErrorResponseAsync(requestId, -32602, "Requested path is outside the authorized workspace folder.", cancellationToken).ConfigureAwait(false);
                     return;
@@ -563,43 +571,19 @@ public sealed class AcpAgentAdapter : IAgentAdapter
 
                 string? rawPath = writeParams.TryGetProperty("path", out JsonElement pathProp) ? pathProp.GetString() : null;
                 string content = writeParams.TryGetProperty("content", out JsonElement contentProp) ? contentProp.GetString() ?? string.Empty : string.Empty;
-                if (string.IsNullOrWhiteSpace(rawPath) || !TryResolveSafePath(request.FolderPath, rawPath, out string fullPath))
+                if (string.IsNullOrWhiteSpace(rawPath) || !this.TryResolveSafePath(request.FolderPath, rawPath, out string fullPath))
                 {
                     await rpcClient.SendErrorResponseAsync(requestId, -32602, "Requested path is outside the authorized workspace folder.", cancellationToken).ConfigureAwait(false);
                     return;
                 }
 
                 string relativePath = Path.GetRelativePath(request.FolderPath, fullPath);
-                FileChangeRecord change;
-                if (this._fileGuard is not null)
-                {
-                    change = await this._fileGuard.WriteTextFileAsync(
-                        request.TaskId,
-                        request.FolderPath,
-                        relativePath,
-                        content,
-                        cancellationToken).ConfigureAwait(false);
-                }
-                else
-                {
-                    bool existed = File.Exists(fullPath);
-                    string? directory = Path.GetDirectoryName(fullPath);
-                    if (!string.IsNullOrWhiteSpace(directory))
-                    {
-                        Directory.CreateDirectory(directory);
-                    }
-
-                    await File.WriteAllTextAsync(fullPath, content, new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
-                    change = new FileChangeRecord(
-                        Guid.CreateVersion7(),
-                        request.TaskId,
-                        relativePath,
-                        existed ? FileChangeType.Modified : FileChangeType.Added,
-                        null,
-                        null,
-                        false,
-                        DateTimeOffset.UtcNow);
-                }
+                FileChangeRecord change = await this._fileGuard.WriteTextFileAsync(
+                    request.TaskId,
+                    request.FolderPath,
+                    relativePath,
+                    content,
+                    cancellationToken).ConfigureAwait(false);
 
                 writer.TryWrite(new FileChangedEvent(change));
                 writer.TryWrite(new ArtifactProducedEvent(new ArtifactInfo(
@@ -620,11 +604,11 @@ public sealed class AcpAgentAdapter : IAgentAdapter
         }
     }
 
-    private static bool TryResolveSafePath(string rootFolder, string candidatePath, out string fullPath)
+    private bool TryResolveSafePath(string rootFolder, string candidatePath, out string fullPath)
     {
         try
         {
-            fullPath = WorkspacePathGuard.ResolveSafePath(rootFolder, candidatePath);
+            fullPath = this._fileGuard.ResolveSafePath(rootFolder, candidatePath);
             return true;
         }
         catch (Exception)

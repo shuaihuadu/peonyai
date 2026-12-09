@@ -5,7 +5,7 @@ namespace PeonyAI;
 /// <summary>
 /// 封装一个带 Stdio 双向通信、后台标准错误收集与进程树回收能力的交互式子进程会话。
 /// </summary>
-public sealed class InteractiveProcessSession : IAsyncDisposable
+public sealed class InteractiveProcessSession : IInteractiveProcessSession
 {
     private readonly Process _process;
     private readonly StringBuilder _stderrBuffer;

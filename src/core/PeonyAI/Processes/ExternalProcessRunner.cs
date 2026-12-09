@@ -182,7 +182,7 @@ public sealed class ExternalProcessRunner(IExecutableLocator executableLocator) 
     }
 
     /// <inheritdoc />
-    public InteractiveProcessSession StartInteractive(
+    public IInteractiveProcessSession StartInteractive(
         string commandName,
         IReadOnlyList<string> arguments,
         string workingDirectory,

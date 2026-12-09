@@ -15,20 +15,24 @@ public sealed class AntigravityAgentAdapter : IAgentAdapter
         "#0284c7",
         new AgentCapabilities(true, true, true, false));
 
+    private readonly IExternalProcessRunner _processRunner;
     private readonly AcpAgentAdapter _acpAdapter;
 
     /// <summary>
     /// 初始化 <see cref="AntigravityAgentAdapter"/> 实例。
     /// </summary>
-    /// <param name="approvalBroker">统一权限审批协调器。</param>
-    /// <param name="fileGuard">可选的工作区文件边界保护与备份服务。</param>
-    /// <param name="processRunner">可选的外部进程运行器。</param>
+    /// <param name="processRunner">外部进程运行器。</param>
+    /// <param name="jsonRpcClientFactory">Stdio JSON-RPC 客户端工厂。</param>
+    /// <param name="approvalPolicy">统一审批决策策略。</param>
+    /// <param name="fileGuard">工作区文件边界保护与备份服务。</param>
     public AntigravityAgentAdapter(
-        IApprovalBroker approvalBroker,
-        IWorkspaceFileGuard? fileGuard = null,
-        IExternalProcessRunner? processRunner = null)
+        IExternalProcessRunner processRunner,
+        IStdioJsonRpcClientFactory jsonRpcClientFactory,
+        IApprovalPolicy approvalPolicy,
+        IWorkspaceFileGuard fileGuard)
     {
-        ArgumentNullException.ThrowIfNull(approvalBroker);
+        ArgumentNullException.ThrowIfNull(processRunner);
+        this._processRunner = processRunner;
         AcpAgentOptions options = new(
             Id: descriptorInstance.Id,
             Name: descriptorInstance.DisplayName,
@@ -36,7 +40,7 @@ public sealed class AntigravityAgentAdapter : IAgentAdapter
             AccentColor: descriptorInstance.AccentColor,
             Command: "agy",
             Arguments: ["acp"]);
-        this._acpAdapter = new AcpAgentAdapter(approvalBroker, options, fileGuard, processRunner);
+        this._acpAdapter = new AcpAgentAdapter(processRunner, jsonRpcClientFactory, approvalPolicy, fileGuard, options);
     }
 
     /// <inheritdoc />
@@ -45,7 +49,7 @@ public sealed class AntigravityAgentAdapter : IAgentAdapter
     /// <inheritdoc />
     public Task<AgentAvailability> CheckAvailabilityAsync(CancellationToken cancellationToken = default)
     {
-        return ExternalCliProcessRunner.ProbeAsync(
+        return this._processRunner.ProbeAsync(
             "agy",
             "--version",
             "安装 Google Antigravity CLI（`agy`）后即可启用此运行时。",

@@ -71,7 +71,7 @@ public interface IExternalProcessRunner
     /// <param name="environmentVariables">可选子进程环境变量覆盖项。</param>
     /// <param name="cancellationToken">关联取消令牌。</param>
     /// <returns>已启动的交互式进程会话。</returns>
-    InteractiveProcessSession StartInteractive(
+    IInteractiveProcessSession StartInteractive(
         string commandName,
         IReadOnlyList<string> arguments,
         string workingDirectory,

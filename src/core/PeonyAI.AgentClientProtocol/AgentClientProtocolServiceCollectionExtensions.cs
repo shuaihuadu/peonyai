@@ -20,7 +20,12 @@ public static class AgentClientProtocolServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         AcpAgentOptions resolvedOptions = options ?? new AcpAgentOptions();
         services.AddSingleton<IAgentAdapter>(sp =>
-            new AcpAgentAdapter(sp.GetRequiredService<IApprovalBroker>(), resolvedOptions));
+            new AcpAgentAdapter(
+                sp.GetRequiredService<IExternalProcessRunner>(),
+                sp.GetRequiredService<IStdioJsonRpcClientFactory>(),
+                sp.GetRequiredService<IApprovalPolicy>(),
+                sp.GetRequiredService<IWorkspaceFileGuard>(),
+                resolvedOptions));
         return services;
     }
 }

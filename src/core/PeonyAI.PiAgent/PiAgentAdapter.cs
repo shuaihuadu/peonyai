@@ -5,7 +5,8 @@ namespace PeonyAI.PiAgent;
 /// <summary>
 /// Pi Agent 本机智能体运行时适配器。
 /// </summary>
-public sealed class PiAgentAdapter : IAgentAdapter
+/// <param name="processRunner">外部进程运行器。</param>
+public sealed class PiAgentAdapter(IExternalProcessRunner processRunner) : IAgentAdapter
 {
     private static readonly AgentDescriptor descriptorInstance = new(
         "pi-agent",
@@ -21,7 +22,7 @@ public sealed class PiAgentAdapter : IAgentAdapter
     /// <inheritdoc />
     public Task<AgentAvailability> CheckAvailabilityAsync(CancellationToken cancellationToken = default)
     {
-        return ExternalCliProcessRunner.ProbeAsync(
+        return processRunner.ProbeAsync(
             "pi",
             "--version",
             "Install Pi Agent CLI (`pi`) to enable this runtime.",
@@ -47,7 +48,7 @@ public sealed class PiAgentAdapter : IAgentAdapter
         StringBuilder stderr = new();
         bool receivedText = false;
 
-        await foreach (string line in ExternalCliProcessRunner.StreamLinesAsync(
+        await foreach (string line in processRunner.StreamLinesAsync(
             "pi",
             args,
             request.FolderPath,
