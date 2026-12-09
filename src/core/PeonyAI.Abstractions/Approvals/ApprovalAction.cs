@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Approvals;
+namespace PeonyAI;
 
 /// <summary>
 /// 表示用户对操作确认卡片做出的决定。

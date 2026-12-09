@@ -1,0 +1,9 @@
+// Copyright (c) ShuaiHua Du. All rights reserved.
+
+namespace PeonyAI;
+
+/// <summary>
+/// 表示任务生成或更新了可预览成果的事件。
+/// </summary>
+/// <param name="Artifact">获取生成的成果元数据。</param>
+public sealed record ArtifactProducedEvent(ArtifactInfo Artifact) : AgentRunEvent;

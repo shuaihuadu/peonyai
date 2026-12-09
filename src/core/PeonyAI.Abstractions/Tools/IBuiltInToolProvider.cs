@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Tools;
+namespace PeonyAI;
 
 /// <summary>
 /// 定义系统内置工具的扩展注册契约。

@@ -1,0 +1,5 @@
+// Copyright (c) ShuaiHua Du. All rights reserved.
+
+global using System.Runtime.CompilerServices;
+global using System.Text.Json;
+global using Microsoft.Extensions.DependencyInjection;

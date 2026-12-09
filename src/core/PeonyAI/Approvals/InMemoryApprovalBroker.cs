@@ -1,9 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using System.Collections.Concurrent;
-using PeonyAI.Abstractions.Approvals;
-
-namespace PeonyAI.Approvals;
+namespace PeonyAI;
 
 /// <summary>
 /// 基于内存等待队列实现的人机确认审批代理。

@@ -1,8 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using System.Collections.Concurrent;
-
-namespace PeonyAI.Models;
+namespace PeonyAI;
 
 /// <summary>
 /// 基于进程内线程安全字典实现的模型密钥存储，避免密钥落入 SQLite 或明文配置文件。
@@ -12,16 +10,16 @@ public sealed class InMemoryModelSecretStore : IModelSecretStore
     private readonly ConcurrentDictionary<string, string> _secrets = new(StringComparer.OrdinalIgnoreCase);
 
     /// <inheritdoc />
-    public void SetSecret(string providerId, string? apiKey)
+    public void SetSecret(string providerId, string? secret)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
-        if (string.IsNullOrWhiteSpace(apiKey))
+        if (string.IsNullOrWhiteSpace(secret))
         {
             this._secrets.TryRemove(providerId, out _);
             return;
         }
 
-        this._secrets[providerId] = apiKey.Trim();
+        this._secrets[providerId] = secret.Trim();
     }
 
     /// <inheritdoc />

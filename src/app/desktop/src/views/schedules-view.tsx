@@ -2,16 +2,24 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { resources } from "../shared/i18n/resources";
 import { hostClient } from "../shared/network/host-client";
+import {
+  formatDateTime,
+  getSystemTimeZone,
+  getTimeZoneOptions,
+} from "../shared/time/format";
 import { useAppStore, type SchedulesSection } from "../stores/app-store";
 
 export function SchedulesView() {
   const queryClient = useQueryClient();
   const { locale, schedulesSection, setSchedulesSection, showToast } = useAppStore();
   const t = resources[locale];
+  const systemTimeZone = getSystemTimeZone();
+  const timeZoneOptions = getTimeZoneOptions(t.schedules.systemTimeZone);
 
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [cadence, setCadence] = useState("每天 09:00");
+  const [timeZoneId, setTimeZoneId] = useState(systemTimeZone);
   const [agentId, setAgentId] = useState("peony");
   const [folderId, setFolderId] = useState("");
   const [prompt, setPrompt] = useState("");
@@ -28,7 +36,7 @@ export function SchedulesView() {
     ...(agentsQuery.data?.adapters ?? [])
       .filter((a) => a.availability.isAvailable)
       .map((a) => ({ id: a.descriptor.id, name: a.descriptor.displayName })),
-    ...(agentsQuery.data?.customAgents ?? []).map((a) => ({ id: a.id, name: a.name })),
+    ...(agentsQuery.data?.userDefinedAgents ?? []).map((a) => ({ id: a.id, name: a.name })),
   ];
 
   const filtered =
@@ -44,6 +52,21 @@ export function SchedulesView() {
     { id: "paused", label: t.schedules.navPaused },
     { id: "history", label: t.schedules.navHistory },
   ];
+
+  const handleAddScheduleFolder = async () => {
+    try {
+      const picked = window.peonyai?.selectDirectory
+        ? await window.peonyai.selectDirectory()
+        : window.prompt("请输入本地文件夹绝对路径")?.trim() || null;
+      if (!picked) return;
+      const added = await hostClient.addFolder(picked);
+      await queryClient.invalidateQueries({ queryKey: ["folders"] });
+      setFolderId(added.id);
+      showToast(`已绑定并选中文件夹：${added.name}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err));
+    }
+  };
 
   const handleSave = async () => {
     const targetFolderId = folderId || folders[0]?.id;
@@ -61,6 +84,7 @@ export function SchedulesView() {
         prompt: prompt.trim(),
         enabled: true,
         lastRunSummary: null,
+        timeZoneId: timeZoneId || systemTimeZone,
       });
       setName("");
       setPrompt("");
@@ -113,7 +137,7 @@ export function SchedulesView() {
                     <div>
                       <h4>{run.scheduleId}</h4>
                       <p>
-                        {new Date(run.executedAt).toLocaleString()} · {run.summary}
+                        {formatDateTime(run.executedAt, locale)} · {run.summary}
                       </p>
                     </div>
                     <span className="badge badge-added">{run.status}</span>
@@ -167,6 +191,20 @@ export function SchedulesView() {
                       </select>
                     </div>
                     <div className="form-field">
+                      <label>{t.schedules.timeZoneLabel}</label>
+                      <select
+                        className="form-select"
+                        value={timeZoneId}
+                        onChange={(e) => setTimeZoneId(e.target.value)}
+                      >
+                        {timeZoneOptions.map((tz) => (
+                          <option key={tz.id} value={tz.id}>
+                            {tz.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="form-field">
                       <label>使用的智能体</label>
                       <select
                         className="form-select"
@@ -182,17 +220,27 @@ export function SchedulesView() {
                     </div>
                     <div className="form-field">
                       <label>目标文件夹</label>
-                      <select
-                        className="form-select"
-                        value={folderId || folders[0]?.id || ""}
-                        onChange={(e) => setFolderId(e.target.value)}
-                      >
-                        {folders.map((f) => (
-                          <option key={f.id} value={f.id}>
-                            {f.name}
-                          </option>
-                        ))}
-                      </select>
+                      <div className="path-add-bar">
+                        <select
+                          className="form-select"
+                          value={folderId || folders[0]?.id || ""}
+                          onChange={(e) => setFolderId(e.target.value)}
+                        >
+                          {folders.length === 0 && <option value="">尚未绑定文件夹</option>}
+                          {folders.map((f) => (
+                            <option key={f.id} value={f.id}>
+                              {f.name}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          className="btn-secondary"
+                          type="button"
+                          onClick={() => void handleAddScheduleFolder()}
+                        >
+                          选择目录
+                        </button>
+                      </div>
                     </div>
                   </div>
                   <div className="form-field">
@@ -226,6 +274,7 @@ export function SchedulesView() {
                           <span className={`badge ${sch.enabled ? "badge-added" : "badge-restored"}`}>
                             {sch.cadence}
                           </span>
+                          <span className="mini-pill">{sch.timeZoneId || systemTimeZone}</span>
                           <span className="mini-pill">{sch.agentId}</span>
                           {folder && <span className="mini-pill">{folder.name}</span>}
                         </div>

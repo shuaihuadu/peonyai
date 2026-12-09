@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const desktopDir = resolve(scriptDir, "..");
 const repoRoot = resolve(desktopDir, "../../..");
-const hostProject = join(repoRoot, "src", "core", "PeonyAI", "PeonyAI.csproj");
+const hostProject = join(repoRoot, "src", "webapi", "PeonyAI.Api", "PeonyAI.Api.csproj");
 const outputDir = join(desktopDir, "resources", "local-host");
 
 function inferDefaultRid() {
@@ -59,7 +59,7 @@ execFileSync(
   { stdio: "inherit", cwd: repoRoot },
 );
 
-const expectedExe = join(outputDir, rid.startsWith("win-") ? "PeonyAI.exe" : "PeonyAI");
+const expectedExe = join(outputDir, rid.startsWith("win-") ? "PeonyAI.Api.exe" : "PeonyAI.Api");
 if (!existsSync(expectedExe)) {
   console.error(`Expected published host binary not found: ${expectedExe}`);
   process.exit(1);

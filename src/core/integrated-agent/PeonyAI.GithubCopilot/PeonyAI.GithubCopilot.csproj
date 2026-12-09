@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>PeonyAI.GithubCopilot</RootNamespace>
+    <AssemblyName>PeonyAI.GithubCopilot</AssemblyName>
+    <NoWarn>$(NoWarn);MCPSDK001</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Copilot.SDK" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\PeonyAI.Abstractions\PeonyAI.Abstractions.csproj" />
+  </ItemGroup>
+
+  <Target Name="EnsureCopilotRuntimeAssetsAreCurrent" AfterTargets="_RegisterCopilotCliForCopy">
+    <ItemGroup>
+      <ContentWithTargetPath Update="@(ContentWithTargetPath)"
+                             Condition="$([System.String]::Copy('%(ContentWithTargetPath.TargetPath)').Replace('\', '/').StartsWith('runtimes/'))"
+                             CopyToOutputDirectory="Always"
+                             CopyToPublishDirectory="Always" />
+    </ItemGroup>
+  </Target>
+
+</Project>

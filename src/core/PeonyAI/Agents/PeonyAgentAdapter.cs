@@ -1,0 +1,247 @@
+// Copyright (c) ShuaiHua Du. All rights reserved.
+
+namespace PeonyAI;
+
+/// <summary>
+/// 基于 Microsoft Agent Framework（MAF）的默认内置 Peony Agent 适配器，同时承载用户在应用内设计的自定义 Agent。
+/// </summary>
+/// <param name="store">工作空间持久化契约。</param>
+/// <param name="chatClientFactory">多模型 Provider 客户端工厂。</param>
+/// <param name="fileGuard">文件夹边界保护与备份服务。</param>
+/// <param name="approvalBroker">人机确认审批代理。</param>
+/// <param name="skillScanner">本机多路径技能扫描器。</param>
+/// <param name="timeProvider">可选时钟提供器；为空时使用系统时钟。</param>
+public sealed class PeonyAgentAdapter(
+    IWorkspaceStore store,
+    ChatClientFactory chatClientFactory,
+    IWorkspaceFileGuard fileGuard,
+    IApprovalBroker approvalBroker,
+    SkillDirectoryScanner skillScanner,
+    TimeProvider? timeProvider = null) : IAgentAdapter
+{
+    private const int MaxContextFileBytes = 32 * 1024;
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
+
+    private static readonly AgentDescriptor descriptorInstance = new(
+        "peony",
+        "Peony",
+        "默认内置智能体，基于 Microsoft Agent Framework 实现",
+        AgentOrigin.Builtin,
+        "#5a45c6",
+        new AgentCapabilities(true, true, true, true));
+
+    /// <inheritdoc />
+    public AgentDescriptor Descriptor => descriptorInstance;
+
+    /// <inheritdoc />
+    public Task<AgentAvailability> CheckAvailabilityAsync(CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(new AgentAvailability(true, typeof(HarnessAgent).Assembly.GetName().Version?.ToString(), "Ready"));
+    }
+
+    /// <inheritdoc />
+    public async IAsyncEnumerable<AgentRunEvent> RunAsync(
+        AgentRunRequest request,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        IReadOnlyList<ModelProviderConfig> providers = await store.ListModelProvidersAsync(cancellationToken).ConfigureAwait(false);
+        ModelProviderConfig? provider = ResolveProvider(providers, request.ModelProviderId);
+        if (provider is null)
+        {
+            yield return new RunFailedEvent(
+                "model_provider_missing",
+                "No enabled model provider is configured. Please add an OpenAI, Claude Messages, or compatible provider in Settings.");
+            yield break;
+        }
+
+        string agentName = request.UserDefinedAgent?.Name ?? this.Descriptor.DisplayName;
+        string modelId = string.IsNullOrWhiteSpace(request.ModelId) ? provider.DefaultModel : request.ModelId.Trim();
+
+        yield return new StepUpdatedEvent(
+            "peony-prepare",
+            $"已准备 {agentName}（{provider.Name} · {modelId}）",
+            $"Folder: {request.FolderPath}",
+            true);
+
+        using IChatClient? chatClient = this.TryCreateClient(provider, modelId, out string? clientError);
+        if (chatClient is null)
+        {
+            yield return new RunFailedEvent("model_client_error", clientError ?? "Failed to create model client.");
+            yield break;
+        }
+
+        IReadOnlyList<SkillDescriptor> activeSkills = await this.LoadActiveSkillsAsync(request, cancellationToken).ConfigureAwait(false);
+        string instructions = this.BuildInstructions(request, activeSkills);
+        string userPrompt = await BuildPromptWithContextFilesAsync(request, cancellationToken).ConfigureAwait(false);
+
+        Channel<AgentRunEvent> eventChannel = Channel.CreateUnbounded<AgentRunEvent>();
+        PeonyFolderTools folderTools = new(request, fileGuard, approvalBroker, evt => eventChannel.Writer.TryWrite(evt));
+        IList<AITool> tools = folderTools.CreateTools();
+
+        Task runTask = Task.Run(
+            async () =>
+            {
+                try
+                {
+                    HarnessAgent mafAgent = new(chatClient, new HarnessAgentOptions
+                    {
+                        Name = agentName,
+                        ChatOptions = new ChatOptions { Instructions = instructions, Tools = tools },
+                        DisableFileMemory = true,
+                        DisableWebSearch = true,
+                        DisableAgentModeProvider = true,
+                        DisableAgentSkillsProvider = true,
+                    });
+                    await foreach (AgentResponseUpdate update in mafAgent.RunStreamingAsync(userPrompt, cancellationToken: cancellationToken).ConfigureAwait(false))
+                    {
+                        if (!string.IsNullOrEmpty(update.Text))
+                        {
+                            eventChannel.Writer.TryWrite(new TextDeltaEvent(update.Text));
+                        }
+                    }
+
+                    eventChannel.Writer.TryWrite(new RunCompletedEvent("Completed"));
+                }
+                catch (OperationCanceledException)
+                {
+                    eventChannel.Writer.TryWrite(new RunFailedEvent("cancelled", "Task execution was cancelled."));
+                }
+                catch (Exception ex)
+                {
+                    eventChannel.Writer.TryWrite(new RunFailedEvent("agent_execution_error", ex.Message));
+                }
+                finally
+                {
+                    eventChannel.Writer.TryComplete();
+                }
+            },
+            CancellationToken.None);
+
+        await foreach (AgentRunEvent evt in eventChannel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+        {
+            yield return evt;
+        }
+
+        await runTask.ConfigureAwait(false);
+    }
+
+    private async Task<IReadOnlyList<SkillDescriptor>> LoadActiveSkillsAsync(
+        AgentRunRequest request,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<SkillDescriptor> all = await skillScanner.ScanAsync(cancellationToken).ConfigureAwait(false);
+        IEnumerable<SkillDescriptor> enabled = all.Where(static s => s.Enabled);
+        if (request.UserDefinedAgent?.SkillIds is { Count: > 0 } allowedIds)
+        {
+            HashSet<string> allowed = new(allowedIds, StringComparer.OrdinalIgnoreCase);
+            enabled = enabled.Where(s => allowed.Contains(s.Id));
+        }
+
+        return enabled.Take(20).ToList();
+    }
+
+    private IChatClient? TryCreateClient(ModelProviderConfig provider, string modelId, out string? errorMessage)
+    {
+        try
+        {
+            errorMessage = null;
+            return chatClientFactory.CreateClient(provider, modelId, useResponses: true);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+            return null;
+        }
+    }
+
+    private static ModelProviderConfig? ResolveProvider(IReadOnlyList<ModelProviderConfig> providers, string? requestedProviderId)
+    {
+        if (!string.IsNullOrWhiteSpace(requestedProviderId))
+        {
+            ModelProviderConfig? exact = providers.FirstOrDefault(p =>
+                p.Enabled && string.Equals(p.Id, requestedProviderId, StringComparison.OrdinalIgnoreCase));
+            if (exact is not null)
+            {
+                return exact;
+            }
+        }
+
+        return providers.FirstOrDefault(static p => p.Enabled);
+    }
+
+    private string BuildInstructions(AgentRunRequest request, IReadOnlyList<SkillDescriptor> activeSkills)
+    {
+        StringBuilder builder = new();
+        builder.AppendLine("You are Peony, a helpful desktop AI agent assisting the user with files, documents, spreadsheets, scripts, and research.");
+        builder.AppendLine($"Current local time: {TimeZoneResolver.FormatLocalTimeContext(this._timeProvider.GetUtcNow())}");
+        builder.AppendLine($"Current working folder: {request.FolderPath}");
+        builder.AppendLine($"Execution mode: {request.ExecutionMode}");
+
+        if (!string.IsNullOrWhiteSpace(request.ProfileContext))
+        {
+            builder.AppendLine($"User profile and preferences: {request.ProfileContext}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.UserDefinedAgent?.Instructions))
+        {
+            builder.AppendLine("User-defined agent instructions:");
+            builder.AppendLine(request.UserDefinedAgent.Instructions);
+        }
+
+        if (activeSkills.Count > 0)
+        {
+            builder.AppendLine("Available local skills:");
+            foreach (SkillDescriptor skill in activeSkills)
+            {
+                builder.AppendLine($"- {skill.Name}: {skill.Description}");
+            }
+        }
+
+        return builder.ToString().Trim();
+    }
+
+    private static async Task<string> BuildPromptWithContextFilesAsync(AgentRunRequest request, CancellationToken cancellationToken)
+    {
+        if (request.ContextFiles is null || request.ContextFiles.Count == 0)
+        {
+            return request.Prompt;
+        }
+
+        StringBuilder builder = new();
+        builder.AppendLine("Referenced files from the current folder:");
+        foreach (string relativePath in request.ContextFiles)
+        {
+            try
+            {
+                string safePath = FileGuardService.ResolveSafePath(request.FolderPath, relativePath);
+                if (!File.Exists(safePath))
+                {
+                    continue;
+                }
+
+                FileInfo info = new(safePath);
+                if (info.Length > MaxContextFileBytes)
+                {
+                    builder.AppendLine($"- {relativePath} (omitted: file size {info.Length} bytes exceeds inline preview limit)");
+                    continue;
+                }
+
+                string content = await File.ReadAllTextAsync(safePath, cancellationToken).ConfigureAwait(false);
+                builder.AppendLine($"--- {relativePath} ---");
+                builder.AppendLine(content);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Ignore any out-of-bounds context path.
+            }
+        }
+
+        builder.AppendLine();
+        builder.AppendLine("User request:");
+        builder.Append(request.Prompt);
+        return builder.ToString();
+    }
+}

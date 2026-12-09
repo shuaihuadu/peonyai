@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Tools;
+namespace PeonyAI;
 
 /// <summary>
 /// 描述系统内置工具的元数据与开关状态。

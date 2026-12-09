@@ -24,19 +24,31 @@ Peony AI 是一款跨平台桌面 **AI Agent 应用**（支持 **Windows、Linux
 
 ```text
 src/
-├── app/desktop/                # Electron + React 桌面客户端
+├── app/
+│   ├── desktop/                # Electron + React 桌面客户端
+│   └── PeonyAI.AppHost/         # Aspire 开发编排（API + Electron，不参与发布）
+├── webapi/
+│   └── PeonyAI.Api/            # ASP.NET Core 可执行宿主：HTTP/SSE、鉴权与依赖装配
 └── core/
     ├── PeonyAI.Abstractions/   # 纯抽象层：IAgentAdapter、统一事件流、审批、内置 Tools、Skills、MCP 契约
-    ├── PeonyAI/                # .NET 11 本地宿主、MAF 内置 Peony Agent、模型 Provider、SQLite、定时调度
-    ├── PeonyAI.Codex/          # Codex 运行时适配器（仅依赖 PeonyAI.Abstractions）
-    ├── PeonyAI.ClaudeCode/     # Claude Code 运行时适配器（仅依赖 PeonyAI.Abstractions）
-    ├── PeonyAI.GithubCopilot/  # GitHub Copilot 运行时适配器（仅依赖 PeonyAI.Abstractions）
-    ├── PeonyAI.PiAgent/        # Pi Agent 运行时适配器（仅依赖 PeonyAI.Abstractions）
-    └── PeonyAI.Antigravity/    # Google Antigravity 运行时适配器（仅依赖 PeonyAI.Abstractions）
+    ├── PeonyAI/                # 核心类库：MAF 内置 Peony Agent、模型 Provider、SQLite、定时调度
+    ├── PeonyAI.AgentClientProtocol/  # 共享 Agent Client Protocol 支持
+    ├── integrated-agent/       # 外部运行时适配器
+    │   ├── PeonyAI.Antigravity/
+    │   ├── PeonyAI.ClaudeCode/
+    │   ├── PeonyAI.Codex/
+    │   ├── PeonyAI.GithubCopilot/
+    │   └── PeonyAI.PiAgent/
+    └── persistence/            # EF Core 共享仓储与数据库 Provider
+        ├── PeonyAI.EntityFrameworkCore/
+        ├── PeonyAI.EntityFrameworkCore.PostgreSql/
+        ├── PeonyAI.EntityFrameworkCore.Sqlite/
+        └── PeonyAI.EntityFrameworkCore.SqlServer/
 ```
 
 ### 依赖规则
 
+- **API 与核心隔离**：`PeonyAI.Api` 引用 `PeonyAI` 并装配外部运行时适配器；`PeonyAI` 仅引用 `PeonyAI.Abstractions`，不反向引用 API 或外部适配器，不依赖 ASP.NET Core。HTTP 请求 DTO、Controller 与协议兼容响应桥接只放在 API 项目。
 - **单向依赖**：外部运行时适配器（`PeonyAI.Codex`、`PeonyAI.ClaudeCode`、`PeonyAI.GithubCopilot`、`PeonyAI.PiAgent`、`PeonyAI.Antigravity` 等）只能引用 `PeonyAI.Abstractions`，禁止反向引用 `PeonyAI` 或互相引用。
 - **MAF 隔离**：`Microsoft.Agents.AI.*` 仅存在于 `PeonyAI` 内置 Agent 模块，不泄漏到 `PeonyAI.Abstractions` 或外部适配器。
 - **进程与安全边界**：内嵌本地宿主仅监听 `127.0.0.1` 随机端口并校验 `X-PeonyAI-Token`；Electron 保持 `contextIsolation: true`、`nodeIntegration: false`、`sandbox: true`。

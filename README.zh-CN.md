@@ -25,14 +25,14 @@ Peony AI 是一款跨平台桌面 **AI Agent 应用**，支持 **Windows、Linux
 ```text
 src/
 ├── app/desktop/                # Electron + React 19 + Vite + TypeScript 桌面端
+├── webapi/
+│   └── PeonyAI.Api/            # ASP.NET Core 可执行宿主：HTTP/SSE、鉴权与依赖装配
 └── core/
     ├── PeonyAI.Abstractions/   # 核心抽象层（IAgentAdapter、事件流、审批、内置 Tools、Skills、MCP）
-    ├── PeonyAI/                # .NET 11 本地宿主、内置 Peony Agent (MAF)、模型 Provider、SQLite、定时调度
-    ├── PeonyAI.Codex/          # Codex 运行时适配器（规划中）
-    ├── PeonyAI.ClaudeCode/     # Claude Code 运行时适配器（规划中）
-    ├── PeonyAI.GithubCopilot/  # GitHub Copilot 运行时适配器（规划中）
-    ├── PeonyAI.PiAgent/        # Pi Agent 运行时适配器（规划中）
-    └── PeonyAI.Antigravity/    # Google Antigravity 运行时适配器（规划中）
+    ├── PeonyAI/                # 核心类库：内置 Peony Agent (MAF)、模型 Provider、SQLite、定时调度
+    ├── PeonyAI.AgentClientProtocol/  # 共享 Agent Client Protocol 支持
+    ├── integrated-agent/       # Antigravity、Claude Code、Codex、GitHub Copilot 和 Pi Agent 适配器
+    └── persistence/            # EF Core 共享仓储与 PostgreSQL、SQLite、SQL Server Provider
 ```
 
 详细文档：

@@ -1,12 +1,20 @@
 import { contextBridge, ipcRenderer } from "electron";
 
 const api = {
-    platform: process.platform,
+  platform: process.platform,
     getAppMetadata: () => ipcRenderer.invoke("peonyai:app-metadata"),
     getHostConnection: () => ipcRenderer.invoke("peonyai:host-connection"),
-    selectDirectory: () => ipcRenderer.invoke("peonyai:select-directory"),
+    selectDirectory: (defaultPath?: string) => ipcRenderer.invoke("peonyai:select-directory", defaultPath),
+  selectPath: (options?: {
+    mode?: "file" | "directory" | "any";
+    defaultPath?: string;
+    title?: string;
+  }) =>
+        ipcRenderer.invoke("peonyai:select-path", options),
     openPath: (targetPath: string) => ipcRenderer.invoke("peonyai:open-path", targetPath),
     openExternal: (url: string) => ipcRenderer.invoke("peonyai:open-external", url),
+  isSecureStorageAvailable: () =>
+    ipcRenderer.invoke("peonyai:secret-available"),
     saveSecret: (key: string, value: string) => ipcRenderer.invoke("peonyai:secret-save", key, value),
     loadAllSecrets: () => ipcRenderer.invoke("peonyai:secret-load-all"),
     deleteSecret: (key: string) => ipcRenderer.invoke("peonyai:secret-delete", key),

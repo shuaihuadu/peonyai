@@ -1,12 +1,7 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using PeonyAI.Abstractions.Agents;
-using PeonyAI.Abstractions.Extensions;
 using PeonyAI.ClaudeCode;
 using PeonyAI.Codex;
-using PeonyAI.Extensions;
-using PeonyAI.Scheduling;
-using PeonyAI.Storage;
 
 namespace PeonyAI.Tests;
 
@@ -139,5 +134,163 @@ public sealed class ExtensionsAndSchedulingTests
         Assert.IsTrue(claudeEvents.OfType<StepUpdatedEvent>().Any());
         Assert.AreEqual("th-99", codexThreadEvents.OfType<SessionBoundEvent>().Single().ExternalSessionId);
         Assert.AreEqual("Done by Codex", codexMsgEvents.OfType<TextDeltaEvent>().Single().Delta);
+    }
+
+    [TestMethod]
+    public void CodexAppServer_ReplayFramesBindThreadStreamDeltaAndExtractApprovalRequest()
+    {
+        // Arrange
+        string[] transcript =
+        [
+            """{"jsonrpc":"2.0","id":2,"result":{"thread":{"id":"thr-100"}}}""",
+            """{"jsonrpc":"2.0","method":"item/agentMessage/delta","params":{"delta":"Planning edits..."}}""",
+            """{"jsonrpc":"2.0","id":42,"method":"item/commandExecution/requestApproval","params":{"command":"python clean.py"}}""",
+            """{"jsonrpc":"2.0","method":"item/completed","params":{"item":{"type":"fileChange"}}}""",
+            """{"jsonrpc":"2.0","method":"turn/completed","params":{"status":"completed"}}""",
+        ];
+
+        // Act
+        List<AgentRunEvent> allEvents = [];
+        string? capturedThread = null;
+        CodexApprovalPrompt? capturedApproval = null;
+
+        foreach (string line in transcript)
+        {
+            CodexAppServerFrame frame = CodexAgentAdapter.ParseAppServerMessage(line);
+            allEvents.AddRange(frame.Events);
+            capturedThread ??= frame.ThreadId;
+            capturedApproval ??= frame.PendingApproval;
+        }
+
+        // Assert
+        Assert.AreEqual("thr-100", capturedThread);
+        Assert.AreEqual("Planning edits...", allEvents.OfType<TextDeltaEvent>().Single().Delta);
+        Assert.IsNotNull(capturedApproval);
+        Assert.AreEqual(42L, capturedApproval.JsonRpcId);
+        Assert.IsTrue(capturedApproval.Preview.Contains("python clean.py", StringComparison.Ordinal));
+        Assert.IsTrue(allEvents.OfType<StepUpdatedEvent>().Any());
+        Assert.IsTrue(allEvents.OfType<RunCompletedEvent>().Any());
+    }
+
+    [TestMethod]
+    public async Task RuntimeEnvironmentService_DetectsCoreRuntimesAndPersistsCustomPathsAsync()
+    {
+        // Arrange
+        RuntimeEnvironmentService service = new(this._store);
+
+        // Act
+        IReadOnlyList<RuntimeEnvironmentStatus> detected = await service.DetectAllAsync().ConfigureAwait(false);
+        RuntimeEnvironmentStatus? updated = await service.SetCustomPathAsync("java", "/custom/jdk/bin/java").ConfigureAwait(false);
+        string resolvedJava = await service.ResolveExecutableAsync("java").ConfigureAwait(false);
+        RuntimeEnvironmentStatus? cleared = await service.SetCustomPathAsync("java", null).ConfigureAwait(false);
+
+        // Assert
+        Assert.AreEqual(6, detected.Count);
+        Assert.IsTrue(detected.Any(static e => e.Id == "dotnet" && e.IsAvailable));
+        Assert.IsNotNull(updated);
+        Assert.AreEqual("/custom/jdk/bin/java", updated.CustomPath);
+        Assert.AreEqual("/custom/jdk/bin/java", resolvedJava);
+        Assert.IsNotNull(cleared);
+        Assert.IsNull(cleared.CustomPath);
+    }
+
+    [TestMethod]
+    public void ScheduleCadenceMatcher_MatchesEnglishWeeklyAndMonthlyCadences()
+    {
+        // Arrange
+        DateTimeOffset fridayEvening = new(2026, 12, 11, 17, 30, 0, TimeSpan.Zero);
+        DateTimeOffset mondayMorning = new(2026, 12, 7, 9, 0, 0, TimeSpan.Zero);
+        DateTimeOffset firstOfMonth = new(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+
+        // Act & Assert
+        Assert.IsTrue(ScheduleCadenceMatcher.IsDueAt("Daily 17:30", fridayEvening));
+        Assert.IsTrue(ScheduleCadenceMatcher.IsDueAt("Weekdays 09:00", mondayMorning));
+        Assert.IsTrue(ScheduleCadenceMatcher.IsDueAt("Weekly Fri 17:30", fridayEvening));
+        Assert.IsTrue(ScheduleCadenceMatcher.IsDueAt("Weekly Monday 09:00", mondayMorning));
+        Assert.IsFalse(ScheduleCadenceMatcher.IsDueAt("Weekly Monday 17:30", fridayEvening));
+        Assert.IsTrue(ScheduleCadenceMatcher.IsDueAt("Monthly 1st 10:00", firstOfMonth));
+        Assert.IsTrue(ScheduleCadenceMatcher.IsDueAt("Monthly 1 10:00", firstOfMonth));
+    }
+
+    [TestMethod]
+    public async Task ScheduleRunnerService_EvaluatesSchedulesInTheirConfiguredIanaTimeZonesAndDeduplicatesDstFallbackAsync()
+    {
+        // Arrange
+        FolderInfo folder = await this._store.UpsertFolderAsync(this._tempRoot, "tz-test").ConfigureAwait(false);
+        await this._store.UpsertScheduleAsync(new ScheduleDefinition(
+            "sch-ny",
+            "New York Morning",
+            "Daily 09:00",
+            "peony",
+            folder.Id,
+            "Run NY brief",
+            true,
+            null,
+            DateTimeOffset.UtcNow,
+            "America/New_York")).ConfigureAwait(false);
+        await this._store.UpsertScheduleAsync(new ScheduleDefinition(
+            "sch-sh",
+            "Shanghai Morning",
+            "Daily 09:00",
+            "peony",
+            folder.Id,
+            "Run Shanghai brief",
+            true,
+            null,
+            DateTimeOffset.UtcNow,
+            "Asia/Shanghai")).ConfigureAwait(false);
+        await this._store.UpsertScheduleAsync(new ScheduleDefinition(
+            "sch-dst",
+            "NY DST Fallback",
+            "Daily 01:30",
+            "peony",
+            folder.Id,
+            "Run DST check",
+            true,
+            null,
+            DateTimeOffset.UtcNow,
+            "America/New_York")).ConfigureAwait(false);
+
+        AgentRegistry registry = new([]);
+        ScheduleExecutor executor = new(this._store, registry);
+        using ScheduleRunnerService runner = new(this._store, executor);
+
+        // 2026-12-09 14:00:00Z = 09:00 EST (America/New_York) = 22:00 CST (Asia/Shanghai)
+        DateTimeOffset nyMorningUtc = new(2026, 12, 9, 14, 0, 0, TimeSpan.Zero);
+
+        // 2026-11-01 is US DST fall-back day:
+        // 05:30:00Z = 01:30 EDT (-04:00), 06:30:00Z = 01:30 EST (-05:00)
+        DateTimeOffset dstFirstOccurrenceUtc = new(2026, 11, 1, 5, 30, 0, TimeSpan.Zero);
+        DateTimeOffset dstSecondOccurrenceUtc = new(2026, 11, 1, 6, 30, 0, TimeSpan.Zero);
+
+        // Act
+        IReadOnlyList<ScheduleDefinition> persisted = await this._store.ListSchedulesAsync().ConfigureAwait(false);
+        IReadOnlyList<string> triggeredAtNyMorning = await runner.TickAsync(nyMorningUtc).ConfigureAwait(false);
+        IReadOnlyList<string> triggeredFirstDst = await runner.TickAsync(dstFirstOccurrenceUtc).ConfigureAwait(false);
+        IReadOnlyList<string> triggeredSecondDst = await runner.TickAsync(dstSecondOccurrenceUtc).ConfigureAwait(false);
+
+        // Assert
+        Assert.AreEqual("America/New_York", persisted.Single(static s => s.Id == "sch-ny").TimeZoneId);
+        Assert.AreEqual(1, triggeredAtNyMorning.Count);
+        Assert.AreEqual("sch-ny", triggeredAtNyMorning[0]);
+        Assert.AreEqual(1, triggeredFirstDst.Count);
+        Assert.AreEqual("sch-dst", triggeredFirstDst[0]);
+        Assert.AreEqual(0, triggeredSecondDst.Count);
+    }
+
+    [TestMethod]
+    public void TimeZoneResolver_FormatsContextWithOffsetAndIanaId()
+    {
+        // Arrange
+        DateTimeOffset utcInstant = new(2026, 12, 9, 5, 45, 0, TimeSpan.Zero);
+        TimeZoneInfo tokyo = TimeZoneResolver.ResolveTimeZone("Asia/Tokyo");
+
+        // Act
+        string formatted = TimeZoneResolver.FormatLocalTimeContext(utcInstant, tokyo);
+
+        // Assert
+        Assert.IsTrue(TimeZoneResolver.IsValidTimeZoneId("Asia/Tokyo"));
+        Assert.IsFalse(TimeZoneResolver.IsValidTimeZoneId("Mars/Olympus_Mons"));
+        Assert.AreEqual("2026-12-09 14:45:00 +09:00 (Asia/Tokyo)", formatted);
     }
 }

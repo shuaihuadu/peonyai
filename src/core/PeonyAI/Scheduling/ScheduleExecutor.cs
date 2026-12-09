@@ -1,21 +1,17 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using System.Text;
-using PeonyAI.Abstractions.Agents;
-using PeonyAI.Abstractions.Extensions;
-using PeonyAI.Abstractions.Folders;
-using PeonyAI.Abstractions.Profiles;
-using PeonyAI.Agents;
-using PeonyAI.Storage;
-
-namespace PeonyAI.Scheduling;
+namespace PeonyAI;
 
 /// <summary>
 /// 执行单条定时任务计划并将结果摘要持久化到 `schedule_runs` 表。
 /// </summary>
-/// <param name="store">本地 SQLite 存储。</param>
+/// <param name="store">工作空间持久化契约。</param>
 /// <param name="agentRegistry">智能体适配器注册表。</param>
-public sealed class ScheduleExecutor(PeonySqliteStore store, AgentRegistry agentRegistry)
+/// <param name="environmentResolver">可选的外部运行时环境变量解析器。</param>
+public sealed class ScheduleExecutor(
+    IWorkspaceStore store,
+    AgentRegistry agentRegistry,
+    ExternalAgentEnvironmentResolver? environmentResolver = null)
 {
     /// <summary>
     /// 立即执行指定定时任务计划。
@@ -39,10 +35,10 @@ public sealed class ScheduleExecutor(PeonySqliteStore store, AgentRegistry agent
                 cancellationToken).ConfigureAwait(false);
         }
 
-        IReadOnlyList<CustomAgentDefinition> customAgents = await store.ListCustomAgentsAsync(cancellationToken).ConfigureAwait(false);
-        CustomAgentDefinition? customAgent = customAgents.FirstOrDefault(a =>
+        IReadOnlyList<UserDefinedAgent> userDefinedAgents = await store.ListUserDefinedAgentsAsync(cancellationToken).ConfigureAwait(false);
+        UserDefinedAgent? userDefinedAgent = userDefinedAgents.FirstOrDefault(a =>
             string.Equals(a.Id, schedule.AgentId, StringComparison.OrdinalIgnoreCase));
-        IAgentAdapter? adapter = agentRegistry.FindById(customAgent is not null ? "peony" : schedule.AgentId)
+        IAgentAdapter? adapter = agentRegistry.FindById(userDefinedAgent is not null ? "peony" : schedule.AgentId)
             ?? agentRegistry.FindById("peony");
         if (adapter is null)
         {
@@ -63,17 +59,17 @@ public sealed class ScheduleExecutor(PeonySqliteStore store, AgentRegistry agent
             folder.Id,
             $"[定时] {schedule.Name}",
             schedule.AgentId,
-            ExecutionMode.AutoHandle,
+            AgentExecutionMode.AutoHandle,
             cancellationToken).ConfigureAwait(false);
 
         AgentRunRequest request = new(
             task.Id,
             folder.Path,
             schedule.Prompt,
-            ExecutionMode.AutoHandle,
-            customAgent?.ModelProviderId,
-            customAgent?.ModelId,
-            customAgent,
+            AgentExecutionMode.AutoHandle,
+            userDefinedAgent?.ModelProviderId,
+            userDefinedAgent?.ModelId,
+            userDefinedAgent,
             profileContext);
 
         StringBuilder output = new();
@@ -82,7 +78,19 @@ public sealed class ScheduleExecutor(PeonySqliteStore store, AgentRegistry agent
 
         try
         {
-            await foreach (AgentRunEvent evt in adapter.RunAsync(request, cancellationToken).ConfigureAwait(false))
+            AgentRunRequest effectiveRequest = request;
+            if (environmentResolver is not null)
+            {
+                IReadOnlyDictionary<string, string>? envVars = await environmentResolver
+                    .ResolveAsync(adapter.Descriptor.Id, request, cancellationToken)
+                    .ConfigureAwait(false);
+                if (envVars is not null)
+                {
+                    effectiveRequest = request with { EnvironmentVariables = envVars };
+                }
+            }
+
+            await foreach (AgentRunEvent evt in adapter.RunAsync(effectiveRequest, cancellationToken).ConfigureAwait(false))
             {
                 if (evt is TextDeltaEvent delta)
                 {

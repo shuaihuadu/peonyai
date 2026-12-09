@@ -1,9 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using System.Collections.Concurrent;
-using PeonyAI.Abstractions.Tools;
-
-namespace PeonyAI.Tools;
+namespace PeonyAI;
 
 /// <summary>
 /// 管理系统内置工具的注册与开关状态，供后续迭代逐步扩展具体内置工具。
@@ -21,9 +18,7 @@ public sealed class BuiltInToolRegistry(IEnumerable<IBuiltInToolProvider> provid
     /// <returns>按名称排序的内置工具描述集合。</returns>
     public IReadOnlyList<BuiltInToolDescriptor> ListTools()
     {
-        return this._tools.Values
-            .OrderBy(static tool => tool.Name, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        return [.. this._tools.Values.OrderBy(static tool => tool.Name, StringComparer.OrdinalIgnoreCase)];
     }
 
     /// <summary>

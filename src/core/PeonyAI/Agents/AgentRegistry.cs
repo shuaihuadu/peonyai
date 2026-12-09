@@ -1,8 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using PeonyAI.Abstractions.Agents;
-
-namespace PeonyAI.Agents;
+namespace PeonyAI;
 
 /// <summary>
 /// 汇总并管理所有已注册的内置与外部智能体适配器。
@@ -20,10 +18,9 @@ public sealed class AgentRegistry(IEnumerable<IAgentAdapter> adapters)
     /// <returns>按内置优先排序的适配器集合。</returns>
     public IReadOnlyList<IAgentAdapter> ListAdapters()
     {
-        return this._adapterMap.Values
-            .OrderBy(static adapter => adapter.Descriptor.Kind)
-            .ThenBy(static adapter => adapter.Descriptor.DisplayName, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        return [.. this._adapterMap.Values
+            .OrderBy(static adapter => adapter.Descriptor.Origin)
+            .ThenBy(static adapter => adapter.Descriptor.DisplayName, StringComparer.OrdinalIgnoreCase)];
     }
 
     /// <summary>
@@ -42,16 +39,15 @@ public sealed class AgentRegistry(IEnumerable<IAgentAdapter> adapters)
     /// </summary>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>智能体描述与可用状态的汇总列表。</returns>
-    public async Task<IReadOnlyList<RegisteredAgentStatus>> GetStatusesAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<AgentRegisterStatus>> GetStatusesAsync(CancellationToken cancellationToken = default)
     {
         IReadOnlyList<IAgentAdapter> ordered = this.ListAdapters();
-        Task<RegisteredAgentStatus>[] probeTasks = ordered
+        Task<AgentRegisterStatus>[] probeTasks = [.. ordered
             .Select(async adapter =>
             {
                 AgentAvailability availability = await adapter.CheckAvailabilityAsync(cancellationToken).ConfigureAwait(false);
-                return new RegisteredAgentStatus(adapter.Descriptor, availability);
-            })
-            .ToArray();
+                return new AgentRegisterStatus(adapter.Descriptor, availability);
+            })];
 
         return await Task.WhenAll(probeTasks).ConfigureAwait(false);
     }

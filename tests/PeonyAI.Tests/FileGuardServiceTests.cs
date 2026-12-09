@@ -1,9 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using PeonyAI.Abstractions.Agents;
-using PeonyAI.Abstractions.Folders;
-using PeonyAI.Storage;
-using PeonyAI.Tools;
+using Microsoft.Data.Sqlite;
 
 namespace PeonyAI.Tests;
 
@@ -31,6 +28,12 @@ public sealed class FileGuardServiceTests
     {
         if (Directory.Exists(this._tempRoot))
         {
+            using SqliteConnection poolKey = new(new SqliteConnectionStringBuilder
+            {
+                DataSource = Path.Combine(this._tempRoot, "peonyai.db"),
+                Mode = SqliteOpenMode.ReadWriteCreate,
+            }.ToString());
+            SqliteConnection.ClearPool(poolKey);
             Directory.Delete(this._tempRoot, recursive: true);
         }
     }
@@ -48,7 +51,7 @@ public sealed class FileGuardServiceTests
     {
         // Arrange
         FolderInfo folder = await this._store.UpsertFolderAsync(this._folderRoot, "Work").ConfigureAwait(false);
-        TaskRecord task = await this._store.CreateTaskAsync(folder.Id, "整理文档", "peony", ExecutionMode.AutoHandle).ConfigureAwait(false);
+        TaskRecord task = await this._store.CreateTaskAsync(folder.Id, "整理文档", "peony", AgentExecutionMode.AutoHandle).ConfigureAwait(false);
         string existingPath = Path.Combine(this._folderRoot, "report.md");
         await File.WriteAllTextAsync(existingPath, "original-content").ConfigureAwait(false);
 

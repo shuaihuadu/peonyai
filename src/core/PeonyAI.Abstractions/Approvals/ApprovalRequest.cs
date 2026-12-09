@@ -1,6 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-namespace PeonyAI.Abstractions.Approvals;
+namespace PeonyAI;
 
 /// <summary>
 /// 表示需要用户确认的高风险操作请求。
@@ -10,9 +10,4 @@ namespace PeonyAI.Abstractions.Approvals;
 /// <param name="Title">获取确认标题。</param>
 /// <param name="Description">获取确认详细说明。</param>
 /// <param name="Preview">获取待执行操作的预览文本。</param>
-public sealed record ApprovalRequest(
-    Guid ApprovalId,
-    Guid TaskId,
-    string Title,
-    string Description,
-    string Preview);
+public sealed record ApprovalRequest(Guid ApprovalId, Guid TaskId, string Title, string Description, string Preview);

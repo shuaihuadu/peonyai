@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <RootNamespace>PeonyAI.Api</RootNamespace>
+    <AssemblyName>PeonyAI.Api</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\core\PeonyAI\PeonyAI.csproj" />
+    <ProjectReference Include="..\..\core\integrated-agent\PeonyAI.Antigravity\PeonyAI.Antigravity.csproj" />
+    <ProjectReference Include="..\..\core\integrated-agent\PeonyAI.ClaudeCode\PeonyAI.ClaudeCode.csproj" />
+    <ProjectReference Include="..\..\core\integrated-agent\PeonyAI.Codex\PeonyAI.Codex.csproj" />
+    <ProjectReference Include="..\..\core\integrated-agent\PeonyAI.GithubCopilot\PeonyAI.GithubCopilot.csproj" />
+    <ProjectReference Include="..\..\core\integrated-agent\PeonyAI.PiAgent\PeonyAI.PiAgent.csproj" />
+  </ItemGroup>
+
+</Project>

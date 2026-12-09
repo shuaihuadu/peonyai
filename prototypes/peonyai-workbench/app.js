@@ -513,7 +513,7 @@
         .join("");
 
       const contentHtml =
-        active.kind === "markdown"
+        active.type === "markdown"
           ? `<h3>${escapeHtml(active.content.heading)}</h3><p>${escapeHtml(active.content.summary)}</p><ul>${active.content.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join("")}</ul>`
           : `<table class="clean-table"><thead><tr>${active.columns.map((c) => `<th>${escapeHtml(c)}</th>`).join("")}</tr></thead><tbody>${active.rows.map((r) => `<tr>${r.map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
 
@@ -560,7 +560,7 @@
               ${c.restored ? "" : `<button class="btn-secondary" data-restore="${c.id}" type="button" style="padding:3px 9px;font-size:12px;">${d.restoreOne}</button>`}
             </div>
           </div>
-          <pre class="diff-lines">${c.diff.map((l) => `<span class="diff-${l.kind}">${escapeHtml(l.text)}</span>`).join("")}</pre>
+          <pre class="diff-lines">${c.diff.map((l) => `<span class="diff-${l.changeType}">${escapeHtml(l.text)}</span>`).join("")}</pre>
         </div>`
         )
         .join("")}
@@ -1547,7 +1547,7 @@
       task.artifacts.unshift({
         id: `art-${Date.now()}`,
         label: "整理草稿.md",
-        kind: "markdown",
+        type: "markdown",
         path: "整理草稿.md",
         content: {
           heading: task.title,

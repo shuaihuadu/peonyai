@@ -34,15 +34,29 @@
         <File Path="README.md" />
     </Folder>
     <Folder Name="/src/" />
-    <Folder Name="/src/app/" />
+    <Folder Name="/src/app/">
+        <Project Path="src/app/PeonyAI.AppHost/PeonyAI.AppHost.csproj" />
+    </Folder>
     <Folder Name="/src/core/">
         <Project Path="src/core/PeonyAI.Abstractions/PeonyAI.Abstractions.csproj" />
         <Project Path="src/core/PeonyAI/PeonyAI.csproj" />
-        <Project Path="src/core/PeonyAI.Codex/PeonyAI.Codex.csproj" />
-        <Project Path="src/core/PeonyAI.ClaudeCode/PeonyAI.ClaudeCode.csproj" />
-        <Project Path="src/core/PeonyAI.GithubCopilot/PeonyAI.GithubCopilot.csproj" />
-        <Project Path="src/core/PeonyAI.PiAgent/PeonyAI.PiAgent.csproj" />
-        <Project Path="src/core/PeonyAI.Antigravity/PeonyAI.Antigravity.csproj" />
+        <Project Path="src/core/PeonyAI.AgentClientProtocol/PeonyAI.AgentClientProtocol.csproj" />
+    </Folder>
+    <Folder Name="/src/core/integrated-agent/">
+        <Project Path="src/core/integrated-agent/PeonyAI.Antigravity/PeonyAI.Antigravity.csproj" />
+        <Project Path="src/core/integrated-agent/PeonyAI.ClaudeCode/PeonyAI.ClaudeCode.csproj" />
+        <Project Path="src/core/integrated-agent/PeonyAI.Codex/PeonyAI.Codex.csproj" />
+        <Project Path="src/core/integrated-agent/PeonyAI.GithubCopilot/PeonyAI.GithubCopilot.csproj" />
+        <Project Path="src/core/integrated-agent/PeonyAI.PiAgent/PeonyAI.PiAgent.csproj" />
+    </Folder>
+    <Folder Name="/src/core/persistence/">
+        <Project Path="src/core/persistence/PeonyAI.EntityFrameworkCore/PeonyAI.EntityFrameworkCore.csproj" />
+        <Project Path="src/core/persistence/PeonyAI.EntityFrameworkCore.PostgreSql/PeonyAI.EntityFrameworkCore.PostgreSql.csproj" />
+        <Project Path="src/core/persistence/PeonyAI.EntityFrameworkCore.Sqlite/PeonyAI.EntityFrameworkCore.Sqlite.csproj" />
+        <Project Path="src/core/persistence/PeonyAI.EntityFrameworkCore.SqlServer/PeonyAI.EntityFrameworkCore.SqlServer.csproj" />
+    </Folder>
+    <Folder Name="/src/webapi/">
+        <Project Path="src/webapi/PeonyAI.Api/PeonyAI.Api.csproj" />
     </Folder>
     <Folder Name="/tests/">
         <Project Path="tests/PeonyAI.Tests/PeonyAI.Tests.csproj" />
