@@ -20,7 +20,7 @@ public interface IIntegratedAgentInstaller
     /// <param name="descriptor">运行时安装包描述符。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>安装结果以及可选的已安装可执行文件绝对路径（用于固定首选路径）。</returns>
-    Task<(AgentInstallResult Result, string? InstalledExecutablePath)> InstallAsync(AgentPackageDescriptor descriptor, CancellationToken cancellationToken = default);
+    Task<(IntegratedAgentInstallResult Result, string? InstalledExecutablePath)> InstallAsync(AgentPackageDescriptor descriptor, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// 查询远端最新版本号。
