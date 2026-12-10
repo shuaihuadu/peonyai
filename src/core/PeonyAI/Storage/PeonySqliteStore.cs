@@ -6,7 +6,18 @@ namespace PeonyAI;
 /// 管理 Peony AI 本地 SQLite（WAL 模式）数据库初始化与全量持久化操作。
 /// </summary>
 /// <param name="databasePath">SQLite 数据库文件的绝对路径。</param>
-public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
+public sealed class PeonySqliteStore(string databasePath) :
+    IProfileRepository,
+    IModelProviderRepository,
+    IUserDefinedAgentRepository,
+    IFolderRepository,
+    ITaskRepository,
+    ITaskEventStore,
+    IFileChangeRepository,
+    ISkillPathRepository,
+    IMcpServerRepository,
+    IScheduleRepository,
+    IAppSettingsStore
 {
     private const int CurrentSchemaVersion = 2;
 
@@ -319,30 +330,27 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
     }
 
     /// <summary>
-    /// 保存或更新一条本地用户信息，并在其为激活身份时自动取消其他身份的激活标记。
+    /// 保存或更新一条本地用户信息。
     /// </summary>
     /// <param name="profile">用户信息。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>保存后的用户信息。</returns>
     public async Task<UserProfile> UpsertProfileAsync(UserProfile profile, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(profile);
-        UserProfile updated = profile with { UpdatedAt = DateTimeOffset.UtcNow };
+        IReadOnlyList<UserProfile> saved = await this.UpsertProfilesAsync([profile with { UpdatedAt = DateTimeOffset.UtcNow }], cancellationToken).ConfigureAwait(false);
+        return saved[0];
+    }
 
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<UserProfile>> UpsertProfilesAsync(IReadOnlyList<UserProfile> profiles, CancellationToken cancellationToken = default)
+    {
         await using SqliteConnection connection = await this.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteTransaction transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-
-        if (updated.IsActive)
+        foreach (UserProfile updated in profiles)
         {
-            await using SqliteCommand clearActive = connection.CreateCommand();
-            clearActive.Transaction = transaction;
-            clearActive.CommandText = "UPDATE profiles SET is_active = 0";
-            await clearActive.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        await using SqliteCommand upsert = connection.CreateCommand();
-        upsert.Transaction = transaction;
-        upsert.CommandText = """
+            await using SqliteCommand upsert = connection.CreateCommand();
+            upsert.Transaction = transaction;
+            upsert.CommandText = """
             INSERT INTO profiles (id, name, role, tone, bio, is_active, updated_at)
             VALUES ($id, $name, $role, $tone, $bio, $active, $updated)
             ON CONFLICT(id) DO UPDATE SET
@@ -353,17 +361,18 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
                 is_active = excluded.is_active,
                 updated_at = excluded.updated_at
             """;
-        upsert.Parameters.AddWithValue("$id", updated.Id);
-        upsert.Parameters.AddWithValue("$name", updated.Name);
-        upsert.Parameters.AddWithValue("$role", updated.Role);
-        upsert.Parameters.AddWithValue("$tone", updated.Tone);
-        upsert.Parameters.AddWithValue("$bio", updated.Bio);
-        upsert.Parameters.AddWithValue("$active", updated.IsActive ? 1 : 0);
-        upsert.Parameters.AddWithValue("$updated", updated.UpdatedAt.ToString("O", CultureInfo.InvariantCulture));
-        await upsert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            upsert.Parameters.AddWithValue("$id", updated.Id);
+            upsert.Parameters.AddWithValue("$name", updated.Name);
+            upsert.Parameters.AddWithValue("$role", updated.Role);
+            upsert.Parameters.AddWithValue("$tone", updated.Tone);
+            upsert.Parameters.AddWithValue("$bio", updated.Bio);
+            upsert.Parameters.AddWithValue("$active", updated.IsActive ? 1 : 0);
+            upsert.Parameters.AddWithValue("$updated", updated.UpdatedAt.ToString("O", CultureInfo.InvariantCulture));
+            await upsert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return updated;
+        return profiles.ToArray();
     }
 
     /// <summary>
@@ -581,21 +590,11 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
     /// 绑定或更新一个本机文件夹。
     /// </summary>
     /// <param name="path">已规范化的目录绝对路径。</param>
-    /// <param name="name">可选展示名称。</param>
+    /// <param name="name">展示名称。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>保存后的文件夹信息。</returns>
-    public async Task<FolderInfo> UpsertFolderAsync(string path, string? name = null, CancellationToken cancellationToken = default)
+    public async Task<FolderInfo> UpsertFolderAsync(string path, string name, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        string fullPath = Path.GetFullPath(path);
-        string displayName = string.IsNullOrWhiteSpace(name)
-            ? Path.GetFileName(fullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
-            : name.Trim();
-        if (string.IsNullOrWhiteSpace(displayName))
-        {
-            displayName = fullPath;
-        }
-
         DateTimeOffset now = DateTimeOffset.UtcNow;
         Guid id = Guid.CreateVersion7();
 
@@ -608,15 +607,15 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
             RETURNING id, name, path, created_at, updated_at
             """;
         command.Parameters.AddWithValue("$id", id.ToString("D"));
-        command.Parameters.AddWithValue("$name", displayName);
-        command.Parameters.AddWithValue("$path", fullPath);
+        command.Parameters.AddWithValue("$name", name);
+        command.Parameters.AddWithValue("$path", path);
         command.Parameters.AddWithValue("$created", now.ToString("O", CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("$updated", now.ToString("O", CultureInfo.InvariantCulture));
 
         await using SqliteDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         return await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
             ? ReadFolder(reader)
-            : new FolderInfo(id, displayName, fullPath, now, now);
+            : new FolderInfo(id, name, path, now, now);
     }
 
     /// <summary>
@@ -679,21 +678,23 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
     /// <param name="executionMode">协作模式。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>创建的任务记录。</returns>
+    /// <param name="status">初始状态。</param>
     public async Task<TaskRecord> CreateTaskAsync(
         Guid folderId,
         string title,
         string agentId,
         AgentExecutionMode executionMode,
+        string status,
         CancellationToken cancellationToken = default)
     {
         DateTimeOffset now = DateTimeOffset.UtcNow;
         TaskRecord task = new(
             Guid.CreateVersion7(),
             folderId,
-            title.Trim(),
+            title,
             agentId,
             executionMode,
-            "running",
+            status,
             null,
             now,
             now);
@@ -841,21 +842,22 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
     /// <param name="path">技能目录路径。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>保存后的路径记录。</returns>
-    public async Task<SkillPathRecord> AddSkillPathAsync(string path, CancellationToken cancellationToken = default)
+    /// <param name="enabled">是否启用。</param>
+    public async Task<SkillPathRecord> AddSkillPathAsync(string path, bool enabled, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        SkillPathRecord record = new($"sp-{Guid.CreateVersion7():N}", path.Trim(), true, false, DateTimeOffset.UtcNow);
+        SkillPathRecord record = new($"sp-{Guid.CreateVersion7():N}", path, enabled, false, DateTimeOffset.UtcNow);
 
         await using SqliteConnection connection = await this.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO skill_paths (id, path, enabled, built_in, created_at)
-            VALUES ($id, $path, 1, 0, $created)
-            ON CONFLICT(path) DO UPDATE SET enabled = 1
+            VALUES ($id, $path, $enabled, 0, $created)
+            ON CONFLICT(path) DO UPDATE SET enabled = excluded.enabled
             RETURNING id, path, enabled, built_in, created_at
             """;
         command.Parameters.AddWithValue("$id", record.Id);
         command.Parameters.AddWithValue("$path", record.Path);
+        command.Parameters.AddWithValue("$enabled", record.Enabled ? 1 : 0);
         command.Parameters.AddWithValue("$created", record.CreatedAt.ToString("O", CultureInfo.InvariantCulture));
         await using SqliteDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -889,7 +891,7 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
     }
 
     /// <summary>
-    /// 移除非内置的技能目录路径。
+    /// 移除指定技能目录路径。
     /// </summary>
     /// <param name="id">路径标识。</param>
     /// <param name="cancellationToken">取消令牌。</param>
@@ -898,7 +900,7 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
     {
         await using SqliteConnection connection = await this.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = "DELETE FROM skill_paths WHERE id = $id AND built_in = 0";
+        command.CommandText = "DELETE FROM skill_paths WHERE id = $id";
         command.Parameters.AddWithValue("$id", id);
         return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
     }
@@ -1040,7 +1042,7 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
         command.Parameters.AddWithValue("$enabled", updated.Enabled ? 1 : 0);
         command.Parameters.AddWithValue("$lastRun", (object?)updated.LastRunSummary ?? DBNull.Value);
         command.Parameters.AddWithValue("$updated", updated.UpdatedAt.ToString("O", CultureInfo.InvariantCulture));
-        command.Parameters.AddWithValue("$timeZoneId", string.IsNullOrWhiteSpace(updated.TimeZoneId) ? DBNull.Value : updated.TimeZoneId.Trim());
+        command.Parameters.AddWithValue("$timeZoneId", (object?)updated.TimeZoneId ?? DBNull.Value);
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         return updated;
     }
@@ -1063,18 +1065,17 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
     /// <summary>
     /// 写入一条定时任务执行历史并更新计划的最近运行摘要。
     /// </summary>
-    /// <param name="scheduleId">定时任务标识。</param>
-    /// <param name="status">执行状态。</param>
-    /// <param name="summary">执行结果摘要。</param>
+    /// <param name="run">执行记录。</param>
+    /// <param name="lastRunSummary">计划最近执行摘要。</param>
+    /// <param name="updatedAt">计划更新时间。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>写入的执行记录。</returns>
     public async Task<ScheduleRunRecord> RecordScheduleRunAsync(
-        string scheduleId,
-        string status,
-        string summary,
+        ScheduleRunRecord run,
+        string? lastRunSummary,
+        DateTimeOffset updatedAt,
         CancellationToken cancellationToken = default)
     {
-        ScheduleRunRecord run = new($"run-{Guid.CreateVersion7():N}", scheduleId, status, summary, DateTimeOffset.UtcNow);
         await using SqliteConnection connection = await this.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteTransaction transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
@@ -1094,9 +1095,9 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
         await using SqliteCommand update = connection.CreateCommand();
         update.Transaction = transaction;
         update.CommandText = "UPDATE schedules SET last_run_summary = $summary, updated_at = $updated WHERE id = $id";
-        update.Parameters.AddWithValue("$id", scheduleId);
-        update.Parameters.AddWithValue("$summary", summary);
-        update.Parameters.AddWithValue("$updated", run.ExecutedAt.ToString("O", CultureInfo.InvariantCulture));
+        update.Parameters.AddWithValue("$id", run.ScheduleId);
+        update.Parameters.AddWithValue("$summary", (object?)lastRunSummary ?? DBNull.Value);
+        update.Parameters.AddWithValue("$updated", updatedAt.ToString("O", CultureInfo.InvariantCulture));
         await update.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -1115,7 +1116,7 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
         await using SqliteConnection connection = await this.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "SELECT id, schedule_id, status, summary, executed_at FROM schedule_runs ORDER BY executed_at DESC LIMIT $limit";
-        command.Parameters.AddWithValue("$limit", Math.Clamp(limit, 1, 200));
+        command.Parameters.AddWithValue("$limit", limit);
         await using SqliteDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
@@ -1210,7 +1211,6 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
     /// <returns>配置值 JSON；不存在时返回 <see langword="null"/>。</returns>
     public async Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(key);
         await using SqliteConnection connection = await this.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "SELECT value_json FROM app_settings WHERE key = $key";
@@ -1228,7 +1228,6 @@ public sealed class PeonySqliteStore(string databasePath) : IWorkspaceStore
     /// <returns>异步任务。</returns>
     public async Task SetSettingAsync(string key, string valueJson, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(key);
         await using SqliteConnection connection = await this.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """

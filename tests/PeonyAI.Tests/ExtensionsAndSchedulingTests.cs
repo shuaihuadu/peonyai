@@ -52,10 +52,10 @@ public sealed class ExtensionsAndSchedulingTests
             Path.Combine(skillDirB, "SKILL.md"),
             "# Excel Cleaner\nRemove duplicates from spreadsheets.").ConfigureAwait(false);
 
-        await this._store.AddSkillPathAsync(Path.Combine(this._tempRoot, "skills-a")).ConfigureAwait(false);
-        await this._store.AddSkillPathAsync(Path.Combine(this._tempRoot, "skills-b")).ConfigureAwait(false);
+        await this._store.AddSkillPathAsync(Path.Combine(this._tempRoot, "skills-a"), true).ConfigureAwait(false);
+        await this._store.AddSkillPathAsync(Path.Combine(this._tempRoot, "skills-b"), true).ConfigureAwait(false);
 
-        SkillDirectoryScanner scanner = new(this._store);
+        SkillDirectoryScanner scanner = new(this._store, this._store);
 
         // Act
         IReadOnlyList<SkillDescriptor> beforeToggle = await scanner.ScanAsync().ConfigureAwait(false);
@@ -252,7 +252,7 @@ public sealed class ExtensionsAndSchedulingTests
             "America/New_York")).ConfigureAwait(false);
 
         AgentRegistry registry = new([]);
-        ScheduleExecutor executor = new(this._store, registry);
+        ScheduleExecutor executor = new(this._store, this._store, this._store, this._store, this._store, registry);
         using ScheduleRunnerService runner = new(this._store, executor);
 
         // 2026-12-09 14:00:00Z = 09:00 EST (America/New_York) = 22:00 CST (Asia/Shanghai)

@@ -5,11 +5,13 @@ namespace PeonyAI;
 /// <summary>
 /// 协调智能体任务在后台执行、事件持久化、SSE 实时广播与取消控制。
 /// </summary>
-/// <param name="store">工作空间持久化契约。</param>
+/// <param name="tasks">任务仓储。</param>
+/// <param name="events">任务事件存储。</param>
 /// <param name="agentRegistry">智能体适配器注册表。</param>
 /// <param name="environmentResolver">可选的外部运行时环境变量解析器。</param>
 public sealed class TaskExecutionCoordinator(
-    IWorkspaceStore store,
+    ITaskRepository tasks,
+    ITaskEventStore events,
     AgentRegistry agentRegistry,
     ExternalAgentEnvironmentResolver? environmentResolver = null)
 {
@@ -75,7 +77,7 @@ public sealed class TaskExecutionCoordinator(
         try
         {
             long lastSentSeq = afterSeq;
-            IReadOnlyList<TaskEventRecord> history = await store.ListTaskEventsAsync(taskId, afterSeq, cancellationToken).ConfigureAwait(false);
+            IReadOnlyList<TaskEventRecord> history = await events.ListTaskEventsAsync(taskId, afterSeq, cancellationToken).ConfigureAwait(false);
             foreach (TaskEventRecord item in history)
             {
                 lastSentSeq = item.Seq;
@@ -114,11 +116,11 @@ public sealed class TaskExecutionCoordinator(
             if (adapter is null)
             {
                 await this.PublishEventAsync(request.TaskId, new RunFailedEvent("agent_not_found", $"Agent '{agentId}' is not registered."), CancellationToken.None).ConfigureAwait(false);
-                await store.UpdateTaskStateAsync(request.TaskId, "failed", null, CancellationToken.None).ConfigureAwait(false);
+                await tasks.UpdateTaskStateAsync(request.TaskId, "failed", null, CancellationToken.None).ConfigureAwait(false);
                 return;
             }
 
-            await store.UpdateTaskStateAsync(request.TaskId, "running", null, CancellationToken.None).ConfigureAwait(false);
+            await tasks.UpdateTaskStateAsync(request.TaskId, "running", null, CancellationToken.None).ConfigureAwait(false);
 
             AgentRunRequest effectiveRequest = request;
             if (environmentResolver is not null)
@@ -143,7 +145,7 @@ public sealed class TaskExecutionCoordinator(
                 }
                 else if (runEvent is ApprovalRequiredEvent)
                 {
-                    await store.UpdateTaskStateAsync(request.TaskId, "approval", boundSessionId, CancellationToken.None).ConfigureAwait(false);
+                    await tasks.UpdateTaskStateAsync(request.TaskId, "approval", boundSessionId, CancellationToken.None).ConfigureAwait(false);
                 }
                 else if (runEvent is RunFailedEvent)
                 {
@@ -153,17 +155,17 @@ public sealed class TaskExecutionCoordinator(
                 await this.PublishEventAsync(request.TaskId, runEvent, CancellationToken.None).ConfigureAwait(false);
             }
 
-            await store.UpdateTaskStateAsync(request.TaskId, finalStatus, boundSessionId, CancellationToken.None).ConfigureAwait(false);
+            await tasks.UpdateTaskStateAsync(request.TaskId, finalStatus, boundSessionId, CancellationToken.None).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
             await this.PublishEventAsync(request.TaskId, new RunFailedEvent("cancelled", "Task execution was cancelled."), CancellationToken.None).ConfigureAwait(false);
-            await store.UpdateTaskStateAsync(request.TaskId, "cancelled", null, CancellationToken.None).ConfigureAwait(false);
+            await tasks.UpdateTaskStateAsync(request.TaskId, "cancelled", null, CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
             await this.PublishEventAsync(request.TaskId, new RunFailedEvent("unexpected_error", ex.Message), CancellationToken.None).ConfigureAwait(false);
-            await store.UpdateTaskStateAsync(request.TaskId, "failed", null, CancellationToken.None).ConfigureAwait(false);
+            await tasks.UpdateTaskStateAsync(request.TaskId, "failed", null, CancellationToken.None).ConfigureAwait(false);
         }
         finally
         {
@@ -181,7 +183,7 @@ public sealed class TaskExecutionCoordinator(
 
     private async Task PublishEventAsync(Guid taskId, string eventType, string payload, CancellationToken cancellationToken)
     {
-        TaskEventRecord record = await store.AppendTaskEventAsync(taskId, eventType, payload, cancellationToken).ConfigureAwait(false);
+        TaskEventRecord record = await events.AppendTaskEventAsync(taskId, eventType, payload, cancellationToken).ConfigureAwait(false);
 
         if (this._subscribers.TryGetValue(taskId, out ConcurrentDictionary<Guid, Channel<TaskEventRecord>>? taskSubscribers))
         {

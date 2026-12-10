@@ -6,7 +6,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\PeonyAI.Abstractions\PeonyAI.Abstractions.csproj" />
+    <ProjectReference Include="../../PeonyAI.Abstractions/PeonyAI.Abstractions.csproj" />
   </ItemGroup>
 
 </Project>

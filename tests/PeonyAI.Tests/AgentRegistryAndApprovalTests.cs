@@ -45,7 +45,7 @@ public sealed class AgentRegistryAndApprovalTests
         FileGuardService fileGuard = new(store, Path.Combine(tempRoot, "checkpoints"));
         InMemoryApprovalBroker approvalBroker = new();
         DefaultApprovalPolicy approvalPolicy = new(approvalBroker);
-        SkillDirectoryScanner skillScanner = new(store);
+        SkillDirectoryScanner skillScanner = new(store, store);
         IAgentAdapter[] adapters =
         [
             new CodexAgentAdapter(ExternalProcessRunner.Shared, StdioJsonRpcClientFactory.Shared, approvalPolicy),

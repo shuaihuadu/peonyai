@@ -3,10 +3,10 @@
 namespace PeonyAI.Services;
 
 /// <summary>提供本地宿主健康信息。</summary>
-/// <param name="store">本地存储。</param>
-public sealed class HostHealthService(IWorkspaceStore store)
+/// <param name="databasePath">数据库路径或不含凭据的 Provider 名称。</param>
+public sealed class HostHealthService(string databasePath)
 {
     /// <summary>获取宿主健康状态。</summary>
     /// <returns>宿主健康状态。</returns>
-    public HostHealth GetHealth() => new("healthy", store.DatabasePath);
+    public HostHealth GetHealth() => new("healthy", databasePath);
 }

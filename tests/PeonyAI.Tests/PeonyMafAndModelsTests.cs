@@ -28,7 +28,7 @@ public sealed class PeonyMafAndModelsTests
         await this._store.InitializeAsync().ConfigureAwait(false);
         this._fileGuard = new FileGuardService(this._store, Path.Combine(this._tempDir, "checkpoints"));
         this._approvalBroker = new InMemoryApprovalBroker();
-        this._skillScanner = new SkillDirectoryScanner(this._store);
+        this._skillScanner = new SkillDirectoryScanner(this._store, this._store);
     }
 
     [TestCleanup]
@@ -118,7 +118,7 @@ public sealed class PeonyMafAndModelsTests
         string workDir = Path.Combine(this._tempDir, "work");
         Directory.CreateDirectory(workDir);
         FolderInfo folder = await this._store.UpsertFolderAsync(workDir, "Work").ConfigureAwait(false);
-        TaskRecord task = await this._store.CreateTaskAsync(folder.Id, "Write summary", "peony", AgentExecutionMode.AskBeforeEdit).ConfigureAwait(false);
+        TaskRecord task = await this._store.CreateTaskAsync(folder.Id, "Write summary", "peony", AgentExecutionMode.AskBeforeEdit, "running").ConfigureAwait(false);
 
         List<AgentRunEvent> emitted = [];
         AgentRunRequest request = new(task.Id, workDir, "Write report", AgentExecutionMode.AskBeforeEdit);
@@ -430,7 +430,7 @@ public sealed class PeonyMafAndModelsTests
             "gpt-6.2-sol", true, DateTimeOffset.UtcNow);
         await this._store.UpsertModelProviderAsync(provider).ConfigureAwait(false);
         FolderInfo folder = await this._store.UpsertFolderAsync(this._tempDir, "Harness work").ConfigureAwait(false);
-        TaskRecord task = await this._store.CreateTaskAsync(folder.Id, "Tool loop", "peony", executionMode).ConfigureAwait(false);
+        TaskRecord task = await this._store.CreateTaskAsync(folder.Id, "Tool loop", "peony", executionMode, "running").ConfigureAwait(false);
         await File.WriteAllTextAsync(Path.Combine(this._tempDir, "input.txt"), "Peony guarded file content").ConfigureAwait(false);
         InMemoryModelSecretStore secrets = new();
         secrets.SetSecret(provider.Id, "test-harness-key");

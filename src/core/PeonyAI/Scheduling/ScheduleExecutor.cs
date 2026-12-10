@@ -5,11 +5,19 @@ namespace PeonyAI;
 /// <summary>
 /// 执行单条定时任务计划并将结果摘要持久化到 `schedule_runs` 表。
 /// </summary>
-/// <param name="store">工作空间持久化契约。</param>
+/// <param name="folders">文件夹仓储。</param>
+/// <param name="agents">自定义智能体仓储。</param>
+/// <param name="profileRepository">用户身份仓储。</param>
+/// <param name="tasks">任务仓储。</param>
+/// <param name="schedules">定时计划仓储。</param>
 /// <param name="agentRegistry">智能体适配器注册表。</param>
 /// <param name="environmentResolver">可选的外部运行时环境变量解析器。</param>
 public sealed class ScheduleExecutor(
-    IWorkspaceStore store,
+    IFolderRepository folders,
+    IUserDefinedAgentRepository agents,
+    IProfileRepository profileRepository,
+    ITaskRepository tasks,
+    IScheduleRepository schedules,
     AgentRegistry agentRegistry,
     ExternalAgentEnvironmentResolver? environmentResolver = null)
 {
@@ -25,41 +33,42 @@ public sealed class ScheduleExecutor(
     {
         ArgumentNullException.ThrowIfNull(schedule);
 
-        FolderInfo? folder = await store.GetFolderAsync(schedule.FolderId, cancellationToken).ConfigureAwait(false);
+        FolderInfo? folder = await folders.GetFolderAsync(schedule.FolderId, cancellationToken).ConfigureAwait(false);
         if (folder is null || !Directory.Exists(folder.Path))
         {
-            return await store.RecordScheduleRunAsync(
+            return await this.RecordResultAsync(
                 schedule.Id,
                 "failed",
                 "Target folder does not exist.",
                 cancellationToken).ConfigureAwait(false);
         }
 
-        IReadOnlyList<UserDefinedAgent> userDefinedAgents = await store.ListUserDefinedAgentsAsync(cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<UserDefinedAgent> userDefinedAgents = await agents.ListUserDefinedAgentsAsync(cancellationToken).ConfigureAwait(false);
         UserDefinedAgent? userDefinedAgent = userDefinedAgents.FirstOrDefault(a =>
             string.Equals(a.Id, schedule.AgentId, StringComparison.OrdinalIgnoreCase));
         IAgentAdapter? adapter = agentRegistry.FindById(userDefinedAgent is not null ? "peony" : schedule.AgentId)
             ?? agentRegistry.FindById("peony");
         if (adapter is null)
         {
-            return await store.RecordScheduleRunAsync(
+            return await this.RecordResultAsync(
                 schedule.Id,
                 "failed",
                 $"Agent '{schedule.AgentId}' is not available.",
                 cancellationToken).ConfigureAwait(false);
         }
 
-        IReadOnlyList<UserProfile> profiles = await store.ListProfilesAsync(cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<UserProfile> profiles = await profileRepository.ListProfilesAsync(cancellationToken).ConfigureAwait(false);
         UserProfile? activeProfile = profiles.FirstOrDefault(static p => p.IsActive) ?? profiles.FirstOrDefault();
         string? profileContext = activeProfile is null
             ? null
             : $"{activeProfile.Name} ({activeProfile.Role}, tone={activeProfile.Tone}): {activeProfile.Bio}";
 
-        TaskRecord task = await store.CreateTaskAsync(
+        TaskRecord task = await tasks.CreateTaskAsync(
             folder.Id,
-            $"[定时] {schedule.Name}",
+            $"[定时] {schedule.Name}".Trim(),
             schedule.AgentId,
             AgentExecutionMode.AutoHandle,
+            "running",
             cancellationToken).ConfigureAwait(false);
 
         AgentRunRequest request = new(
@@ -109,13 +118,19 @@ public sealed class ScheduleExecutor(
             errorMessage = ex.Message;
         }
 
-        await store.UpdateTaskStateAsync(task.Id, status == "success" ? "completed" : "failed", null, CancellationToken.None).ConfigureAwait(false);
+        await tasks.UpdateTaskStateAsync(task.Id, status == "success" ? "completed" : "failed", null, CancellationToken.None).ConfigureAwait(false);
 
         string summary = status == "success"
             ? BuildSummary(output.ToString())
             : errorMessage ?? "Execution failed.";
 
-        return await store.RecordScheduleRunAsync(schedule.Id, status, summary, CancellationToken.None).ConfigureAwait(false);
+        return await this.RecordResultAsync(schedule.Id, status, summary, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private Task<ScheduleRunRecord> RecordResultAsync(string scheduleId, string status, string summary, CancellationToken ct)
+    {
+        ScheduleRunRecord run = new($"run-{Guid.CreateVersion7():N}", scheduleId, status, summary, DateTimeOffset.UtcNow);
+        return schedules.RecordScheduleRunAsync(run, summary, run.ExecutedAt, ct);
     }
 
     private static string BuildSummary(string text)

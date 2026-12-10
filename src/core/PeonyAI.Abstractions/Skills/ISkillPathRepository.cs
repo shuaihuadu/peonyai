@@ -12,9 +12,10 @@ public interface ISkillPathRepository
 
     /// <summary>新增本机技能目录路径。</summary>
     /// <param name="path">目录路径。</param>
+    /// <param name="enabled">是否启用。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>保存后的目录记录。</returns>
-    Task<SkillPathRecord> AddSkillPathAsync(string path, CancellationToken cancellationToken = default);
+    Task<SkillPathRecord> AddSkillPathAsync(string path, bool enabled, CancellationToken cancellationToken = default);
 
     /// <summary>切换指定技能目录的启用状态。</summary>
     /// <param name="id">目录记录标识。</param>

@@ -1,9 +1,5 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using OpenTelemetry;
-using OpenTelemetry.Metrics;
-using OpenTelemetry.Trace;
-
 namespace PeonyAI.Api.Extensions;
 
 internal static class TelemetryExtensions

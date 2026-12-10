@@ -3,26 +3,51 @@
 namespace PeonyAI;
 
 /// <summary>工作空间设置、用户身份和目录管理。</summary>
-/// <param name="store">工作空间存储。</param>
-public sealed class WorkspaceService(IWorkspaceStore store)
+/// <param name="profiles">用户身份仓储。</param>
+/// <param name="folders">文件夹仓储。</param>
+/// <param name="settings">应用设置存储。</param>
+public sealed class WorkspaceService(IProfileRepository profiles, IFolderRepository folders, IAppSettingsStore settings) : IDisposable
 {
+    private readonly SemaphoreSlim _profileUpdateLock = new(1, 1);
+
     /// <inheritdoc cref="IProfileRepository.ListProfilesAsync" />
-    public Task<IReadOnlyList<UserProfile>> ListProfilesAsync(CancellationToken ct) => store.ListProfilesAsync(ct);
+    public Task<IReadOnlyList<UserProfile>> ListProfilesAsync(CancellationToken ct) => profiles.ListProfilesAsync(ct);
 
     /// <summary>保存用户身份。</summary>
     /// <param name="id">身份标识。</param>
     /// <param name="profile">身份信息。</param>
     /// <param name="ct">取消令牌。</param>
     /// <returns>保存后的身份。</returns>
-    public Task<UserProfile> UpdateProfileAsync(string id, UserProfile profile, CancellationToken ct) =>
-        store.UpsertProfileAsync(profile with { Id = id }, ct);
+    public async Task<UserProfile> UpdateProfileAsync(string id, UserProfile profile, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        await this._profileUpdateLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            UserProfile updated = profile with { Id = id, UpdatedAt = DateTimeOffset.UtcNow };
+            List<UserProfile> changes = [];
+            if (updated.IsActive)
+            {
+                IReadOnlyList<UserProfile> existing = await profiles.ListProfilesAsync(ct).ConfigureAwait(false);
+                changes.AddRange(existing.Where(item => item.IsActive && item.Id != id).Select(item => item with { IsActive = false }));
+            }
+
+            changes.Add(updated);
+            IReadOnlyList<UserProfile> saved = await profiles.UpsertProfilesAsync(changes, ct).ConfigureAwait(false);
+            return saved[^1];
+        }
+        finally
+        {
+            this._profileUpdateLock.Release();
+        }
+    }
 
     /// <summary>恢复默认工作空间目录。</summary>
     /// <param name="ct">取消令牌。</param>
     /// <returns>存在的默认目录，否则为 null。</returns>
     public async Task<FolderInfo?> GetDefaultWorkspaceAsync(CancellationToken ct)
     {
-        string? raw = await store.GetSettingAsync("default_workspace", ct).ConfigureAwait(false);
+        string? raw = await settings.GetSettingAsync("default_workspace", ct).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(raw))
         {
             return null;
@@ -34,7 +59,7 @@ public sealed class WorkspaceService(IWorkspaceStore store)
             string? folderIdStr = doc.RootElement.TryGetProperty("folderId", out JsonElement idProp) ? idProp.GetString() : null;
             if (Guid.TryParse(folderIdStr, out Guid folderId))
             {
-                FolderInfo? folder = await store.GetFolderAsync(folderId, ct).ConfigureAwait(false);
+                FolderInfo? folder = await folders.GetFolderAsync(folderId, ct).ConfigureAwait(false);
                 if (folder is not null && Directory.Exists(folder.Path))
                 {
                     return folder;
@@ -44,7 +69,7 @@ public sealed class WorkspaceService(IWorkspaceStore store)
             string? savedPath = doc.RootElement.TryGetProperty("path", out JsonElement pathProp) ? pathProp.GetString() : null;
             if (!string.IsNullOrWhiteSpace(savedPath) && Directory.Exists(savedPath))
             {
-                return await store.UpsertFolderAsync(Path.GetFullPath(savedPath), null, ct).ConfigureAwait(false);
+                return await this.SaveFolderAsync(savedPath, null, ct).ConfigureAwait(false);
             }
         }
         catch (JsonException)
@@ -63,7 +88,7 @@ public sealed class WorkspaceService(IWorkspaceStore store)
     {
         if (string.IsNullOrWhiteSpace(path))
         {
-            await store.SetSettingAsync("default_workspace", "{}", ct).ConfigureAwait(false);
+            await settings.SetSettingAsync("default_workspace", "{}", ct).ConfigureAwait(false);
             return new(null);
         }
 
@@ -73,14 +98,14 @@ public sealed class WorkspaceService(IWorkspaceStore store)
             return new(null, "Target directory does not exist.");
         }
 
-        FolderInfo folder = await store.UpsertFolderAsync(fullPath, null, ct).ConfigureAwait(false);
+        FolderInfo folder = await this.SaveFolderAsync(fullPath, null, ct).ConfigureAwait(false);
         string payload = JsonSerializer.Serialize(new { folderId = folder.Id.ToString("D"), path = folder.Path });
-        await store.SetSettingAsync("default_workspace", payload, ct).ConfigureAwait(false);
+        await settings.SetSettingAsync("default_workspace", payload, ct).ConfigureAwait(false);
         return new(folder);
     }
 
     /// <inheritdoc cref="IFolderRepository.ListFoldersAsync" />
-    public Task<IReadOnlyList<FolderInfo>> ListFoldersAsync(CancellationToken ct) => store.ListFoldersAsync(ct);
+    public Task<IReadOnlyList<FolderInfo>> ListFoldersAsync(CancellationToken ct) => folders.ListFoldersAsync(ct);
 
     /// <summary>注册现有目录。</summary>
     /// <param name="path">目录路径。</param>
@@ -95,11 +120,19 @@ public sealed class WorkspaceService(IWorkspaceStore store)
             return new(null, "Target directory does not exist.");
         }
 
-        return new(await store.UpsertFolderAsync(fullPath, name, ct).ConfigureAwait(false));
+        return new(await this.SaveFolderAsync(fullPath, name, ct).ConfigureAwait(false));
+    }
+
+    private Task<FolderInfo> SaveFolderAsync(string path, string? name, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        string fullPath = Path.GetFullPath(path);
+        string displayName = string.IsNullOrWhiteSpace(name) ? Path.GetFileName(Path.TrimEndingDirectorySeparator(fullPath)) : name.Trim();
+        return folders.UpsertFolderAsync(fullPath, string.IsNullOrWhiteSpace(displayName) ? fullPath : displayName, ct);
     }
 
     /// <inheritdoc cref="IFolderRepository.DeleteFolderAsync" />
-    public Task<bool> DeleteFolderAsync(Guid id, CancellationToken ct) => store.DeleteFolderAsync(id, ct);
+    public Task<bool> DeleteFolderAsync(Guid id, CancellationToken ct) => folders.DeleteFolderAsync(id, ct);
 
     /// <summary>列出目录顶层文件。</summary>
     /// <param name="id">目录标识。</param>
@@ -107,7 +140,7 @@ public sealed class WorkspaceService(IWorkspaceStore store)
     /// <returns>最多 200 个按名称排序的文件；目录不存在时为 null。</returns>
     public async Task<IReadOnlyList<string>?> ListFilesAsync(Guid id, CancellationToken ct)
     {
-        FolderInfo? folder = await store.GetFolderAsync(id, ct).ConfigureAwait(false);
+        FolderInfo? folder = await folders.GetFolderAsync(id, ct).ConfigureAwait(false);
         if (folder is null || !Directory.Exists(folder.Path))
         {
             return null;
@@ -119,4 +152,7 @@ public sealed class WorkspaceService(IWorkspaceStore store)
             .Take(200)
             .ToList();
     }
+
+    /// <summary>释放身份更新的同步资源。</summary>
+    public void Dispose() => this._profileUpdateLock.Dispose();
 }

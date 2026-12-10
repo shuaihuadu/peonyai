@@ -18,10 +18,10 @@ public interface IFolderRepository
 
     /// <summary>按路径绑定或更新本地文件夹。</summary>
     /// <param name="path">本地文件夹路径。</param>
-    /// <param name="name">可选显示名称。</param>
+    /// <param name="name">显示名称。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>保存后的文件夹信息。</returns>
-    Task<FolderInfo> UpsertFolderAsync(string path, string? name = null, CancellationToken cancellationToken = default);
+    Task<FolderInfo> UpsertFolderAsync(string path, string name, CancellationToken cancellationToken = default);
 
     /// <summary>删除指定绑定文件夹。</summary>
     /// <param name="folderId">文件夹标识。</param>

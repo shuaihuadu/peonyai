@@ -1,9 +1,5 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using Azure.Core;
-using Azure.Identity;
-using System.Buffers.Text;
-
 namespace PeonyAI;
 
 internal sealed class TenantValidatedCredential(TokenCredential credential, string tenantId) : TokenCredential

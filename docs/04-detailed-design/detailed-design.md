@@ -118,7 +118,6 @@ src/core/PeonyAI/
 ├── Scheduling/
 │   └── ScheduleRunnerService.cs    # BackgroundService 分钟级定时触发与执行记录落库
 ├── Storage/
-│   ├── IWorkspaceStore.cs          # 工作空间持久化契约
 │   └── PeonySqliteStore.cs         # Microsoft.Data.Sqlite (WAL) 初始化、迁移与仓储
 └── Services/                       # 任务、工作空间、模型与扩展等应用服务
 
@@ -137,7 +136,7 @@ src/webapi/PeonyAI.Api/
 
 共享契约包括任务与事件记录、Agent 目录与可用状态、Agent 安装与更新结果、本机运行环境状态与安装结果、模型连接测试结果和通用操作结果；分别归入抽象层的 `Tasks`、`Agents`、`Extensions`、`Models` 与 `Operations` 目录。HTTP 专用健康检查响应 `HostHealth` 放在 API 的 `Endpoints/Responses`，其响应构造服务也由 API 持有；各运行时适配器专有的协议帧不作为全局共享 DTO 上移。
 
-API 项目的 `Program.cs` 仅负责配置、依赖注入、宿主初始化、中间件和 `MapControllers()`。Controller 负责路由、请求校验、HTTP 状态与事件流输出；核心应用服务负责上下文组合、配置归一化及操作编排，通过 `IWorkspaceStore` 访问持久化。审批、工具和协议兼容接口复用已有专门服务，SQLite 实现和数据结构不因程序集拆分而改变。
+API 项目的 `Program.cs` 仅负责配置、依赖注入、宿主初始化、中间件和 `MapControllers()`。Controller 负责路由、请求校验、HTTP 状态与事件流输出；核心应用服务负责上下文组合、配置归一化及操作编排，直接注入 `PeonyAI.Abstractions` 中所需的领域仓储接口。公共 EF 项目实现并独立注册各仓储，API 在监听前直接调用 `DatabaseMigrator`；不保留组合接口或聚合转发类。审批、工具和协议兼容接口复用已有专门服务。
 
 Electron 发布与启动 `PeonyAI.Api` 宿主（Windows 可执行文件为 `PeonyAI.Api.exe`）；核心 `PeonyAI.dll` 随宿主发布，不单独启动。HTTP 集成测试通过 API Controller 所在程序集定位入口，避免启动核心类库。现有类型命名空间、环境变量与数据目录保持不变。
 
@@ -377,6 +376,8 @@ sequenceDiagram
 
 ## 8. 决策更新
 
+- **2026-12-10，领域仓储直接注入**：移除聚合存储层，应用服务只依赖所需仓储，Provider 直接注册公共 CRUD 实现与迁移器。启动初始化由 `DatabaseMigrator` 和官方种子回调负责；健康信息中的数据库位置由 API 配置装配提供，不读取仓储或暴露连接凭据。保留 Upsert 存在性判断和必要原子批量保存；目录规范化、内置技能保护、身份激活与任务初态等业务规则由现有服务负责。
+- **2026-12-10，EF 工作区持久化**：CRUD 统一在 `PeonyAI.EntityFrameworkCore`；三个 Provider 提供 options 注入上下文、表名与原生类型映射、设计时工厂及独立迁移。API 默认 SQLite，可通过宿主配置选择 SQL Server/PostgreSQL，在监听前先迁移再初始化缺失种子。切换数据库不自动搬迁数据；旧业务表无 EF 迁移历史时拒绝接管，保留原数据。SQL Server 使用原生 `json`，应用设置的原始 JSON 文本包装为单元素字符串数组以兼容标量；PostgreSQL 使用 `jsonb`。不引入多租户、通用种子贡献者或额外审批持久化契约。配置与迁移操作见 [应用与开发编排](../../src/app/README.md#工作区数据库)。
 - **2026-12-08，内置 Harness 与推理工具调用**：Peony Agent 和应用内自定义 Agent 使用 `Microsoft.Agents.AI.Harness` 的 `HarnessAgent`，保留函数工具循环、会话历史与待办能力。文件工具继续由 `PeonyFolderTools` 提供，经过 `FileGuardService`、协作模式审批和备份；关闭默认文件记忆、远程搜索、模式切换与自动技能发现，避免绕过现有安全边界或应用内技能选择。内置 OpenAI 调用使用 Responses，Azure OpenAI 使用资源根地址下的 `/openai/v1/responses`，部署名称放在 `model` 字段，保留三种显式认证及订阅/租户校验；OpenAI-compatible 保持 Chat Completions，Claude 保持 Messages。不以关闭模型推理替代协议修复。当前 Harness 1.28.0 与 MAF 1.29.0 已验证兼容；OpenAI SDK 2.15.0 的 Responses/认证策略仍标记为实验 API，仅在客户端构造方法内允许 `OPENAI001`，后续依赖变更须重跑工具往返测试。增加可选真实 Azure CLI 临时文件读取验证，证明模型执行工具而非仅完成无工具连接探测。
 - **2026-12-08，Azure OpenAI 认证**：本轮仅接入 API Key、复用 `az login` 的 Azure CLI、Entra ID 客户端密钥三种显式认证，不实现或预留 Workload Identity、Managed Identity 与自动凭据链。资源端点使用 HTTPS 根地址，模型字段表示部署名称。Azure 访问通过核心层 SDK 实现；外部 Agent 通过本地 HTTP 兼容桥访问，不接收 Azure 密钥或身份凭据。
 - **2026-12-08，Azure CLI 多账号选择**：模型配置增加可选 `subscriptionId`，持久化为 `subscription_id`。指定订阅时仅向 Azure CLI 传入订阅选择，不同时传入租户参数，不改变默认订阅；若同时配置租户 ID，则在内存中核对令牌的 `tid`，不匹配时拒绝请求。未指定订阅时保持原有租户选择行为。桌面端支持订阅保存与编辑回填，Azure CLI 不要求 API Key。

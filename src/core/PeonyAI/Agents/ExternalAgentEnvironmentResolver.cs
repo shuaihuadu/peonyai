@@ -10,7 +10,7 @@ namespace PeonyAI;
 /// <param name="hostEndpoint">本地宿主监听地址与认证令牌。</param>
 /// <param name="strategies">可选的外部运行时环境变量策略集合；为空时使用默认策略。</param>
 public sealed class ExternalAgentEnvironmentResolver(
-    IWorkspaceStore store,
+    IModelProviderRepository store,
     IModelSecretStore secretStore,
     HostRuntimeEndpoint hostEndpoint,
     IEnumerable<IAgentEnvironmentStrategy>? strategies = null)

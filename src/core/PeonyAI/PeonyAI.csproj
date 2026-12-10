@@ -12,18 +12,14 @@
     <PackageReference Include="Microsoft.Agents.AI" />
     <PackageReference Include="Microsoft.Agents.AI.Harness" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
-    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="Microsoft.Extensions.AI" />
     <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
     <PackageReference Include="Microsoft.Extensions.Http" />
-    <ProjectReference Include="..\PeonyAI.Abstractions\PeonyAI.Abstractions.csproj" />
+    <ProjectReference Include="../PeonyAI.Abstractions/PeonyAI.Abstractions.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Remove="Program.cs;Controllers\**\*.cs;Endpoints\**\*.cs;Models\AnthropicMessagesBridge.cs" />
+    <Compile Remove="Program.cs;Controllers/**/*.cs;Endpoints/**/*.cs;Models/AnthropicMessagesBridge.cs" />
   </ItemGroup>
 
 </Project>

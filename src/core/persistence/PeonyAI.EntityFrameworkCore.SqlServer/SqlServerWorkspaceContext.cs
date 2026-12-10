@@ -1,35 +1,35 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using Microsoft.Data.SqlClient;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata.Builders;
+namespace PeonyAI.EntityFrameworkCore.SqlServer;
 
-namespace PeonyAI;
-
-/// <summary>提供 SQL Server 工作区连接与路径索引。</summary>
-public sealed class SqlServerWorkspaceContext : WorkspaceDbContext
+/// <summary>提供 SQL Server 工作区连接、表名和原生 JSON 列映射，要求数据库支持 json 类型。</summary>
+/// <param name="options">包含 SQL Server 连接设置的上下文选项。</param>
+public sealed class SqlServerWorkspaceContext(DbContextOptions<SqlServerWorkspaceContext> options) : PeonyAIDbContext(options)
 {
-    private string ConnectionString { get; init; } = "Server=(localdb)\\MSSQLLocalDB;Database=PeonyAIDesign;Integrated Security=True";
-
-    /// <summary>为配置的 SQL Server 数据库创建工作区仓储。</summary>
-    public static EntityFrameworkWorkspaceStore CreateStore(string connectionString)
+    /// <inheritdoc />
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
-        return new EntityFrameworkWorkspaceStore(() => new SqlServerWorkspaceContext { ConnectionString = connectionString }, "SqlServer");
-    }
-
-    /// <inheritdoc />
-    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
-        optionsBuilder.UseSqlServer(this.ConnectionString);
-
-    /// <inheritdoc />
-    protected override bool IsWriteConflict(Exception exception) => exception is SqlException { Number: 1205 or 2601 or 2627 };
-
-    /// <inheritdoc />
-    protected override void ConfigurePaths<TEntity>(EntityTypeBuilder<TEntity> entity)
-    {
-        entity.Property<string>("Path").UseCollation("Latin1_General_100_BIN2");
-        entity.Property<byte[]>("PathHash").HasColumnType("binary(32)").HasComputedColumnSql("CONVERT(binary(32), HASHBYTES('SHA2_256', [path]))", stored: true);
-        entity.HasIndex("PathHash").IsUnique();
+        base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<UserProfileEntity>().ToTable("profiles");
+        modelBuilder.Entity<ModelProviderEntity>().ToTable("model_providers");
+        modelBuilder.Entity<UserDefinedAgentEntity>().ToTable("custom_agents");
+        modelBuilder.Entity<FolderEntity>().ToTable("folders");
+        modelBuilder.Entity<SkillPathEntity>().ToTable("skill_paths");
+        modelBuilder.Entity<TaskEntity>().ToTable("tasks");
+        modelBuilder.Entity<TaskEventEntity>().ToTable("task_events");
+        modelBuilder.Entity<FileChangeEntity>().ToTable("file_changes");
+        modelBuilder.Entity<ApprovalEntity>().ToTable("approvals");
+        modelBuilder.Entity<McpServerEntity>().ToTable("mcp_servers");
+        modelBuilder.Entity<ScheduleEntity>().ToTable("schedules");
+        modelBuilder.Entity<ScheduleRunEntity>().ToTable("schedule_runs");
+        modelBuilder.Entity<AppSettingEntity>().ToTable("app_settings");
+        modelBuilder.Entity<UserDefinedAgentEntity>().Property(row => row.SkillIds).HasColumnType("json");
+        modelBuilder.Entity<TaskEventEntity>().Property(row => row.Payload).HasColumnType("json");
+        // 包装原始 JSON 文本，使标量符合原生 json 的对象或数组要求，并保留文本格式。
+        modelBuilder.Entity<AppSettingEntity>().Property(row => row.Value)
+            .HasConversion(
+                value => JsonSerializer.Serialize(new[] { value }, (JsonSerializerOptions?)null),
+                value => JsonSerializer.Deserialize<string[]>(value, (JsonSerializerOptions?)null)![0])
+            .HasColumnType("json");
     }
 }

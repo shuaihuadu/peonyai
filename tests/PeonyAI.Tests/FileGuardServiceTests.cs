@@ -51,7 +51,7 @@ public sealed class FileGuardServiceTests
     {
         // Arrange
         FolderInfo folder = await this._store.UpsertFolderAsync(this._folderRoot, "Work").ConfigureAwait(false);
-        TaskRecord task = await this._store.CreateTaskAsync(folder.Id, "整理文档", "peony", AgentExecutionMode.AutoHandle).ConfigureAwait(false);
+        TaskRecord task = await this._store.CreateTaskAsync(folder.Id, "整理文档", "peony", AgentExecutionMode.AutoHandle, "running").ConfigureAwait(false);
         string existingPath = Path.Combine(this._folderRoot, "report.md");
         await File.WriteAllTextAsync(existingPath, "original-content").ConfigureAwait(false);
 

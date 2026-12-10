@@ -6,7 +6,7 @@ namespace PeonyAI;
 /// <param name="store">工作空间存储。</param>
 /// <param name="registry">运行时注册表。</param>
 /// <param name="installer">运行时安装服务。</param>
-public sealed class AgentService(IWorkspaceStore store, AgentRegistry registry, AgentRuntimeInstaller installer)
+public sealed class AgentService(IUserDefinedAgentRepository store, AgentRegistry registry, AgentRuntimeInstaller installer)
 {
     /// <summary>读取智能体目录。</summary>
     /// <param name="ct">取消令牌。</param>

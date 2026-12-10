@@ -9,7 +9,7 @@ namespace PeonyAI;
 /// <param name="processRunner">可选的外部进程运行器。</param>
 /// <param name="packageManagers">可选的操作系统包管理器策略集合。</param>
 public sealed class RuntimeEnvironmentService(
-    IWorkspaceStore store,
+    IAppSettingsStore store,
     IExternalProcessRunner? processRunner = null,
     IEnumerable<IPackageManagerStrategy>? packageManagers = null)
 {

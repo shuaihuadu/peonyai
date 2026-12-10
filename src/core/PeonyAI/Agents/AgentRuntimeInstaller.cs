@@ -14,7 +14,7 @@ namespace PeonyAI;
 public sealed partial class AgentRuntimeInstaller(
     RuntimeEnvironmentService? runtimeEnvironmentService = null,
     IHttpClientFactory? httpClientFactory = null,
-    IWorkspaceStore? store = null,
+    IAppSettingsStore? store = null,
     IExternalProcessRunner? processRunner = null,
     IEnumerable<IntegratedAgentPackageDescriptor>? descriptors = null,
     IEnumerable<IIntegratedAgentInstaller>? strategies = null)

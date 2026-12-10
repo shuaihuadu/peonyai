@@ -1,46 +1,32 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata;
-using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
-using Npgsql;
-
-namespace PeonyAI;
+namespace PeonyAI.EntityFrameworkCore.PostgreSql;
 
 /// <summary>提供 PostgreSQL 工作区连接与原生类型映射。</summary>
-public sealed class PostgreSqlWorkspaceContext : WorkspaceDbContext
+/// <param name="options">包含 PostgreSQL 连接设置的上下文选项。</param>
+public sealed class PostgreSqlWorkspaceContext(DbContextOptions<PostgreSqlWorkspaceContext> options) : PeonyAIDbContext(options)
 {
-    private string ConnectionString { get; init; } = "Host=localhost;Database=peonyai_design";
-
-    /// <summary>为配置的 PostgreSQL 数据库创建工作区仓储。</summary>
-    public static EntityFrameworkWorkspaceStore CreateStore(string connectionString)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
-        return new EntityFrameworkWorkspaceStore(() => new PostgreSqlWorkspaceContext { ConnectionString = connectionString }, "PostgreSql");
-    }
-
-    /// <inheritdoc />
-    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
-        optionsBuilder.UseNpgsql(this.ConnectionString);
-
-    /// <inheritdoc />
-    protected override bool IsWriteConflict(Exception exception) => exception is PostgresException { SqlState: "40001" or "40P01" or "23505" };
-
-    /// <inheritdoc />
-    protected override void ConfigurePaths<TEntity>(EntityTypeBuilder<TEntity> entity)
-    {
-        entity.Property<byte[]>("PathHash").HasComputedColumnSql("sha256(convert_to(path, 'UTF8'))", stored: true);
-        entity.HasIndex("PathHash").IsUnique();
-    }
-
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
-        modelBuilder.Entity<UserDefinedAgent>().Property(row => row.SkillIds).HasColumnType("jsonb");
-        modelBuilder.Entity<TaskEventRecord>().Property(row => row.PayloadJson).HasColumnType("json");
-        modelBuilder.Model.GetEntityTypes().Single(entity => entity.GetTableName() == "app_settings").FindProperty("Value")!.SetColumnType("json");
+        modelBuilder.Entity<UserProfileEntity>().ToTable("profiles");
+        modelBuilder.Entity<ModelProviderEntity>().ToTable("model_providers");
+        modelBuilder.Entity<UserDefinedAgentEntity>().ToTable("custom_agents");
+        modelBuilder.Entity<FolderEntity>().ToTable("folders");
+        modelBuilder.Entity<SkillPathEntity>().ToTable("skill_paths");
+        modelBuilder.Entity<TaskEntity>().ToTable("tasks");
+        modelBuilder.Entity<TaskEventEntity>().ToTable("task_events");
+        modelBuilder.Entity<FileChangeEntity>().ToTable("file_changes");
+        modelBuilder.Entity<ApprovalEntity>().ToTable("approvals");
+        modelBuilder.Entity<McpServerEntity>().ToTable("mcp_servers");
+        modelBuilder.Entity<ScheduleEntity>().ToTable("schedules");
+        modelBuilder.Entity<ScheduleRunEntity>().ToTable("schedule_runs");
+        modelBuilder.Entity<AppSettingEntity>().ToTable("app_settings");
+        modelBuilder.Entity<UserDefinedAgentEntity>().Property(row => row.SkillIds).HasColumnType("jsonb");
+        modelBuilder.Entity<TaskEventEntity>().Property(row => row.Payload).HasColumnType("jsonb");
+        modelBuilder.Entity<AppSettingEntity>().Property(row => row.Value).HasColumnType("jsonb");
+        // Npgsql 的 timestamptz 写入要求零偏移；保留同一时刻并统一转换为 UTC。
         ValueConverter<DateTimeOffset, DateTimeOffset> timestamp = new(value => value.ToUniversalTime(), value => value);
         foreach (IMutableProperty property in modelBuilder.Model.GetEntityTypes().SelectMany(entity => entity.GetProperties()))
         {

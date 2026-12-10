@@ -7,7 +7,9 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
 using PeonyAI.Controllers;
+using PeonyAI.EntityFrameworkCore.Sqlite;
 using PeonyAI.Services;
 
 namespace PeonyAI.Tests;
@@ -41,6 +43,7 @@ public sealed class WebApiIntegrationTests
         startInfo.ArgumentList.Add(hostAssembly);
         startInfo.Environment["PEONYAI_HOST_URL"] = "http://127.0.0.1:0";
         startInfo.Environment["PEONYAI_DATA_DIR"] = this._directory;
+        startInfo.Environment["PEONYAI_DATABASE_PROVIDER"] = "Sqlite";
         startInfo.Environment["PEONYAI_HOST_TOKEN"] = this._token;
         startInfo.Environment["DOTNET_ENVIRONMENT"] = "Production";
         startInfo.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
@@ -95,7 +98,7 @@ public sealed class WebApiIntegrationTests
             using SqliteConnection poolKey = new(new SqliteConnectionStringBuilder
             {
                 DataSource = Path.Combine(this._directory, "peonyai.db"),
-                Mode = SqliteOpenMode.ReadWriteCreate,
+                ForeignKeys = true,
             }.ToString());
             SqliteConnection.ClearPool(poolKey);
             Directory.Delete(this._directory, recursive: true);
@@ -317,11 +320,13 @@ public sealed class WebApiIntegrationTests
     public async Task EventStream_ReplaysAfterSequenceAndFlushesLiveEventsAsync()
     {
         // Arrange
-        PeonySqliteStore store = new(Path.Combine(this._directory, "peonyai.db"));
-        FolderInfo folder = await store.UpsertFolderAsync(this._directory, "Stream").ConfigureAwait(false);
-        TaskRecord task = await store.CreateTaskAsync(folder.Id, "Stream", "peony", AgentExecutionMode.AskBeforeEdit).ConfigureAwait(false);
-        TaskEventRecord first = await store.AppendTaskEventAsync(task.Id, "TextDeltaEvent", "{\"delta\":\"first\"}").ConfigureAwait(false);
-        TaskEventRecord second = await store.AppendTaskEventAsync(task.Id, "TextDeltaEvent", "{\"delta\":\"second\"}").ConfigureAwait(false);
+        ServiceCollection services = new();
+        services.AddPeonyAISqliteStorage(Path.Combine(this._directory, "peonyai.db"));
+        using ServiceProvider provider = services.BuildServiceProvider();
+        FolderInfo folder = await provider.GetRequiredService<IFolderRepository>().UpsertFolderAsync(this._directory, "Stream").ConfigureAwait(false);
+        TaskRecord task = await provider.GetRequiredService<ITaskRepository>().CreateTaskAsync(folder.Id, "Stream", "peony", AgentExecutionMode.AskBeforeEdit, "running").ConfigureAwait(false);
+        TaskEventRecord first = await provider.GetRequiredService<ITaskEventStore>().AppendTaskEventAsync(task.Id, "TextDeltaEvent", "{\"delta\":\"first\"}").ConfigureAwait(false);
+        TaskEventRecord second = await provider.GetRequiredService<ITaskEventStore>().AppendTaskEventAsync(task.Id, "TextDeltaEvent", "{\"delta\":\"second\"}").ConfigureAwait(false);
         using CancellationTokenSource cancellation = new(TimeSpan.FromSeconds(15));
         using HttpRequestMessage request = new(HttpMethod.Get, $"/api/tasks/{task.Id:D}/events?afterSeq={first.Seq.ToString(CultureInfo.InvariantCulture)}");
 

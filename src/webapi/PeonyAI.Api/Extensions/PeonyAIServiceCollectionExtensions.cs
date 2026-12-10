@@ -8,29 +8,34 @@ namespace PeonyAI.Api.Extensions;
 public static class PeonyAIServiceCollectionExtensions
 {
     /// <summary>
-    /// 注册本地 SQLite 存储及其所有领域仓储窄接口。
+    /// 按配置选择 SQLite、SQL Server 或 PostgreSQL 并注册公共 EF 仓储。
     /// </summary>
     /// <param name="services">服务集合。</param>
-    /// <param name="store">已初始化的本地存储实例。</param>
+    /// <param name="configuration">宿主配置。</param>
+    /// <param name="databasePath">默认 SQLite 文件路径。</param>
     /// <returns>服务集合。</returns>
-    public static IServiceCollection AddPeonyAIStorage(this IServiceCollection services, PeonySqliteStore store)
+    public static IServiceCollection AddPeonyAIStorage(this IServiceCollection services, IConfiguration configuration, string databasePath)
     {
         ArgumentNullException.ThrowIfNull(services);
-        ArgumentNullException.ThrowIfNull(store);
-
-        services.AddSingleton<IWorkspaceStore>(store);
-        services.AddSingleton<IProfileRepository>(store);
-        services.AddSingleton<IModelProviderRepository>(store);
-        services.AddSingleton<IUserDefinedAgentRepository>(store);
-        services.AddSingleton<IFolderRepository>(store);
-        services.AddSingleton<ITaskRepository>(store);
-        services.AddSingleton<ITaskEventStore>(store);
-        services.AddSingleton<IFileChangeRepository>(store);
-        services.AddSingleton<ISkillPathRepository>(store);
-        services.AddSingleton<IMcpServerRepository>(store);
-        services.AddSingleton<IScheduleRepository>(store);
-        services.AddSingleton<IAppSettingsStore>(store);
-        return services;
+        ArgumentNullException.ThrowIfNull(configuration);
+        string provider = configuration["PEONYAI_DATABASE_PROVIDER"] ?? configuration["PeonyAI:Database:Provider"] ?? "Sqlite";
+        string? connectionString = configuration["PEONYAI_DATABASE_CONNECTION_STRING"] ?? configuration["PeonyAI:Database:ConnectionString"];
+        string normalizedProvider = provider.ToLowerInvariant();
+        IServiceCollection registeredServices = normalizedProvider switch
+        {
+            "sqlite" => services.AddPeonyAISqliteStorage(databasePath),
+            "sqlserver" => services.AddPeonyAISqlServerStorage(connectionString ?? throw new InvalidOperationException("SQL Server requires a database connection string.")),
+            "postgresql" => services.AddPeonyAIPostgreSqlStorage(connectionString ?? throw new InvalidOperationException("PostgreSQL requires a database connection string.")),
+            _ => throw new InvalidOperationException("Unsupported workspace database provider."),
+        };
+        string databaseLocation = normalizedProvider switch
+        {
+            "sqlite" => Path.GetFullPath(databasePath),
+            "sqlserver" => "SqlServer",
+            _ => "PostgreSql",
+        };
+        registeredServices.AddSingleton(new HostHealthService(databaseLocation));
+        return registeredServices;
     }
 
     /// <summary>
@@ -71,7 +76,6 @@ public static class PeonyAIServiceCollectionExtensions
         services.AddSingleton<ScheduleExecutor>();
         services.AddHostedService<ScheduleRunnerService>();
 
-        services.AddSingleton<HostHealthService>();
         services.AddSingleton<AgentService>();
         services.AddSingleton<ModelProviderService>();
         services.AddSingleton<WorkspaceService>();

@@ -3,16 +3,20 @@
 namespace PeonyAI;
 
 /// <summary>任务执行、上下文编排和文件恢复服务。</summary>
-/// <param name="store">工作空间存储。</param>
+/// <param name="tasks">任务仓储。</param>
+/// <param name="folders">文件夹仓储。</param>
+/// <param name="profileRepository">用户身份仓储。</param>
+/// <param name="agents">自定义智能体仓储。</param>
+/// <param name="changes">文件变更仓储。</param>
 /// <param name="coordinator">任务执行协调器。</param>
 /// <param name="fileGuard">文件恢复服务。</param>
-public sealed class TaskService(IWorkspaceStore store, TaskExecutionCoordinator coordinator, IWorkspaceFileGuard fileGuard)
+public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders, IProfileRepository profileRepository, IUserDefinedAgentRepository agents, IFileChangeRepository changes, TaskExecutionCoordinator coordinator, IWorkspaceFileGuard fileGuard)
 {
     /// <inheritdoc cref="ITaskRepository.ListTasksAsync" />
-    public Task<IReadOnlyList<TaskRecord>> ListAsync(CancellationToken ct) => store.ListTasksAsync(ct);
+    public Task<IReadOnlyList<TaskRecord>> ListAsync(CancellationToken ct) => tasks.ListTasksAsync(ct);
 
     /// <inheritdoc cref="ITaskRepository.GetTaskAsync" />
-    public Task<TaskRecord?> GetAsync(Guid id, CancellationToken ct) => store.GetTaskAsync(id, ct);
+    public Task<TaskRecord?> GetAsync(Guid id, CancellationToken ct) => tasks.GetTaskAsync(id, ct);
 
     /// <summary>创建任务并启动执行。</summary>
     /// <param name="folderId">目录标识。</param>
@@ -28,7 +32,7 @@ public sealed class TaskService(IWorkspaceStore store, TaskExecutionCoordinator 
         Guid folderId, string prompt, string? agentId, AgentExecutionMode executionMode,
         string? modelProviderId, string? modelId, IReadOnlyList<string>? contextFiles, CancellationToken ct)
     {
-        FolderInfo? folder = await store.GetFolderAsync(folderId, ct).ConfigureAwait(false);
+        FolderInfo? folder = await folders.GetFolderAsync(folderId, ct).ConfigureAwait(false);
         if (folder is null)
         {
             return new(null, "Folder not found.", true);
@@ -36,13 +40,13 @@ public sealed class TaskService(IWorkspaceStore store, TaskExecutionCoordinator 
 
         string selectedAgentId = string.IsNullOrWhiteSpace(agentId) ? "peony" : agentId.Trim();
         string title = prompt.Length > 32 ? prompt[..32] : prompt;
-        TaskRecord task = await store.CreateTaskAsync(folder.Id, title, selectedAgentId, executionMode, ct).ConfigureAwait(false);
-        IReadOnlyList<UserProfile> profiles = await store.ListProfilesAsync(ct).ConfigureAwait(false);
+        TaskRecord task = await tasks.CreateTaskAsync(folder.Id, title.Trim(), selectedAgentId, executionMode, "running", ct).ConfigureAwait(false);
+        IReadOnlyList<UserProfile> profiles = await profileRepository.ListProfilesAsync(ct).ConfigureAwait(false);
         UserProfile? activeProfile = profiles.FirstOrDefault(static p => p.IsActive) ?? profiles.FirstOrDefault();
         string? profileContext = activeProfile is null
             ? null
             : $"{activeProfile.Name} ({activeProfile.Role}, tone={activeProfile.Tone}): {activeProfile.Bio}";
-        IReadOnlyList<UserDefinedAgent> userDefinedAgents = await store.ListUserDefinedAgentsAsync(ct).ConfigureAwait(false);
+        IReadOnlyList<UserDefinedAgent> userDefinedAgents = await agents.ListUserDefinedAgentsAsync(ct).ConfigureAwait(false);
         UserDefinedAgent? userDefinedAgent = userDefinedAgents.FirstOrDefault(a => string.Equals(a.Id, selectedAgentId, StringComparison.OrdinalIgnoreCase));
         AgentRunRequest runRequest = new(
             task.Id, folder.Path, prompt, executionMode,
@@ -60,13 +64,13 @@ public sealed class TaskService(IWorkspaceStore store, TaskExecutionCoordinator 
     /// <returns>任务或缺失资源信息。</returns>
     public async Task<OperationResult<TaskRecord>> SendMessageAsync(Guid id, string prompt, IReadOnlyList<string>? contextFiles, CancellationToken ct)
     {
-        TaskRecord? task = await store.GetTaskAsync(id, ct).ConfigureAwait(false);
+        TaskRecord? task = await tasks.GetTaskAsync(id, ct).ConfigureAwait(false);
         if (task is null)
         {
             return new(null, IsMissing: true);
         }
 
-        FolderInfo? folder = await store.GetFolderAsync(task.FolderId, ct).ConfigureAwait(false);
+        FolderInfo? folder = await folders.GetFolderAsync(task.FolderId, ct).ConfigureAwait(false);
         if (folder is null)
         {
             return new(null, "Folder not found.", true);
@@ -87,7 +91,7 @@ public sealed class TaskService(IWorkspaceStore store, TaskExecutionCoordinator 
     public IAsyncEnumerable<TaskEventRecord> SubscribeAsync(Guid id, long afterSeq, CancellationToken ct) => coordinator.SubscribeAsync(id, afterSeq, ct);
 
     /// <inheritdoc cref="IFileChangeRepository.ListFileChangesAsync" />
-    public Task<IReadOnlyList<FileChangeRecord>> ListChangesAsync(Guid id, CancellationToken ct) => store.ListFileChangesAsync(id, ct);
+    public Task<IReadOnlyList<FileChangeRecord>> ListChangesAsync(Guid id, CancellationToken ct) => changes.ListFileChangesAsync(id, ct);
 
     /// <summary>恢复任务产生的文件变更。</summary>
     /// <param name="id">任务标识。</param>
@@ -96,13 +100,13 @@ public sealed class TaskService(IWorkspaceStore store, TaskExecutionCoordinator 
     /// <returns>恢复数量或缺失资源信息。</returns>
     public async Task<OperationResult<int>> RestoreAsync(Guid id, Guid? changeId, CancellationToken ct)
     {
-        TaskRecord? task = await store.GetTaskAsync(id, ct).ConfigureAwait(false);
+        TaskRecord? task = await tasks.GetTaskAsync(id, ct).ConfigureAwait(false);
         if (task is null)
         {
             return new(0, IsMissing: true);
         }
 
-        FolderInfo? folder = await store.GetFolderAsync(task.FolderId, ct).ConfigureAwait(false);
+        FolderInfo? folder = await folders.GetFolderAsync(task.FolderId, ct).ConfigureAwait(false);
         if (folder is null)
         {
             return new(0, "Folder not found.", true);

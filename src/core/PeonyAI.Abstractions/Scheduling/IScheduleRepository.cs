@@ -23,12 +23,12 @@ public interface IScheduleRepository
     Task<bool> DeleteScheduleAsync(string id, CancellationToken cancellationToken = default);
 
     /// <summary>写入一条定时任务执行历史并更新计划的最近运行摘要。</summary>
-    /// <param name="scheduleId">定时任务标识。</param>
-    /// <param name="status">执行状态。</param>
-    /// <param name="summary">执行结果摘要。</param>
+    /// <param name="run">执行记录。</param>
+    /// <param name="lastRunSummary">计划最近执行摘要。</param>
+    /// <param name="updatedAt">计划更新时间。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>写入的执行记录。</returns>
-    Task<ScheduleRunRecord> RecordScheduleRunAsync(string scheduleId, string status, string summary, CancellationToken cancellationToken = default);
+    Task<ScheduleRunRecord> RecordScheduleRunAsync(ScheduleRunRecord run, string? lastRunSummary, DateTimeOffset updatedAt, CancellationToken cancellationToken = default);
 
     /// <summary>列出最近的定时任务执行记录。</summary>
     /// <param name="limit">最大返回条数。</param>

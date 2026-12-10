@@ -12,7 +12,7 @@ namespace PeonyAI;
 /// <param name="skillScanner">本机多路径技能扫描器。</param>
 /// <param name="timeProvider">可选时钟提供器；为空时使用系统时钟。</param>
 public sealed class PeonyAgentAdapter(
-    IWorkspaceStore store,
+    IModelProviderRepository store,
     ChatClientFactory chatClientFactory,
     IWorkspaceFileGuard fileGuard,
     IApprovalBroker approvalBroker,

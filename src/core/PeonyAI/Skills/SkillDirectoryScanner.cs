@@ -5,8 +5,9 @@ namespace PeonyAI;
 /// <summary>
 /// 扫描多个本地技能目录中的 `SKILL.md` 文件并管理各技能的启用状态。
 /// </summary>
-/// <param name="store">工作空间持久化契约。</param>
-public sealed class SkillDirectoryScanner(IWorkspaceStore store)
+/// <param name="pathRepository">技能目录仓储。</param>
+/// <param name="settings">应用设置存储。</param>
+public sealed class SkillDirectoryScanner(ISkillPathRepository pathRepository, IAppSettingsStore settings)
 {
     private const string DisabledSkillsSettingKey = "disabled_skills";
 
@@ -17,7 +18,7 @@ public sealed class SkillDirectoryScanner(IWorkspaceStore store)
     /// <returns>按名称排序的技能描述列表。</returns>
     public async Task<IReadOnlyList<SkillDescriptor>> ScanAsync(CancellationToken cancellationToken = default)
     {
-        IReadOnlyList<SkillPathRecord> paths = await store.ListSkillPathsAsync(cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<SkillPathRecord> paths = await pathRepository.ListSkillPathsAsync(cancellationToken).ConfigureAwait(false);
         HashSet<string> disabledIds = await this.LoadDisabledSkillIdsAsync(cancellationToken).ConfigureAwait(false);
 
         Dictionary<string, SkillDescriptor> discovered = new(StringComparer.OrdinalIgnoreCase);
@@ -65,7 +66,7 @@ public sealed class SkillDirectoryScanner(IWorkspaceStore store)
         }
 
         string json = JsonSerializer.Serialize(disabledIds.OrderBy(static id => id, StringComparer.OrdinalIgnoreCase).ToList());
-        await store.SetSettingAsync(DisabledSkillsSettingKey, json, cancellationToken).ConfigureAwait(false);
+        await settings.SetSettingAsync(DisabledSkillsSettingKey, json, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -89,7 +90,7 @@ public sealed class SkillDirectoryScanner(IWorkspaceStore store)
 
     private async Task<HashSet<string>> LoadDisabledSkillIdsAsync(CancellationToken cancellationToken)
     {
-        string? raw = await store.GetSettingAsync(DisabledSkillsSettingKey, cancellationToken).ConfigureAwait(false);
+        string? raw = await settings.GetSettingAsync(DisabledSkillsSettingKey, cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(raw))
         {
             return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
