@@ -52,8 +52,8 @@ API 在开始监听前直接调用 `DatabaseMigrator.MigrateAsync`，由公共�
 修改模型后，在仓库根目录使用 EF CLI 为三个 Provider 分别生成迁移，避免手写迁移结构。以下命令以 SQLite 为例；SQL Server/PostgreSQL 同步替换项目名与上下文名：
 
 ```sh
-dotnet ef migrations add NextWorkspaceChange --project src/core/persistence/PeonyAI.EntityFrameworkCore.Sqlite --startup-project src/core/persistence/PeonyAI.EntityFrameworkCore.Sqlite --context SqliteWorkspaceContext --output-dir Migrations
-dotnet ef migrations has-pending-model-changes --project src/core/persistence/PeonyAI.EntityFrameworkCore.Sqlite --startup-project src/core/persistence/PeonyAI.EntityFrameworkCore.Sqlite --context SqliteWorkspaceContext
+dotnet ef migrations add NextWorkspaceChange --project src/providers/persistence/PeonyAI.EntityFrameworkCore.Sqlite --startup-project src/providers/persistence/PeonyAI.EntityFrameworkCore.Sqlite --context SqliteWorkspaceContext --output-dir Migrations
+dotnet ef migrations has-pending-model-changes --project src/providers/persistence/PeonyAI.EntityFrameworkCore.Sqlite --startup-project src/providers/persistence/PeonyAI.EntityFrameworkCore.Sqlite --context SqliteWorkspaceContext
 ```
 
 设计时工厂只构造上下文，不连接数据库或执行初始化。迁移生成后需检查版权头、UTF-8 无 BOM 和 LF 行尾，并运行对应 Provider 验证。

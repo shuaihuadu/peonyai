@@ -134,7 +134,7 @@ public sealed class EntityFrameworkRepositoryTests
         // Arrange
         string path = Path.Combine(this._directory, "new.db");
         DbContextOptions<SqliteContext> options = new DbContextOptionsBuilder<SqliteContext>().UseSqlite($"Data Source={path}").Options;
-        DatabaseMigrator migrator = new(() => new SqliteContext(options));
+        DatabaseMigrator migrator = new(new DelegateDbContextFactory(() => new SqliteContext(options)));
         ServiceCollection services = new();
         services.AddPeonyAISqliteStorage(path);
         using ServiceProvider provider = services.BuildServiceProvider();
@@ -307,7 +307,7 @@ public sealed class EntityFrameworkRepositoryTests
         // Arrange
         string path = Path.Combine(this._directory, "missing.db");
         DbContextOptions<UnmigratedContext> options = new DbContextOptionsBuilder<UnmigratedContext>().UseSqlite($"Data Source={path}").Options;
-        DatabaseMigrator migrator = new(() => new UnmigratedContext(options));
+        DatabaseMigrator migrator = new(new DelegateDbContextFactory(() => new UnmigratedContext(options)));
 
         // Act
         await Assert.ThrowsAsync<InvalidOperationException>(() => migrator.MigrateAsync()).ConfigureAwait(false);
@@ -609,4 +609,9 @@ public sealed class EntityFrameworkRepositoryTests
     }
 
     private sealed class UnmigratedContext(DbContextOptions<UnmigratedContext> options) : PeonyAIDbContext(options);
+
+    private sealed class DelegateDbContextFactory(Func<PeonyAIDbContext> build) : IPeonyAIDbContextFactory
+    {
+        public PeonyAIDbContext Build() => build();
+    }
 }

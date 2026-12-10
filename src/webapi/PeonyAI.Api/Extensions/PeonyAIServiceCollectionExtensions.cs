@@ -18,24 +18,18 @@ public static class PeonyAIServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+
+        services.AddPeonyAI(configuration).UsePersistence(databasePath);
+
         string provider = configuration["PEONYAI_DATABASE_PROVIDER"] ?? configuration["PeonyAI:Database:Provider"] ?? "Sqlite";
-        string? connectionString = configuration["PEONYAI_DATABASE_CONNECTION_STRING"] ?? configuration["PeonyAI:Database:ConnectionString"];
-        string normalizedProvider = provider.ToLowerInvariant();
-        IServiceCollection registeredServices = normalizedProvider switch
-        {
-            "sqlite" => services.AddPeonyAISqliteStorage(databasePath),
-            "sqlserver" => services.AddPeonyAISqlServerStorage(connectionString ?? throw new InvalidOperationException("SQL Server requires a database connection string.")),
-            "postgresql" => services.AddPeonyAIPostgreSqlStorage(connectionString ?? throw new InvalidOperationException("PostgreSQL requires a database connection string.")),
-            _ => throw new InvalidOperationException("Unsupported workspace database provider."),
-        };
-        string databaseLocation = normalizedProvider switch
+        string databaseLocation = provider.ToLowerInvariant() switch
         {
             "sqlite" => Path.GetFullPath(databasePath),
             "sqlserver" => "SqlServer",
             _ => "PostgreSql",
         };
-        registeredServices.AddSingleton(new HostHealthService(databaseLocation));
-        return registeredServices;
+        services.AddSingleton(new HostHealthService(databaseLocation));
+        return services;
     }
 
     /// <summary>

@@ -39,7 +39,8 @@ src/
     │   ├── PeonyAI.Codex/
     │   ├── PeonyAI.GithubCopilot/
     │   └── PeonyAI.PiAgent/
-    └── persistence/            # EF Core 共享仓储与数据库 Provider
+└── providers/
+    └── persistence/            # EF Core 共享仓储与数据库 Provider（通过 PeonyAI 组装工程 PrivateAssets="compile" 隔离）
         ├── PeonyAI.EntityFrameworkCore/
         ├── PeonyAI.EntityFrameworkCore.PostgreSql/
         ├── PeonyAI.EntityFrameworkCore.Sqlite/

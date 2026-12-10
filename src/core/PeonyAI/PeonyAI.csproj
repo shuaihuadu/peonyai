@@ -16,6 +16,9 @@
     <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
     <PackageReference Include="Microsoft.Extensions.Http" />
     <ProjectReference Include="../PeonyAI.Abstractions/PeonyAI.Abstractions.csproj" />
+    <ProjectReference Include="../../providers/persistence/PeonyAI.EntityFrameworkCore.Sqlite/PeonyAI.EntityFrameworkCore.Sqlite.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../providers/persistence/PeonyAI.EntityFrameworkCore.SqlServer/PeonyAI.EntityFrameworkCore.SqlServer.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../providers/persistence/PeonyAI.EntityFrameworkCore.PostgreSql/PeonyAI.EntityFrameworkCore.PostgreSql.csproj" PrivateAssets="compile" />
   </ItemGroup>
 
   <ItemGroup>

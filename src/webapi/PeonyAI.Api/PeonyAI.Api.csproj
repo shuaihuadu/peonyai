@@ -13,9 +13,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../../core/persistence/PeonyAI.EntityFrameworkCore.Sqlite/PeonyAI.EntityFrameworkCore.Sqlite.csproj" />
-    <ProjectReference Include="../../core/persistence/PeonyAI.EntityFrameworkCore.SqlServer/PeonyAI.EntityFrameworkCore.SqlServer.csproj" />
-    <ProjectReference Include="../../core/persistence/PeonyAI.EntityFrameworkCore.PostgreSql/PeonyAI.EntityFrameworkCore.PostgreSql.csproj" />
     <ProjectReference Include="../../core/PeonyAI/PeonyAI.csproj" />
     <ProjectReference Include="../../core/integrated-agent/PeonyAI.Antigravity/PeonyAI.Antigravity.csproj" />
     <ProjectReference Include="../../core/integrated-agent/PeonyAI.ClaudeCode/PeonyAI.ClaudeCode.csproj" />

@@ -22,7 +22,7 @@ builder.Services
     .AddPeonyAIAgentAdapters();
 
 WebApplication app = builder.Build();
-await app.Services.GetRequiredService<DatabaseMigrator>().MigrateAsync().ConfigureAwait(false);
+await app.Services.GetRequiredService<IDatabaseMigrator>().MigrateAsync().ConfigureAwait(false);
 await app.Services.GetRequiredService<AgentRuntimeInstaller>().LoadPreferredExecutablesAsync().ConfigureAwait(false);
 app.UseCors("local-electron");
 
