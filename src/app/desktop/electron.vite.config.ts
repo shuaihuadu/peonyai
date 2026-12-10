@@ -1,5 +1,6 @@
 import { defineConfig, externalizeDepsPlugin } from "electron-vite";
 import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -50,7 +51,7 @@ export default defineConfig({
     },
     renderer: {
         root: projectRoot,
-        plugins: [react()],
+        plugins: [tailwindcss(), react()],
         server: {
             host: "localhost",
             port: desktopPort,

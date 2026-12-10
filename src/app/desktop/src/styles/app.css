@@ -1,3 +1,13 @@
+@import "tailwindcss";
+@import "streamdown/styles.css";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@source "../../node_modules/streamdown/dist/*.js";
+@source "../../node_modules/@streamdown/code/dist/*.js";
+@source "../../node_modules/@streamdown/math/dist/*.js";
+@source "../../node_modules/@streamdown/mermaid/dist/*.js";
+
 @font-face {
     font-family: "Peony Noto Sans SC";
     src: url("../assets/fonts/noto-sans-sc-variable.ttf") format("truetype");
@@ -7,6 +17,16 @@
 }
 
 :root {
+    --background: #ffffff;
+    --foreground: #18181b;
+    --card: #f8f8f6;
+    --card-foreground: #18181b;
+    --muted: #f2f2ef;
+    --muted-foreground: #5c5c63;
+    --input: #d8d8d0;
+    --primary: #5a45c6;
+    --primary-foreground: #ffffff;
+    --radius: 0.5rem;
     --bg-rail: #f2f2ef;
     --bg-sidebar: #f8f8f6;
     --bg-stage: #ffffff;
@@ -43,6 +63,15 @@
 }
 
 html[data-theme="dark"] {
+    --background: #19191d;
+    --foreground: #f2f2f5;
+    --card: #141417;
+    --card-foreground: #f2f2f5;
+    --muted: #232329;
+    --muted-foreground: #a1a1aa;
+    --input: #36363f;
+    --primary: #8b78ff;
+    --primary-foreground: #ffffff;
     --bg-rail: #0e0e10;
     --bg-sidebar: #141417;
     --bg-stage: #19191d;
@@ -710,56 +739,6 @@ textarea {
     border-top: 1px solid var(--border);
     background: transparent;
 }
-
-.response-markdown .markdown-code-block {
-    min-width: 0;
-    margin: 12px 0;
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    overflow: hidden;
-    background: var(--bg-sidebar);
-}
-.response-markdown .markdown-code-toolbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: 32px;
-    padding: 0 8px 0 12px;
-    border-bottom: 1px solid var(--border);
-    font: 12px var(--font-mono);
-    color: var(--text-secondary);
-    background: transparent;
-}
-.markdown-code-actions {
-    display: flex;
-    gap: 4px;
-}
-.response-markdown
-    .markdown-code-block[data-expanded="false"]
-    .markdown-code-toolbar {
-    border-bottom: 0;
-}
-.response-markdown .markdown-code-actions button {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    border: 0;
-    border-radius: 4px;
-    background: transparent;
-    color: var(--text-secondary);
-    cursor: pointer;
-}
-.response-markdown .markdown-code-actions button:hover {
-    background: var(--bg-hover);
-    color: var(--text);
-}
-.response-markdown .markdown-code-block pre {
-    margin: 0;
-    border: 0;
-    border-radius: 0;
-}
 .response-markdown table {
     display: block;
     max-width: 100%;
@@ -769,15 +748,6 @@ textarea {
     max-width: 100%;
     overflow-x: auto;
     overflow-y: hidden;
-}
-.response-markdown .markdown-mermaid {
-    padding: 16px;
-    overflow-x: auto;
-    text-align: center;
-}
-.response-markdown .markdown-mermaid svg {
-    max-width: 100%;
-    height: auto;
 }
 
 .step-item summary {
