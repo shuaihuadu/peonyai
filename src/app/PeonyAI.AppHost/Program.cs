@@ -1,7 +1,5 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using Aspire.Hosting.Dotnet;
-
 IDistributedApplicationBuilder builder = DistributedApplication.CreateBuilder(args);
 string dataDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PeonyAI", "aspire");
 string token = Guid.NewGuid().ToString("N");
