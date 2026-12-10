@@ -6,13 +6,10 @@ namespace PeonyAI.EntityFrameworkCore;
 internal static class EntityFrameworkServiceCollectionExtensions
 {
     /// <summary>使用 Provider 注册的上下文工厂装配迁移器和领域仓储。</summary>
-    /// <typeparam name="TContext">所选 Provider 的上下文类型。</typeparam>
     /// <param name="services">服务集合。</param>
     /// <returns>服务集合。</returns>
-    internal static IServiceCollection AddEntityFrameworkRepositories<TContext>(this IServiceCollection services)
-        where TContext : PeonyAIDbContext
+    internal static IServiceCollection AddEntityFrameworkRepositories(this IServiceCollection services)
     {
-        services.TryAddSingleton<IPeonyAIDbContextFactory, PeonyAIDbContextFactory<TContext>>();
         services.TryAddTransient<IPersistenceProvider, EntityFrameworkPersistenceProvider>();
         services.TryAddSingleton<DatabaseMigrator>();
         services.TryAddSingleton<IDatabaseMigrator>(provider => provider.GetRequiredService<DatabaseMigrator>());

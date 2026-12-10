@@ -1,5 +1,7 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
 namespace PeonyAI.EntityFrameworkCore.PostgreSql;
 
 /// <summary>注册 PostgreSQL 工作区持久化。</summary>
@@ -29,6 +31,7 @@ internal static class PostgreSqlServiceCollectionExtensions
         }
 
         services.AddDbContextFactory<PostgreSqlWorkspaceContext>(options => options.UseNpgsql(connectionString));
-        return services.AddEntityFrameworkRepositories<PostgreSqlWorkspaceContext>();
+        services.TryAddSingleton<IPeonyAIDbContextFactory, PostgreSqlDbContextFactory>();
+        return services.AddEntityFrameworkRepositories();
     }
 }

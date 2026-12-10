@@ -1,5 +1,7 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
 namespace PeonyAI.EntityFrameworkCore.SqlServer;
 
 /// <summary>注册 SQL Server 工作区持久化，数据库须支持原生 json 类型。</summary>
@@ -29,6 +31,7 @@ internal static class SqlServerServiceCollectionExtensions
         }
 
         services.AddDbContextFactory<SqlServerWorkspaceContext>(options => options.UseSqlServer(connectionString));
-        return services.AddEntityFrameworkRepositories<SqlServerWorkspaceContext>();
+        services.TryAddSingleton<IPeonyAIDbContextFactory, SqlServerDbContextFactory>();
+        return services.AddEntityFrameworkRepositories();
     }
 }

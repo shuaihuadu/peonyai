@@ -1,5 +1,7 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
 namespace PeonyAI.EntityFrameworkCore.Sqlite;
 
 /// <summary>注册 SQLite 工作区持久化。</summary>
@@ -17,6 +19,7 @@ internal static class SqliteServiceCollectionExtensions
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
         string connectionString = new SqliteConnectionStringBuilder { DataSource = fullPath, ForeignKeys = true }.ToString();
         services.AddDbContextFactory<SqliteWorkspaceContext>(options => options.UseSqlite(connectionString));
-        return services.AddEntityFrameworkRepositories<SqliteWorkspaceContext>();
+        services.TryAddSingleton<IPeonyAIDbContextFactory, SqliteDbContextFactory>();
+        return services.AddEntityFrameworkRepositories();
     }
 }
