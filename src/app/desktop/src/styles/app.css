@@ -8,6 +8,23 @@
 @source "../../node_modules/@streamdown/math/dist/*.js";
 @source "../../node_modules/@streamdown/mermaid/dist/*.js";
 
+@theme inline {
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --radius-sm: calc(var(--radius) - 4px);
+    --radius-md: calc(var(--radius) - 2px);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) + 4px);
+}
+
 @font-face {
     font-family: "Peony Noto Sans SC";
     src: url("../assets/fonts/noto-sans-sc-variable.ttf") format("truetype");
@@ -623,131 +640,7 @@ textarea {
     overflow-wrap: anywhere;
 }
 .msg-assistant-body .response-markdown {
-    font-family: inherit;
-    font-size: 14px;
-    line-height: 1.6;
-    color: var(--text);
-    background: transparent;
-}
-.response-markdown :is(p, ul, ol, dl, table, blockquote, pre) {
-    margin-top: 0;
-    margin-bottom: 10px;
-}
-.response-markdown :is(ul, ol) {
-    padding-left: 24px;
-}
-.response-markdown li + li {
-    margin-top: 4px;
-}
-.response-markdown li > p {
-    margin-bottom: 4px;
-}
-.response-markdown li > :is(ul, ol) {
-    margin-top: 4px;
-    margin-bottom: 0;
-}
-.msg-assistant-body .response-markdown > :first-child {
-    margin-top: 0;
-}
-.msg-assistant-body .response-markdown > :last-child {
-    margin-bottom: 0;
-}
-.response-markdown :is(h1, h2, h3, h4, h5, h6) {
-    margin: 20px 0 8px;
-    padding: 0;
-    border: 0;
-    line-height: 1.4;
-    font-weight: 600;
-    letter-spacing: 0;
-}
-.response-markdown h1 {
-    font-size: 20px;
-}
-.response-markdown h2 {
-    font-size: 18px;
-}
-.response-markdown h3 {
-    font-size: 16px;
-}
-.response-markdown :is(h4, h5, h6) {
-    font-size: 14px;
-    color: var(--text);
-}
-.response-markdown strong {
-    font-weight: 600;
-}
-.response-markdown a {
-    color: var(--accent);
-    text-underline-offset: 3px;
-    overflow-wrap: anywhere;
-}
-.response-markdown blockquote {
-    padding: 0 12px;
-    border-left: 2px solid var(--border-strong);
-    color: var(--text-secondary);
-}
-.response-markdown blockquote > :last-child {
-    margin-bottom: 0;
-}
-.response-markdown code {
-    font-family: var(--font-mono);
-    background: var(--bg-soft);
-}
-.response-markdown :not(pre) > code {
-    padding: 2px 4px;
-    border-radius: 3px;
-    font-size: 0.9em;
-}
-.msg-assistant-body .response-markdown pre {
-    max-width: 100%;
-    padding: 10px 12px;
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    background: var(--bg-sidebar);
-    overflow-x: auto;
-}
-.msg-assistant-body .response-markdown pre code {
-    white-space: pre;
-    word-break: normal;
-    overflow-wrap: normal;
-    font-size: 13px;
-    line-height: 1.6;
-    background: transparent;
-}
-.response-markdown :is(th, td) {
-    min-width: 100px;
-    padding: 6px 10px;
-    border: 1px solid var(--border);
-    line-height: 1.5;
-    vertical-align: top;
-}
-.response-markdown table tr {
-    background: transparent;
-    border-top: 0;
-}
-.response-markdown table tr:nth-child(2n) {
-    background: var(--bg-hover);
-}
-.response-markdown th {
-    font-weight: 600;
-    background: var(--bg-sidebar);
-}
-.response-markdown hr {
-    height: 0;
-    margin: 16px 0;
-    border: 0;
-    border-top: 1px solid var(--border);
-    background: transparent;
-}
-.response-markdown table {
-    display: block;
-    max-width: 100%;
-    overflow-x: auto;
-}
-.response-markdown .katex-display {
-    max-width: 100%;
-    overflow-x: auto;
-    overflow-y: hidden;
+    min-width: 0;
 }
 
 .step-item summary {
