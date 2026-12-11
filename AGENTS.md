@@ -41,10 +41,11 @@ src/
     │   └── PeonyAI.PiAgent/
 └── providers/
     └── persistence/            # EF Core 共享仓储与数据库 Provider（通过 PeonyAI 组装工程 PrivateAssets="compile" 隔离）
-        ├── PeonyAI.EntityFrameworkCore/
-        ├── PeonyAI.EntityFrameworkCore.PostgreSql/
-        ├── PeonyAI.EntityFrameworkCore.Sqlite/
-        └── PeonyAI.EntityFrameworkCore.SqlServer/
+        ├── PeonyAI.Migrator/   # 一次性数据库迁移与种子入口
+        ├── PeonyAI.Persistence.EntityFrameworkCore/
+        ├── PeonyAI.Persistence.EntityFrameworkCore.PostgreSql/
+        ├── PeonyAI.Persistence.EntityFrameworkCore.Sqlite/
+        └── PeonyAI.Persistence.EntityFrameworkCore.SqlServer/
 ```
 
 ### 依赖规则
@@ -66,10 +67,12 @@ src/
 - 需求说明：[docs/01-requirements/requirements.md](docs/01-requirements/requirements.md)
 - 架构设计：[docs/03-architecture/architecture.md](docs/03-architecture/architecture.md)
 - 详细设计：[docs/04-detailed-design/detailed-design.md](docs/04-detailed-design/detailed-design.md)
+- 实施细则与开发文档：[docs/05-implementation/README.md](docs/05-implementation/README.md)
 - 交互原型：[prototypes/peonyai-workbench/README.md](prototypes/peonyai-workbench/README.md)
 
 ## 5. 给 AI 工具的通用指令
 
+- **功能实施**：开始开发新功能、实施模块或推进阶段时，使用 [.github/skills/feature-dev/SKILL.md](.github/skills/feature-dev/SKILL.md)，并结合 [karpathy-guidelines](.github/skills/karpathy-guidelines/SKILL.md)。先盘点复用能力并确认范围，实施文档统一放在 `docs/05-implementation/`。
 - **Git 工作流**：以 [CONTRIBUTING.md](CONTRIBUTING.md) 为唯一流程事实源。默认分支为 `dev`，日常直接在 `dev` 上开发、验证与推送；`main` 为受保护发布分支，仅通过 `dev -> main` PR 合入，禁止直接在 `main` 上开发或 force push。
 - **提交信息**：使用 Conventional Commits 标题；涉及产品代码、测试、架构/详细设计或数据结构变更时，正文包含 `Design / Tests / Verify / Docs / Risk / Task` 六字段（轻量纯文档/配置维护可省略）。
 - **签字位**：`docs/` 下文档的 `status:` 与 `reviewers:` 字段一律由人工确认，AI 不替签。

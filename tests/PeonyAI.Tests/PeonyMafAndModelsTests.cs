@@ -112,6 +112,158 @@ public sealed class PeonyMafAndModelsTests
     }
 
     [TestMethod]
+    public async Task PeonyAgentFactory_IsolatesInstructionsNamesAndSkillSnapshotsAsync()
+    {
+        // Arrange
+        ModelProviderConfig provider = new("claude", "Claude", ModelProviderType.ClaudeMessages,
+            "https://api.anthropic.com", "test-model", true, DateTimeOffset.UtcNow);
+        await this._store.UpsertModelProviderAsync(provider).ConfigureAwait(false);
+        string skillsPath = Path.Combine(this._tempDir, "skills");
+        foreach (string skillId in new[] { "alpha", "beta" })
+        {
+            string path = Path.Combine(skillsPath, skillId);
+            Directory.CreateDirectory(path);
+            await File.WriteAllTextAsync(Path.Combine(path, "SKILL.md"),
+                $"---\nname: {skillId}\ndescription: {skillId}-skill-marker\n---\n# {skillId}").ConfigureAwait(false);
+        }
+
+        await this._store.AddSkillPathAsync(skillsPath, true).ConfigureAwait(false);
+        InMemoryModelSecretStore secrets = new();
+        secrets.SetSecret(provider.Id, "test-key");
+        using FakeClaudeSseHandler handler = new();
+        ChatClientFactory chatFactory = new(secrets, new FakeHttpClientFactory(handler));
+        PeonyAgentFactory factory = new(this._store, chatFactory, this._fileGuard, this._approvalBroker, this._skillScanner);
+        List<string> mutableSkills = ["alpha"];
+        UserDefinedAgent definition = new("custom", "Alpha Agent", "", "#123456",
+            provider.Id, provider.DefaultModel, "alpha-instruction-marker", mutableSkills, DateTimeOffset.UtcNow);
+        IAgentAdapter alpha = factory.Create(definition);
+        IAgentAdapter beta = factory.Create(definition with
+        {
+            Name = "Beta Agent",
+            Instructions = "beta-instruction-marker",
+            SkillIds = ["beta"],
+        });
+        IAgentAdapter builtin = new PeonyAgentAdapter(this._store, chatFactory, this._fileGuard, this._approvalBroker, this._skillScanner);
+        mutableSkills.Clear();
+        mutableSkills.Add("beta");
+
+        // Act
+        List<string> preparationMessages = [];
+        foreach (IAgentAdapter adapter in new[] { alpha, beta, builtin, alpha })
+        {
+            List<AgentRunEvent> events = [];
+            await foreach (AgentRunEvent runEvent in adapter.RunAsync(new AgentRunRequest(
+                Guid.CreateVersion7(), this._tempDir, "Hello", AgentExecutionMode.PlanOnly)).ConfigureAwait(false))
+            {
+                events.Add(runEvent);
+            }
+
+            Assert.IsFalse(events.OfType<RunFailedEvent>().Any());
+            Assert.IsTrue(events.OfType<RunCompletedEvent>().Any());
+            preparationMessages.Add(JsonSerializer.Serialize(events.OfType<StepUpdatedEvent>().First()));
+        }
+
+        // Assert
+        Assert.HasCount(4, handler.CapturedBodies);
+        StringAssert.Contains(preparationMessages[0], "Alpha Agent");
+        StringAssert.Contains(preparationMessages[1], "Beta Agent");
+        foreach (int index in new[] { 0, 3 })
+        {
+            StringAssert.Contains(handler.CapturedBodies[index], "alpha-instruction-marker");
+            StringAssert.Contains(handler.CapturedBodies[index], "alpha-skill-marker");
+            Assert.IsFalse(handler.CapturedBodies[index].Contains("beta-instruction-marker", StringComparison.Ordinal));
+            Assert.IsFalse(handler.CapturedBodies[index].Contains("beta-skill-marker", StringComparison.Ordinal));
+        }
+
+        StringAssert.Contains(handler.CapturedBodies[1], "beta-instruction-marker");
+        StringAssert.Contains(handler.CapturedBodies[1], "beta-skill-marker");
+        Assert.IsFalse(handler.CapturedBodies[1].Contains("alpha-instruction-marker", StringComparison.Ordinal));
+        Assert.IsFalse(handler.CapturedBodies[1].Contains("alpha-skill-marker", StringComparison.Ordinal));
+        Assert.IsFalse(handler.CapturedBodies[2].Contains("alpha-instruction-marker", StringComparison.Ordinal));
+        Assert.IsFalse(handler.CapturedBodies[2].Contains("beta-instruction-marker", StringComparison.Ordinal));
+        StringAssert.Contains(handler.CapturedBodies[2], "alpha-skill-marker");
+        StringAssert.Contains(handler.CapturedBodies[2], "beta-skill-marker");
+    }
+
+    [TestMethod]
+    [DataRow("custom")]
+    [DataRow("peony-agent")]
+    public async Task UserDefinedAgentResolution_AppliesToCreationContinuationAndSchedulesAsync(string agentId)
+    {
+        // Arrange
+        ModelProviderConfig provider = new("custom-provider", "Claude", ModelProviderType.ClaudeMessages,
+            "https://api.anthropic.com", "provider-model", true, DateTimeOffset.UtcNow);
+        await this._store.UpsertModelProviderAsync(provider).ConfigureAwait(false);
+        UserDefinedAgent definition = new(agentId, "Configured Agent", "", "#123456",
+            provider.Id, "custom-model", "custom-business-instruction", [], DateTimeOffset.UtcNow);
+        await this._store.UpsertUserDefinedAgentAsync(definition).ConfigureAwait(false);
+        FolderInfo folder = await this._store.UpsertFolderAsync(this._tempDir, "Workspace").ConfigureAwait(false);
+        InMemoryModelSecretStore secrets = new();
+        secrets.SetSecret(provider.Id, "test-key");
+        using FakeClaudeSseHandler handler = new();
+        ChatClientFactory chatFactory = new(secrets, new FakeHttpClientFactory(handler));
+        PeonyAgentFactory factory = new(this._store, chatFactory, this._fileGuard, this._approvalBroker, this._skillScanner);
+        IAgentAdapter builtin = new PeonyAgentAdapter(this._store, chatFactory, this._fileGuard, this._approvalBroker, this._skillScanner);
+        AgentResolver resolver = new(this._store, new AgentRegistry([builtin]), factory);
+        TaskExecutionCoordinator coordinator = new(this._store, this._store);
+        TaskService service = new(this._store, this._store, this._store, resolver, this._store, coordinator, this._fileGuard);
+        ScheduleExecutor executor = new(this._store, resolver, this._store, this._store, this._store);
+        ScheduleDefinition schedule = new("custom-schedule", "Custom", "Daily 09:00", definition.Id,
+            folder.Id, "Scheduled prompt", true, null, DateTimeOffset.UtcNow);
+        await this._store.UpsertScheduleAsync(schedule).ConfigureAwait(false);
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(20));
+
+        // Act
+        OperationResult<TaskRecord> created = await service.CreateAsync(folder.Id, "First prompt", agentId.ToUpperInvariant(),
+            AgentExecutionMode.PlanOnly, null, "override-model", null, timeout.Token).ConfigureAwait(false);
+        Assert.IsNotNull(created.Value);
+        await WaitForCompletionAsync(created.Value.Id, 0).ConfigureAwait(false);
+        IReadOnlyList<TaskEventRecord> firstEvents = await this._store.ListTaskEventsAsync(created.Value.Id, 0, timeout.Token).ConfigureAwait(false);
+        await service.SendMessageAsync(created.Value.Id, "Follow-up prompt", null, timeout.Token).ConfigureAwait(false);
+        await WaitForCompletionAsync(created.Value.Id, firstEvents[^1].Seq).ConfigureAwait(false);
+        ScheduleRunRecord scheduled = await executor.ExecuteAsync(schedule, timeout.Token).ConfigureAwait(false);
+
+        // Assert
+        Assert.AreEqual(agentId.ToUpperInvariant(), created.Value.AgentId);
+        if (agentId == "peony-agent")
+        {
+            (IAgentAdapter? fallback, _, _) = await resolver.ResolveAsync("unknown", timeout.Token).ConfigureAwait(false);
+            Assert.IsNotNull(fallback);
+            Assert.AreEqual("peony", fallback.Descriptor.Id);
+            Assert.AreNotSame(builtin, fallback);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => resolver.ResolveAsync("unknown", timeout.Token)).ConfigureAwait(false);
+        }
+        Assert.AreEqual("success", scheduled.Status);
+        Assert.HasCount(3, handler.CapturedBodies);
+        for (int index = 0; index < handler.CapturedBodies.Count; index++)
+        {
+            using JsonDocument payload = JsonDocument.Parse(handler.CapturedBodies[index]);
+            Assert.AreEqual(index == 0 ? "override-model" : "custom-model", payload.RootElement.GetProperty("model").GetString());
+            StringAssert.Contains(handler.CapturedBodies[index], "custom-business-instruction");
+        }
+
+        async Task WaitForCompletionAsync(Guid taskId, long afterSeq)
+        {
+            await foreach (TaskEventRecord record in coordinator.SubscribeAsync(taskId, afterSeq, timeout.Token).ConfigureAwait(false))
+            {
+                Assert.AreNotEqual("RunFailedEvent", record.EventType, record.PayloadJson);
+                if (record.EventType == "RunCompletedEvent")
+                {
+                    break;
+                }
+            }
+
+            while ((await this._store.GetTaskAsync(taskId, timeout.Token).ConfigureAwait(false))?.Status != "completed")
+            {
+                await Task.Delay(10, timeout.Token).ConfigureAwait(false);
+            }
+        }
+    }
+
+    [TestMethod]
     public async Task PeonyFolderTools_RequiresApprovalInAskBeforeEditAndWritesFileWithBackupAsync()
     {
         // Arrange
@@ -669,8 +821,11 @@ public sealed class PeonyMafAndModelsTests
 
         public string? CapturedAnthropicVersion { get; private set; }
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        public List<string> CapturedBodies { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            this.CapturedBodies.Add(await request.Content!.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
             this.CapturedApiKey = request.Headers.Authorization?.Scheme.Equals("Bearer", StringComparison.OrdinalIgnoreCase) == true
                 ? request.Headers.Authorization.Parameter
                 : request.Headers.TryGetValues("x-api-key", out IEnumerable<string>? keys) ? keys.FirstOrDefault() : null;
@@ -692,7 +847,7 @@ public sealed class PeonyMafAndModelsTests
             {
                 Content = new StringContent(SsePayload, Encoding.UTF8, "text/event-stream"),
             };
-            return Task.FromResult(response);
+            return response;
         }
     }
 }

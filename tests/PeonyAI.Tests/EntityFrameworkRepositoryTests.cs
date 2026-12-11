@@ -1,5 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
+using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -9,11 +10,11 @@ using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using PeonyAI.Api.Extensions;
-using PeonyAI.EntityFrameworkCore;
-using PeonyAI.EntityFrameworkCore.PostgreSql;
-using PeonyAI.EntityFrameworkCore.SqlServer;
-using PeonyAI.EntityFrameworkCore.Sqlite;
-using SqliteContext = PeonyAI.EntityFrameworkCore.Sqlite.SqliteWorkspaceContext;
+using PeonyAI.Persistence.EntityFrameworkCore;
+using PeonyAI.Persistence.EntityFrameworkCore.PostgreSql;
+using PeonyAI.Persistence.EntityFrameworkCore.SqlServer;
+using PeonyAI.Persistence.EntityFrameworkCore.Sqlite;
+using SqliteContext = PeonyAI.Persistence.EntityFrameworkCore.Sqlite.SqliteWorkspaceContext;
 
 namespace PeonyAI.Tests;
 
@@ -29,11 +30,11 @@ public sealed class EntityFrameworkRepositoryTests
     {
         this._directory = Path.Combine(Path.GetTempPath(), $"peonyai-ef-{Guid.CreateVersion7():N}");
         Directory.CreateDirectory(this._directory);
-        this._databasePath = Path.Combine(this._directory, "workspace.db");
+        this._databasePath = Path.Combine(this._directory, "peonyai.db");
+        await InitializeDatabaseAsync(this._directory).ConfigureAwait(false);
         ServiceCollection services = new();
         services.AddPeonyAISqliteStorage(this._databasePath);
         this._provider = services.BuildServiceProvider();
-        await this._provider.GetRequiredService<DatabaseMigrator>().MigrateAsync().ConfigureAwait(false);
     }
 
     [TestCleanup]
@@ -45,6 +46,52 @@ public sealed class EntityFrameworkRepositoryTests
         {
             Directory.Delete(this._directory, recursive: true);
         }
+    }
+
+    [TestMethod]
+    public async Task PeonyDefinition_InitializesYamlAndPreservesEditsAcrossInitializationAsync()
+    {
+        // Arrange
+        IUserDefinedAgentRepository agents = this._provider.GetRequiredService<IUserDefinedAgentRepository>();
+        AgentService service = new(agents, new AgentRegistry([]), new AgentRuntimeInstaller());
+        Assert.IsTrue(await agents.DeleteUserDefinedAgentAsync("peony-agent").ConfigureAwait(false));
+        UserDefinedAgent custom = new("custom-existing", "Existing", "", "#123456", null, null, "existing instructions", [], DateTimeOffset.UtcNow);
+        await agents.UpsertUserDefinedAgentAsync(custom).ConfigureAwait(false);
+
+        // Act
+        await InitializeDatabaseAsync(this._directory).ConfigureAwait(false);
+        await service.InitializeAsync().ConfigureAwait(false);
+        UserDefinedAgent defaults = (await agents.ListUserDefinedAgentsAsync().ConfigureAwait(false)).Single(agent => agent.Id == "peony-agent");
+        UserDefinedAgent changed = defaults with
+        {
+            Name = "我的 Peony",
+            Instructions = "## 自定义原则\n\n保留我的修改。\n",
+            ModelProviderId = "configured-provider",
+            ModelId = "configured-model",
+            SkillIds = ["alpha", "beta"],
+        };
+        await service.UpdateUserDefinedAsync("peony-agent", changed, CancellationToken.None).ConfigureAwait(false);
+        await InitializeDatabaseAsync(this._directory).ConfigureAwait(false);
+        AgentService restarted = new(agents, new AgentRegistry([]), new AgentRuntimeInstaller());
+        await restarted.InitializeAsync().ConfigureAwait(false);
+        IReadOnlyList<UserDefinedAgent> definitions = await agents.ListUserDefinedAgentsAsync().ConfigureAwait(false);
+        UserDefinedAgent loaded = definitions.Single(agent => agent.Id == "peony-agent");
+        bool deleted = await restarted.DeleteUserDefinedAsync("peony-agent", CancellationToken.None).ConfigureAwait(false);
+
+        // Assert
+        Assert.AreEqual("Peony Agent", defaults.Name);
+        StringAssert.Contains(defaults.Instructions, "## 工作原则\n\n");
+        Assert.HasCount(0, defaults.SkillIds);
+        Assert.AreEqual("peony-agent", defaults.Id);
+        Assert.AreNotEqual(default, defaults.UpdatedAt);
+        Assert.HasCount(2, definitions);
+        Assert.AreEqual(custom.Instructions, definitions.Single(agent => agent.Id == custom.Id).Instructions);
+        Assert.AreEqual(changed.Name, loaded.Name);
+        Assert.AreEqual(changed.Instructions, loaded.Instructions);
+        Assert.AreEqual(changed.ModelProviderId, loaded.ModelProviderId);
+        Assert.AreEqual(changed.ModelId, loaded.ModelId);
+        CollectionAssert.AreEqual(changed.SkillIds.ToArray(), loaded.SkillIds.ToArray());
+        Assert.IsFalse(deleted);
     }
 
     [TestMethod]
@@ -88,14 +135,14 @@ public sealed class EntityFrameworkRepositoryTests
         {
             object implementation = provider.GetRequiredService(repository);
             Assert.AreSame(implementation, provider.GetRequiredService(repository));
-            Assert.AreEqual("PeonyAI.EntityFrameworkCore", implementation.GetType().Namespace);
+            Assert.AreEqual("PeonyAI.Persistence.EntityFrameworkCore", implementation.GetType().Namespace);
             Assert.IsTrue(implementations.Add(implementation));
         }
 
         if (selectedProvider is null)
         {
             await provider.GetRequiredService<DatabaseMigrator>().MigrateAsync().ConfigureAwait(false);
-            Assert.HasCount(1, await provider.GetRequiredService<IProfileRepository>().ListProfilesAsync().ConfigureAwait(false));
+            Assert.HasCount(0, await provider.GetRequiredService<IProfileRepository>().ListProfilesAsync().ConfigureAwait(false));
             await provider.GetRequiredService<IAppSettingsStore>().SetSettingAsync("theme", "\"dark\"").ConfigureAwait(false);
             Assert.AreEqual("\"dark\"", await provider.GetRequiredService<IAppSettingsStore>().GetSettingAsync("theme").ConfigureAwait(false));
         }
@@ -132,7 +179,8 @@ public sealed class EntityFrameworkRepositoryTests
     public async Task MigrateAndInitializeAsync_CreateDatabaseAndPreserveExistingSeedsAsync()
     {
         // Arrange
-        string path = Path.Combine(this._directory, "new.db");
+        string directory = Path.Combine(this._directory, "new");
+        string path = Path.Combine(directory, "peonyai.db");
         DbContextOptions<SqliteContext> options = new DbContextOptionsBuilder<SqliteContext>().UseSqlite($"Data Source={path}").Options;
         DatabaseMigrator migrator = new(new DelegateDbContextFactory(() => new SqliteContext(options)));
         ServiceCollection services = new();
@@ -141,13 +189,15 @@ public sealed class EntityFrameworkRepositoryTests
 
         // Act
         DatabaseMigrationResult first = await migrator.MigrateAsync().ConfigureAwait(false);
+        Assert.HasCount(0, await provider.GetRequiredService<IProfileRepository>().ListProfilesAsync().ConfigureAwait(false));
+        await InitializeDatabaseAsync(directory).ConfigureAwait(false);
         Assert.HasCount(1, await provider.GetRequiredService<IProfileRepository>().ListProfilesAsync().ConfigureAwait(false));
-        await provider.GetRequiredService<DatabaseMigrator>().MigrateAsync().ConfigureAwait(false);
+        await InitializeDatabaseAsync(directory).ConfigureAwait(false);
         UserProfile profile = (await provider.GetRequiredService<IProfileRepository>().ListProfilesAsync().ConfigureAwait(false)).Single();
         UserProfile updatedProfile = await provider.GetRequiredService<IProfileRepository>().UpsertProfileAsync(profile with { Name = "Updated" }).ConfigureAwait(false);
         SkillPathRecord skill = (await provider.GetRequiredService<ISkillPathRepository>().ListSkillPathsAsync().ConfigureAwait(false)).Single();
         await provider.GetRequiredService<ISkillPathRepository>().SetSkillPathEnabledAsync(skill.Id, false).ConfigureAwait(false);
-        await provider.GetRequiredService<DatabaseMigrator>().MigrateAsync().ConfigureAwait(false);
+        await InitializeDatabaseAsync(directory).ConfigureAwait(false);
         DatabaseMigrationResult repeated = await migrator.MigrateAsync().ConfigureAwait(false);
 
         // Assert
@@ -216,10 +266,12 @@ public sealed class EntityFrameworkRepositoryTests
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
-    public async Task OfficialSeeding_RepeatedMigrationsPreserveUserDataAndFillEmptyTablesAsync(bool asynchronous)
+    public async Task ContributorSeeding_PreservesUserDataAndFillsEmptyTablesAfterMigrationOnlyAsync(bool asynchronous)
     {
         // Arrange
-        string path = Path.Combine(this._directory, $"seeding-{asynchronous}.db");
+        string directory = Path.Combine(this._directory, $"seeding-{asynchronous}");
+        Directory.CreateDirectory(directory);
+        string path = Path.Combine(directory, "peonyai.db");
         DbContextOptions<SqliteContext> options = new DbContextOptionsBuilder<SqliteContext>().UseSqlite($"Data Source={path}").Options;
         ServiceCollection services = new();
         services.AddPeonyAISqliteStorage(path);
@@ -239,6 +291,10 @@ public sealed class EntityFrameworkRepositoryTests
 
         // Act
         await MigrateAsync().ConfigureAwait(false);
+        Assert.HasCount(0, await provider.GetRequiredService<IProfileRepository>().ListProfilesAsync().ConfigureAwait(false));
+        Assert.HasCount(0, await provider.GetRequiredService<ISkillPathRepository>().ListSkillPathsAsync().ConfigureAwait(false));
+        Assert.HasCount(0, await provider.GetRequiredService<IUserDefinedAgentRepository>().ListUserDefinedAgentsAsync().ConfigureAwait(false));
+        await InitializeDatabaseAsync(directory).ConfigureAwait(false);
         UserProfile originalProfile = (await provider.GetRequiredService<IProfileRepository>().ListProfilesAsync().ConfigureAwait(false)).Single();
         SkillPathRecord originalSkill = (await provider.GetRequiredService<ISkillPathRepository>().ListSkillPathsAsync().ConfigureAwait(false)).Single();
         await using (SqliteContext context = new(options))
@@ -250,6 +306,7 @@ public sealed class EntityFrameworkRepositoryTests
         SkillPathRecord customSkill = await provider.GetRequiredService<ISkillPathRepository>().AddSkillPathAsync(this._directory, true).ConfigureAwait(false);
         await provider.GetRequiredService<ISkillPathRepository>().SetSkillPathEnabledAsync(customSkill.Id, false).ConfigureAwait(false);
         await MigrateAsync().ConfigureAwait(false);
+        await InitializeDatabaseAsync(directory).ConfigureAwait(false);
 
         // Assert
         Assert.AreEqual("default-profile", originalProfile.Id);
@@ -269,6 +326,10 @@ public sealed class EntityFrameworkRepositoryTests
 
         await MigrateAsync().ConfigureAwait(false);
         await MigrateAsync().ConfigureAwait(false);
+        Assert.HasCount(0, await provider.GetRequiredService<IProfileRepository>().ListProfilesAsync().ConfigureAwait(false));
+        Assert.HasCount(0, await provider.GetRequiredService<ISkillPathRepository>().ListSkillPathsAsync().ConfigureAwait(false));
+        await InitializeDatabaseAsync(directory).ConfigureAwait(false);
+        await InitializeDatabaseAsync(directory).ConfigureAwait(false);
 
         // Assert
         Assert.AreEqual("default-profile", (await provider.GetRequiredService<IProfileRepository>().ListProfilesAsync().ConfigureAwait(false)).Single().Id);
@@ -347,7 +408,7 @@ public sealed class EntityFrameworkRepositoryTests
         Assert.IsFalse(context.Database.HasPendingModelChanges(), "The EF model must match existing migrations.");
         foreach (IEntityType entity in entities)
         {
-            Assert.AreEqual("PeonyAI.EntityFrameworkCore", entity.ClrType.Namespace);
+            Assert.AreEqual("PeonyAI.Persistence.EntityFrameworkCore", entity.ClrType.Namespace);
             Assert.IsTrue(entity.ClrType.Name.EndsWith("Entity", StringComparison.Ordinal));
             Assert.IsNotNull(entity.GetComment());
             Assert.IsNotNull(entity.FindPrimaryKey());
@@ -589,7 +650,7 @@ public sealed class EntityFrameworkRepositoryTests
         Assert.AreEqual(provider.Type, loadedProvider.Type);
         Assert.AreEqual(provider.AuthenticationMethod, loadedProvider.AuthenticationMethod);
         Assert.AreEqual(provider.SubscriptionId, loadedProvider.SubscriptionId);
-        CollectionAssert.AreEqual(new[] { "three" }, (await this._provider.GetRequiredService<IUserDefinedAgentRepository>().ListUserDefinedAgentsAsync().ConfigureAwait(false)).Single().SkillIds.ToArray());
+        CollectionAssert.AreEqual(new[] { "three" }, (await this._provider.GetRequiredService<IUserDefinedAgentRepository>().ListUserDefinedAgentsAsync().ConfigureAwait(false)).Single(item => item.Id == agent.Id).SkillIds.ToArray());
         Assert.AreEqual(now, (await this._provider.GetRequiredService<IMcpServerRepository>().ListMcpServersAsync().ConfigureAwait(false)).Single().CreatedAt);
         ScheduleDefinition loadedSchedule = (await this._provider.GetRequiredService<IScheduleRepository>().ListSchedulesAsync().ConfigureAwait(false)).Single();
         Assert.AreEqual(" UTC ", loadedSchedule.TimeZoneId);
@@ -604,11 +665,262 @@ public sealed class EntityFrameworkRepositoryTests
         Assert.IsTrue(await this._provider.GetRequiredService<IUserDefinedAgentRepository>().DeleteUserDefinedAgentAsync(agent.Id).ConfigureAwait(false));
         Assert.IsTrue(await this._provider.GetRequiredService<IModelProviderRepository>().DeleteModelProviderAsync(provider.Id).ConfigureAwait(false));
         Assert.HasCount(0, await this._provider.GetRequiredService<IMcpServerRepository>().ListMcpServersAsync().ConfigureAwait(false));
-        Assert.HasCount(0, await this._provider.GetRequiredService<IUserDefinedAgentRepository>().ListUserDefinedAgentsAsync().ConfigureAwait(false));
+        Assert.AreEqual("peony-agent", (await this._provider.GetRequiredService<IUserDefinedAgentRepository>().ListUserDefinedAgentsAsync().ConfigureAwait(false)).Single().Id);
         Assert.HasCount(0, await this._provider.GetRequiredService<IModelProviderRepository>().ListModelProvidersAsync().ConfigureAwait(false));
     }
 
+    [TestMethod]
+    public async Task MigratorProcess_CreatesSeedsAndPreservesUserDataOnRepeatAsync()
+    {
+        // Arrange
+        string directory = Path.Combine(this._directory, "migrator");
+        string databasePath = Path.Combine(directory, "peonyai.db");
+
+        // Act
+        (int firstExitCode, string firstOutput) = await RunMigratorAsync(directory).ConfigureAwait(false);
+
+        // Assert
+        Assert.AreEqual(0, firstExitCode, firstOutput);
+        Assert.IsTrue(File.Exists(databasePath));
+
+        // Arrange
+        ServiceCollection services = new();
+        services.AddPeonyAISqliteStorage(databasePath);
+        using ServiceProvider provider = services.BuildServiceProvider();
+        IProfileRepository profiles = provider.GetRequiredService<IProfileRepository>();
+        UserProfile original = (await profiles.ListProfilesAsync().ConfigureAwait(false)).Single();
+        UserProfile edited = await profiles.UpsertProfileAsync(original with { Name = "Preserved by standalone migrator" }).ConfigureAwait(false);
+        ISkillPathRepository skills = provider.GetRequiredService<ISkillPathRepository>();
+        SkillPathRecord originalSkill = (await skills.ListSkillPathsAsync().ConfigureAwait(false)).Single();
+        Assert.AreEqual("default-skills", originalSkill.Id);
+        Assert.IsTrue(originalSkill.BuiltIn);
+        await skills.SetSkillPathEnabledAsync(originalSkill.Id, false).ConfigureAwait(false);
+        IUserDefinedAgentRepository agents = provider.GetRequiredService<IUserDefinedAgentRepository>();
+        UserDefinedAgent originalAgent = (await agents.ListUserDefinedAgentsAsync().ConfigureAwait(false)).Single();
+        Assert.AreEqual("peony-agent", originalAgent.Id);
+        Assert.AreEqual("Peony Agent", originalAgent.Name);
+        StringAssert.Contains(originalAgent.Instructions, "## 工作原则\n\n");
+        UserDefinedAgent editedAgent = originalAgent with { Name = "我的 Peony", Instructions = "保留我的修改", ModelProviderId = "provider", ModelId = "model", SkillIds = ["alpha"] };
+        editedAgent = await agents.UpsertUserDefinedAgentAsync(editedAgent).ConfigureAwait(false);
+        DbContextOptions<SqliteContext> options = new DbContextOptionsBuilder<SqliteContext>().UseSqlite($"Data Source={databasePath}").Options;
+        await using SqliteContext context = new(options);
+        string[] before = (await context.Database.GetAppliedMigrationsAsync().ConfigureAwait(false)).ToArray();
+
+        // Act
+        (int repeatedExitCode, string repeatedOutput) = await RunMigratorAsync(directory).ConfigureAwait(false);
+        string[] after = (await context.Database.GetAppliedMigrationsAsync().ConfigureAwait(false)).ToArray();
+
+        // Assert
+        Assert.AreEqual(0, repeatedExitCode, repeatedOutput);
+        Assert.HasCount(2, before);
+        CollectionAssert.AreEqual(before, after);
+        Assert.AreEqual(edited, (await profiles.ListProfilesAsync().ConfigureAwait(false)).Single());
+        Assert.AreEqual(originalSkill with { Enabled = false }, (await skills.ListSkillPathsAsync().ConfigureAwait(false)).Single());
+        UserDefinedAgent loadedAgent = (await agents.ListUserDefinedAgentsAsync().ConfigureAwait(false)).Single();
+        Assert.AreEqual(editedAgent, loadedAgent with { SkillIds = editedAgent.SkillIds });
+        CollectionAssert.AreEqual(editedAgent.SkillIds.ToArray(), loadedAgent.SkillIds.ToArray());
+    }
+
+    [TestMethod]
+    public async Task MigratorProcess_RejectsUnmanagedDatabaseAndPreservesDataAsync()
+    {
+        // Arrange
+        string directory = Path.Combine(this._directory, "unmanaged");
+        Directory.CreateDirectory(directory);
+        await using SqliteConnection connection = new($"Data Source={Path.Combine(directory, "peonyai.db")}");
+        await connection.OpenAsync().ConfigureAwait(false);
+        await using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "CREATE TABLE legacy (value TEXT NOT NULL); INSERT INTO legacy VALUES ('preserved');";
+        await command.ExecuteNonQueryAsync().ConfigureAwait(false);
+
+        // Act
+        (int exitCode, string output) = await RunMigratorAsync(directory).ConfigureAwait(false);
+
+        // Assert
+        Assert.AreNotEqual(0, exitCode, output);
+        command.CommandText = "SELECT value FROM legacy;";
+        Assert.AreEqual("preserved", await command.ExecuteScalarAsync().ConfigureAwait(false));
+        command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name <> 'legacy';";
+        Assert.AreEqual(0L, await command.ExecuteScalarAsync().ConfigureAwait(false));
+    }
+
+    [TestMethod]
+    [DataRow("Unsupported", "sentinel-secret")]
+    [DataRow("SqlServer", null)]
+    [DataRow("PostgreSql", null)]
+    [DataRow("SqlServer", "Unknown=sentinel-secret")]
+    [DataRow("PostgreSql", "Unknown=sentinel-secret")]
+    public async Task MigratorProcess_InvalidConfigurationFailsWithoutExposingCredentialsAsync(string selectedProvider, string? connectionString)
+    {
+        // Arrange
+        string directory = Path.Combine(this._directory, "invalid-migrator");
+
+        // Act
+        (int exitCode, string output) = await RunMigratorAsync(directory, selectedProvider, connectionString).ConfigureAwait(false);
+
+        // Assert
+        Assert.AreNotEqual(0, exitCode, output);
+        Assert.IsFalse(output.Contains("sentinel-secret", StringComparison.Ordinal));
+        Assert.IsFalse(File.Exists(Path.Combine(directory, "peonyai.db")));
+    }
+
+    [TestMethod]
+    public async Task MigrationExecutor_RunsContributorsAfterMigrationInRegistrationOrderAsync()
+    {
+        List<string> calls = [];
+        DatabaseMigrationResult expected = new() { TotalAppliedInDatabase = 2 };
+        DelegateDatabaseMigrator migrator = new(token =>
+        {
+            calls.Add("migration");
+            return Task.FromResult(expected);
+        });
+        DelegateSeedDataContributor first = new(token =>
+        {
+            calls.Add("first");
+            return Task.CompletedTask;
+        });
+        DelegateSeedDataContributor second = new(token =>
+        {
+            calls.Add("second");
+            return Task.CompletedTask;
+        });
+        DatabaseMigrationExecutor executor = new(migrator, [first, second]);
+
+        DatabaseMigrationResult actual = await executor.MigrateAsync().ConfigureAwait(false);
+
+        Assert.AreSame(expected, actual);
+        CollectionAssert.AreEqual(new[] { "migration", "first", "second" }, calls);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task MigrationExecutor_PropagatesFailureAndStopsFollowingContributorsAsync(bool migrationFails)
+    {
+        List<string> calls = [];
+        InvalidOperationException failure = new("test failure");
+        DelegateDatabaseMigrator migrator = new(token =>
+        {
+            calls.Add("migration");
+            return migrationFails ? Task.FromException<DatabaseMigrationResult>(failure) : Task.FromResult(new DatabaseMigrationResult());
+        });
+        DelegateSeedDataContributor first = new(token =>
+        {
+            calls.Add("first");
+            return Task.FromException(failure);
+        });
+        DelegateSeedDataContributor second = new(token =>
+        {
+            calls.Add("second");
+            return Task.CompletedTask;
+        });
+        DatabaseMigrationExecutor executor = new(migrator, [first, second]);
+
+        InvalidOperationException actual = await Assert.ThrowsAsync<InvalidOperationException>(() => executor.MigrateAsync()).ConfigureAwait(false);
+
+        Assert.AreSame(failure, actual);
+        CollectionAssert.AreEqual(migrationFails ? new[] { "migration" } : new[] { "migration", "first" }, calls);
+    }
+
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(1)]
+    [DataRow(2)]
+    public async Task MigrationExecutor_PropagatesCancellationAtEachStageAsync(int canceledStage)
+    {
+        using CancellationTokenSource cancellation = new();
+        List<string> calls = [];
+        DelegateDatabaseMigrator migrator = new(token =>
+        {
+            Assert.AreEqual(cancellation.Token, token);
+            calls.Add("migration");
+            if (canceledStage == 0)
+            {
+                cancellation.Cancel();
+            }
+
+            return Task.FromResult(new DatabaseMigrationResult());
+        });
+        DelegateSeedDataContributor first = new(token =>
+        {
+            Assert.AreEqual(cancellation.Token, token);
+            calls.Add("first");
+            if (canceledStage == 1)
+            {
+                cancellation.Cancel();
+            }
+
+            return Task.CompletedTask;
+        });
+        DelegateSeedDataContributor second = new(token =>
+        {
+            Assert.AreEqual(cancellation.Token, token);
+            calls.Add("second");
+            cancellation.Cancel();
+            return Task.CompletedTask;
+        });
+        DatabaseMigrationExecutor executor = new(migrator, [first, second]);
+
+        OperationCanceledException actual = await Assert.ThrowsAsync<OperationCanceledException>(() => executor.MigrateAsync(cancellation.Token)).ConfigureAwait(false);
+
+        Assert.AreEqual(cancellation.Token, actual.CancellationToken);
+        CollectionAssert.AreEqual(new[] { "migration", "first", "second" }.Take(canceledStage + 1).ToArray(), calls);
+    }
+
+    internal static async Task InitializeDatabaseAsync(string directory)
+    {
+        (int exitCode, string output) = await RunMigratorAsync(directory).ConfigureAwait(false);
+        Assert.AreEqual(0, exitCode, output);
+    }
+
+    private static async Task<(int ExitCode, string Output)> RunMigratorAsync(string directory, string selectedProvider = "Sqlite", string? connectionString = null)
+    {
+        string assembly = Path.Combine(AppContext.BaseDirectory, "PeonyAI.Migrator.dll");
+        Assert.IsTrue(File.Exists(assembly), "The standalone migrator must be built and copied to the test output.");
+        ProcessStartInfo startInfo = new("dotnet")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            WorkingDirectory = AppContext.BaseDirectory,
+        };
+        startInfo.ArgumentList.Add(assembly);
+        startInfo.Environment["PEONYAI_DATA_DIR"] = directory;
+        startInfo.Environment["PEONYAI_DATABASE_PROVIDER"] = selectedProvider;
+        startInfo.Environment["PEONYAI_DATABASE_CONNECTION_STRING"] = connectionString ?? string.Empty;
+        startInfo.Environment["DOTNET_ENVIRONMENT"] = "Production";
+        using Process process = new() { StartInfo = startInfo };
+        Assert.IsTrue(process.Start());
+        Task<string> outputTask = process.StandardOutput.ReadToEndAsync();
+        Task<string> errorTask = process.StandardError.ReadToEndAsync();
+        try
+        {
+            await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+            string standardOutput = await outputTask.ConfigureAwait(false);
+            string standardError = await errorTask.ConfigureAwait(false);
+            return (process.ExitCode, standardOutput + standardError);
+        }
+        finally
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+            }
+        }
+    }
+
     private sealed class UnmigratedContext(DbContextOptions<UnmigratedContext> options) : PeonyAIDbContext(options);
+
+    private sealed class DelegateDatabaseMigrator(Func<CancellationToken, Task<DatabaseMigrationResult>> migrate) : IDatabaseMigrator
+    {
+        public Task<DatabaseMigrationResult> MigrateAsync(CancellationToken cancellationToken = default) => migrate(cancellationToken);
+    }
+
+    private sealed class DelegateSeedDataContributor(Func<CancellationToken, Task> seed) : IDatabaseSeedDataContributor
+    {
+        public Task SeedAsync(CancellationToken cancellationToken = default) => seed(cancellationToken);
+    }
 
     private sealed class DelegateDbContextFactory(Func<PeonyAIDbContext> build) : IPeonyAIDbContextFactory
     {

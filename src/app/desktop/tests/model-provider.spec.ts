@@ -1,13 +1,123 @@
 import { test, expect, _electron } from "@playwright/test";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import { once } from "node:events";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-test("model providers save, edit and reload through real Electron IPC", async () => {
+for (const migrationFails of [false, true]) {
+    test(`embedded host ${migrationFails ? "blocks API startup when migration fails" : "migrates before first API startup"}`, async () => {
+        test.setTimeout(90_000);
+        const directory = await mkdtemp(join(tmpdir(), "peonyai-startup-e2e-"));
+        const desktopDirectory = fileURLToPath(new URL("../", import.meta.url));
+        const apiStarted = join(directory, "api-started");
+        const migrationFailed = join(directory, "migration-failed");
+        const bootstrap = join(directory, "bootstrap.mjs");
+        await writeFile(
+            bootstrap,
+            `import { app } from "electron";
+import childProcess from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+const originalSpawn = childProcess.spawn;
+childProcess.spawn = (...args) => {
+    if (String(args[0]).includes("PeonyAI.Api")) {
+        writeFileSync(${JSON.stringify(apiStarted)}, "started");
+    }
+    return originalSpawn(...args);
+};
+syncBuiltinESMExports();
+app.setPath("userData", ${JSON.stringify(directory)});
+Object.defineProperty(app, "isPackaged", { value: true });
+Object.defineProperty(process, "resourcesPath", { value: ${JSON.stringify(join(desktopDirectory, "resources"))} });
+process.on("unhandledRejection", () => {
+    writeFileSync(${JSON.stringify(migrationFailed)}, "failed");
+    app.quit();
+});
+await import(${JSON.stringify(pathToFileURL(join(desktopDirectory, "out/main/index.js")).href)});
+`,
+        );
+        const environment = Object.fromEntries(
+            Object.entries(process.env).filter(
+                ([key, value]) =>
+                    value !== undefined &&
+                    key !== "ELECTRON_RUN_AS_NODE" &&
+                    key !== "ELECTRON_RENDERER_URL",
+            ),
+        ) as Record<string, string>;
+        let application:
+            | Awaited<ReturnType<typeof _electron.launch>>
+            | undefined;
+        try {
+            try {
+                application = await _electron.launch({
+                    args: [bootstrap],
+                    env: {
+                        ...environment,
+                        PEONYAI_DATABASE_PROVIDER: migrationFails
+                            ? "Unsupported"
+                            : "Sqlite",
+                        PEONYAI_DATABASE_CONNECTION_STRING: "",
+                    },
+                });
+            } catch (error) {
+                if (!migrationFails) throw error;
+            }
+            if (migrationFails) {
+                await expect.poll(() => existsSync(migrationFailed)).toBe(true);
+                expect(existsSync(apiStarted)).toBe(false);
+                expect(existsSync(join(directory, "peonyai.db"))).toBe(false);
+            } else {
+                expect(application).toBeDefined();
+                expect(
+                    await application!.evaluate(({ app }) =>
+                        app.getPath("userData"),
+                    ),
+                ).toBe(directory);
+                const page = await application!.firstWindow();
+                await expect(
+                    page
+                        .locator(".pill-btn")
+                        .filter({ has: page.locator(".agent-dot") }),
+                ).toHaveText("Peony Agent", { timeout: 30_000 });
+                expect(existsSync(apiStarted)).toBe(true);
+                expect(existsSync(join(directory, "peonyai.db"))).toBe(true);
+                expect(existsSync(migrationFailed)).toBe(false);
+                await page
+                    .getByRole("button", { name: "设置", exact: true })
+                    .click();
+                await page
+                    .getByRole("button", { name: "智能体", exact: true })
+                    .click();
+                const peony = page.locator(".agent-card").filter({
+                    has: page.getByRole("heading", {
+                        name: "Peony Agent",
+                        exact: true,
+                    }),
+                });
+                await peony
+                    .getByRole("button", { name: "编辑", exact: true })
+                    .click();
+                await expect(page.locator(".studio-form textarea")).toHaveValue(
+                    /工作原则/,
+                );
+            }
+        } finally {
+            await application?.close().catch(() => undefined);
+            await rm(directory, {
+                recursive: true,
+                force: true,
+                maxRetries: 5,
+                retryDelay: 100,
+            });
+        }
+    });
+}
+
+test("model providers and default agent save, edit and reload through real Electron IPC", async () => {
     test.setTimeout(120_000);
     const directory = await mkdtemp(join(tmpdir(), "peonyai-model-e2e-"));
     const token = randomBytes(24).toString("hex");
@@ -26,6 +136,26 @@ test("model providers save, edit and reload through real Electron IPC", async ()
     const azureSubscription = liveAzureCli
         ? process.env.PEONYAI_E2E_AZURE_SUBSCRIPTION!
         : "33333333-3333-3333-3333-333333333333";
+    execFileSync(
+        "dotnet",
+        [
+            resolve(
+                desktopDirectory,
+                "../../../src/providers/persistence/PeonyAI.Migrator/bin/Release/net11.0/PeonyAI.Migrator.dll",
+            ),
+        ],
+        {
+            env: {
+                ...process.env,
+                PEONYAI_DATA_DIR: directory,
+                PEONYAI_DATABASE_PROVIDER: "Sqlite",
+                PEONYAI_DATABASE_CONNECTION_STRING: "",
+                DOTNET_ENVIRONMENT: "Production",
+            },
+            timeout: 30_000,
+            stdio: "pipe",
+        },
+    );
     const host = spawn(
         "dotnet",
         [
@@ -94,7 +224,86 @@ test("model providers save, edit and reload through real Electron IPC", async ()
             },
         });
         const page = await application.firstWindow();
+        const agentPicker = page
+            .locator(".pill-btn")
+            .filter({ has: page.locator(".agent-dot") });
+        await expect(agentPicker).toHaveText("Peony Agent");
+        await agentPicker.click();
+        await expect(
+            page
+                .locator(".popover-item-title")
+                .filter({ hasText: /^Peony Agent$/ }),
+        ).toHaveCount(1);
+        await agentPicker.click();
         await page.getByRole("button", { name: "设置", exact: true }).click();
+        await page.getByRole("button", { name: "智能体", exact: true }).click();
+        const peonyCard = page.locator(".agent-card").filter({
+            has: page.getByRole("heading", {
+                name: "Peony Agent",
+                exact: true,
+            }),
+        });
+        await expect(peonyCard).toHaveCount(1);
+        await expect(
+            peonyCard.getByRole("button", { name: "删除", exact: true }),
+        ).toHaveCount(0);
+        await peonyCard
+            .getByRole("button", { name: "编辑", exact: true })
+            .click();
+        const studio = page.locator(".studio-form");
+        await expect(studio.locator("textarea")).toHaveValue(/工作原则/);
+        await studio.locator("input").nth(0).fill("Edited Peony");
+        await studio.locator("input").nth(1).fill("Edited description");
+        await studio
+            .locator("textarea")
+            .fill("Edited instructions\nKeep the second line.");
+        const agentUpdate = page.waitForResponse(
+            (response) =>
+                response.url() === `${baseUrl}/api/agents/custom/peony-agent` &&
+                response.request().method() === "PUT",
+        );
+        await page.getByRole("button", { name: "保存", exact: true }).click();
+        const updatedAgentResponse = await agentUpdate;
+        expect(updatedAgentResponse.status()).toBe(200);
+        expect(await updatedAgentResponse.json()).toMatchObject({
+            id: "peony-agent",
+            name: "Edited Peony",
+            description: "Edited description",
+            instructions: "Edited instructions\nKeep the second line.",
+        });
+        await expect(
+            page.getByRole("heading", { name: "Edited Peony", exact: true }),
+        ).toHaveCount(1);
+        await page.reload();
+        await expect(agentPicker).toHaveText("Edited Peony");
+        await agentPicker.click();
+        await expect(
+            page
+                .locator(".popover-item-title")
+                .filter({ hasText: /^Edited Peony$/ }),
+        ).toHaveCount(1);
+        await agentPicker.click();
+        await page.getByRole("button", { name: "设置", exact: true }).click();
+        await page.getByRole("button", { name: "智能体", exact: true }).click();
+        await page
+            .locator(".agent-card")
+            .filter({
+                has: page.getByRole("heading", {
+                    name: "Edited Peony",
+                    exact: true,
+                }),
+            })
+            .getByRole("button", { name: "编辑", exact: true })
+            .click();
+        await expect(studio.locator("textarea")).toHaveValue(
+            "Edited instructions\nKeep the second line.",
+        );
+        await page.screenshot({
+            path: test.info().outputPath("default-agent-editor.png"),
+        });
+        await page
+            .getByRole("button", { name: "返回列表", exact: true })
+            .click();
         await page
             .getByRole("button", { name: "模型与密钥", exact: true })
             .click();

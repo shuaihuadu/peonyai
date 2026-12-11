@@ -1,22 +1,23 @@
 ---
 id: architecture-peonyai-desktop-agent
-stage: H2
+title: Peony AI · 架构设计
+document_type: architecture
 status: draft
 authors:
   - name: GitHub Copilot
     role: agent
 reviewers: []
 created: 2026-12-05
-updated: 2026-12-06
-upstream:
-  - REQ-peonyai-desktop-agent
-downstream:
-  - detailed-design-peonyai-desktop-agent
+updated: 2026-12-11
 ---
+
+<!-- markdownlint-disable MD025 -->
 
 # Peony AI · 架构设计
 
 > 本文档定义 Peony AI 桌面 Agent 应用的总体架构、客户端双进程模型、.NET 11 多项目拓扑、多 Agent 运行时与模型 Provider 接入架构、Skills/MCP/内置 Tools/定时调度设计以及三平台打包分发方案。`status` 与 `reviewers` 由 Owner 人工确认，AI 不代签。
+
+依据：[需求说明](../01-requirements/requirements.md)。实现契约见[详细设计](../04-detailed-design/detailed-design.md)。
 
 ## 1. 总体架构
 
@@ -68,17 +69,19 @@ src/core/
 ├── PeonyAI.Abstractions/       # 纯抽象层：IAgentAdapter、统一事件流、审批、内置 Tools/Skills/MCP 契约
 ├── PeonyAI/                    # 核心服务类库：MAF Peony Agent、模型 Provider、自定义 Agent、定时调度、SQLite
 ├── PeonyAI.AgentClientProtocol/  # 共享 Agent Client Protocol 支持
-├── integrated-agent/           # 外部运行时适配器
-│   ├── PeonyAI.Antigravity/
-│   ├── PeonyAI.ClaudeCode/
-│   ├── PeonyAI.Codex/
-│   ├── PeonyAI.GithubCopilot/
-│   └── PeonyAI.PiAgent/
-└── persistence/                # EF Core 共享仓储与数据库 Provider
-  ├── PeonyAI.EntityFrameworkCore/
-  ├── PeonyAI.EntityFrameworkCore.PostgreSql/
-  ├── PeonyAI.EntityFrameworkCore.Sqlite/
-  └── PeonyAI.EntityFrameworkCore.SqlServer/
+└── integrated-agent/           # 外部运行时适配器
+    ├── PeonyAI.Antigravity/
+    ├── PeonyAI.ClaudeCode/
+    ├── PeonyAI.Codex/
+    ├── PeonyAI.GithubCopilot/
+    └── PeonyAI.PiAgent/
+
+src/providers/persistence/      # EF Core 共享仓储与数据库 Provider
+├── PeonyAI.Migrator/           # 一次性数据库迁移与种子入口
+├── PeonyAI.Persistence.EntityFrameworkCore/
+├── PeonyAI.Persistence.EntityFrameworkCore.PostgreSql/
+├── PeonyAI.Persistence.EntityFrameworkCore.Sqlite/
+└── PeonyAI.Persistence.EntityFrameworkCore.SqlServer/
 
 src/webapi/
 └── PeonyAI.Api/                # API 可执行宿主：Controller、请求 DTO、鉴权、HTTP/SSE 与依赖装配
@@ -111,6 +114,7 @@ Azure CLI 复用用户已完成的 `az login`，Peony AI 不代登录、不修�
 ### 3.3 外部 Agent 运行时适配机制
 
 每个外部运行时适配器实现统一的 `IAgentAdapter` 接口，负责：
+
 1. **本机可用性探测**：检测 CLI/本地运行时是否已安装，返回版本号或安装提示；未安装时在前端置灰，不影响内置 `Peony Agent` 使用。
 2. **协议桥接与事件映射**：以目标文件夹为工作目录启动或连接运行时，将各自原生协议（如 Codex `app-server` JSON-RPC / `exec --json`、Claude Code `stream-json`、Copilot CLI/SDK、Pi Agent / Antigravity 协议）实时转换为统一的 `AgentRunEvent` 流。
 3. **会话续跑与进程树回收**：记录外部 `ExternalSessionId` 支持多轮追问；取消、超时或退出时回收整个进程树（`Kill(entireProcessTree: true)`）。

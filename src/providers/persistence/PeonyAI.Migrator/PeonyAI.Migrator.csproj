@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="YamlDotNet" />
+    <EmbeddedResource Include="DataSeeding/Agents/default.yaml" LogicalName="PeonyAI.Migrator.DataSeeding.Agents.default.yaml" />
+    <ProjectReference Include="../../../core/PeonyAI/PeonyAI.csproj" />
+    <ProjectReference Include="../PeonyAI.Persistence.EntityFrameworkCore/PeonyAI.Persistence.EntityFrameworkCore.csproj" />
+  </ItemGroup>
+</Project>

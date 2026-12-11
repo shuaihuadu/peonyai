@@ -194,7 +194,6 @@ public sealed class PeonySqliteStore(string databasePath) :
 
         await this.EnsureModelAuthenticationColumnsAsync(connection, cancellationToken).ConfigureAwait(false);
         await EnsureScheduleColumnsAsync(connection, cancellationToken).ConfigureAwait(false);
-        await this.EnsureDefaultSeedDataAsync(connection, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task EnsureModelAuthenticationColumnsAsync(SqliteConnection connection, CancellationToken cancellationToken)
@@ -1238,44 +1237,6 @@ public sealed class PeonySqliteStore(string databasePath) :
         command.Parameters.AddWithValue("$key", key);
         command.Parameters.AddWithValue("$val", valueJson);
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task EnsureDefaultSeedDataAsync(SqliteConnection connection, CancellationToken cancellationToken)
-    {
-        await using SqliteCommand countProfiles = connection.CreateCommand();
-        countProfiles.CommandText = "SELECT COUNT(1) FROM profiles";
-        long profileCount = Convert.ToInt64(await countProfiles.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false), CultureInfo.InvariantCulture);
-        if (profileCount == 0)
-        {
-            string defaultName = string.IsNullOrWhiteSpace(Environment.UserName) ? "User" : Environment.UserName;
-            await using SqliteCommand insertProfile = connection.CreateCommand();
-            insertProfile.CommandText = """
-                INSERT INTO profiles (id, name, role, tone, bio, is_active, updated_at)
-                VALUES ('default-profile', $name, '个人用户', 'concise', '', 1, $updated)
-                """;
-            insertProfile.Parameters.AddWithValue("$name", defaultName);
-            insertProfile.Parameters.AddWithValue("$updated", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
-            await insertProfile.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        await using SqliteCommand countPaths = connection.CreateCommand();
-        countPaths.CommandText = "SELECT COUNT(1) FROM skill_paths";
-        long pathCount = Convert.ToInt64(await countPaths.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false), CultureInfo.InvariantCulture);
-        if (pathCount == 0)
-        {
-            string defaultSkillDir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                ".peonyai",
-                "skills");
-            await using SqliteCommand insertPath = connection.CreateCommand();
-            insertPath.CommandText = """
-                INSERT INTO skill_paths (id, path, enabled, built_in, created_at)
-                VALUES ('default-skills', $path, 1, 1, $created)
-                """;
-            insertPath.Parameters.AddWithValue("$path", defaultSkillDir);
-            insertPath.Parameters.AddWithValue("$created", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
-            await insertPath.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
     }
 
     private async Task<SqliteConnection> OpenConnectionAsync(CancellationToken cancellationToken)

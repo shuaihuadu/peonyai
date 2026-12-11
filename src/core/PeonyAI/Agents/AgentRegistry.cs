@@ -8,9 +8,7 @@ namespace PeonyAI;
 /// <param name="adapters">通过依赖注入注册的所有智能体适配器。</param>
 public sealed class AgentRegistry(IEnumerable<IAgentAdapter> adapters)
 {
-    private readonly Dictionary<string, IAgentAdapter> _adapterMap = adapters.ToDictionary(
-        static adapter => adapter.Descriptor.Id,
-        StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, IAgentAdapter> _adapterMap = adapters.ToDictionary(static adapter => adapter.Descriptor.Id, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// 获取全部已注册的智能体适配器列表。

@@ -9,7 +9,7 @@ using System.Text.Json.Serialization;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using PeonyAI.Controllers;
-using PeonyAI.EntityFrameworkCore.Sqlite;
+using PeonyAI.Persistence.EntityFrameworkCore.Sqlite;
 using PeonyAI.Services;
 
 namespace PeonyAI.Tests;
@@ -32,6 +32,7 @@ public sealed class WebApiIntegrationTests
     {
         this._directory = Path.Combine(Path.GetTempPath(), $"peonyai-http-{Guid.NewGuid():N}");
         Directory.CreateDirectory(this._directory);
+        await EntityFrameworkRepositoryTests.InitializeDatabaseAsync(this._directory).ConfigureAwait(false);
         string hostAssembly = typeof(HealthController).Assembly.Location;
         ProcessStartInfo startInfo = new("dotnet")
         {
@@ -156,6 +157,52 @@ public sealed class WebApiIntegrationTests
     }
 
     [TestMethod]
+    public async Task Agents_DefaultDefinitionUsesExistingUpdateAndCatalogAsync()
+    {
+        // Arrange
+        using HttpResponseMessage initial = await this._client.GetAsync("/api/agents").ConfigureAwait(false);
+        using JsonDocument initialBody = JsonDocument.Parse(await initial.Content.ReadAsStringAsync().ConfigureAwait(false));
+        UserDefinedAgent definition = initialBody.RootElement.GetProperty("userDefinedAgents").EnumerateArray()
+            .Single(agent => agent.GetProperty("id").GetString() == "peony-agent").Deserialize<UserDefinedAgent>(serializerOptions)!;
+        UserDefinedAgent changed = definition with
+        {
+            Id = "ignored-body-id",
+            Name = "Edited Peony",
+            Description = "Edited description",
+            AccentColor = "#123456",
+            Instructions = "Edited instructions",
+            ModelProviderId = "configured-provider",
+            ModelId = "configured-model",
+            SkillIds = ["alpha", "beta"],
+        };
+
+        // Act
+        using HttpResponseMessage updated = await this._client.PutAsJsonAsync("/api/agents/custom/peony-agent", changed).ConfigureAwait(false);
+        UserDefinedAgent? saved = await updated.Content.ReadFromJsonAsync<UserDefinedAgent>(serializerOptions).ConfigureAwait(false);
+        using HttpResponseMessage deleted = await this._client.DeleteAsync("/api/agents/custom/peony-agent").ConfigureAwait(false);
+        using HttpResponseMessage catalog = await this._client.GetAsync("/api/agents").ConfigureAwait(false);
+        using JsonDocument body = JsonDocument.Parse(await catalog.Content.ReadAsStringAsync().ConfigureAwait(false));
+
+        // Assert
+        Assert.AreEqual(HttpStatusCode.OK, initial.StatusCode);
+        Assert.AreEqual(HttpStatusCode.OK, updated.StatusCode);
+        Assert.IsNotNull(saved);
+        Assert.AreEqual("peony-agent", saved.Id);
+        Assert.AreEqual(changed.Instructions, saved.Instructions);
+        Assert.AreEqual(changed.ModelId, saved.ModelId);
+        CollectionAssert.AreEqual(changed.SkillIds.ToArray(), saved.SkillIds.ToArray());
+        Assert.AreEqual(HttpStatusCode.NotFound, deleted.StatusCode);
+        JsonElement definitions = body.RootElement.GetProperty("userDefinedAgents");
+        Assert.AreEqual(1, definitions.GetArrayLength());
+        Assert.AreEqual(changed.Name, definitions[0].GetProperty("name").GetString());
+        JsonElement descriptor = body.RootElement.GetProperty("adapters").EnumerateArray()
+            .Select(adapter => adapter.GetProperty("descriptor")).Single(adapter => adapter.GetProperty("id").GetString() == "peony");
+        Assert.AreEqual(changed.Name, descriptor.GetProperty("displayName").GetString());
+        Assert.AreEqual(changed.Description, descriptor.GetProperty("description").GetString());
+        Assert.AreEqual(changed.AccentColor, descriptor.GetProperty("accentColor").GetString());
+    }
+
+    [TestMethod]
     public async Task Agents_ExposeOriginWithoutLegacyFieldAliasAsync()
     {
         // Arrange
@@ -209,7 +256,7 @@ public sealed class WebApiIntegrationTests
         Assert.AreEqual(HttpStatusCode.Accepted, createdTask.StatusCode);
         Assert.AreEqual($"/api/tasks/{task.Id}", createdTask.Headers.Location?.OriginalString);
         Assert.AreEqual(AgentExecutionMode.AskBeforeEdit, task.ExecutionMode);
-        Assert.AreEqual("peony", task.AgentId);
+        Assert.AreEqual("peony-agent", task.AgentId);
         Assert.AreEqual(HttpStatusCode.OK, restore.StatusCode);
         Assert.AreEqual("{\"restored\":0}", await restore.Content.ReadAsStringAsync().ConfigureAwait(false));
     }

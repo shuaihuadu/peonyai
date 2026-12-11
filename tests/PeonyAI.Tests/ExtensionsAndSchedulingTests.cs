@@ -11,6 +11,11 @@ public sealed class ExtensionsAndSchedulingTests
     private string _tempRoot = string.Empty;
     private PeonySqliteStore _store = null!;
 
+    private sealed class UnusedHttpClientFactory : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => throw new InvalidOperationException("No model request is expected.");
+    }
+
     [TestInitialize]
     public async Task InitializeAsync()
     {
@@ -252,7 +257,12 @@ public sealed class ExtensionsAndSchedulingTests
             "America/New_York")).ConfigureAwait(false);
 
         AgentRegistry registry = new([]);
-        ScheduleExecutor executor = new(this._store, this._store, this._store, this._store, this._store, registry);
+        PeonyAgentFactory factory = new(this._store,
+            new ChatClientFactory(new InMemoryModelSecretStore(), new UnusedHttpClientFactory()),
+            new FileGuardService(this._store, Path.Combine(this._tempRoot, "checkpoints")),
+            new InMemoryApprovalBroker(), new SkillDirectoryScanner(this._store, this._store));
+        AgentResolver resolver = new(this._store, registry, factory);
+        ScheduleExecutor executor = new(this._store, resolver, this._store, this._store, this._store);
         using ScheduleRunnerService runner = new(this._store, executor);
 
         // 2026-12-09 14:00:00Z = 09:00 EST (America/New_York) = 22:00 CST (Asia/Shanghai)

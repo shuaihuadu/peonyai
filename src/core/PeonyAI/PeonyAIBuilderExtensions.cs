@@ -1,8 +1,8 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
-using PeonyAI.EntityFrameworkCore.PostgreSql;
-using PeonyAI.EntityFrameworkCore.Sqlite;
-using PeonyAI.EntityFrameworkCore.SqlServer;
+using PeonyAI.Persistence.EntityFrameworkCore.PostgreSql;
+using PeonyAI.Persistence.EntityFrameworkCore.Sqlite;
+using PeonyAI.Persistence.EntityFrameworkCore.SqlServer;
 
 namespace PeonyAI;
 

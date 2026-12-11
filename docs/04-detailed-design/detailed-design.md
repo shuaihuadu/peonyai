@@ -1,21 +1,23 @@
 ---
 id: detailed-design-peonyai-desktop-agent
-stage: H3
+title: Peony AI · 详细设计
+document_type: detailed-design
 status: draft
 authors:
   - name: GitHub Copilot
     role: agent
 reviewers: []
 created: 2026-12-05
-updated: 2026-12-06
-upstream:
-  - REQ-peonyai-desktop-agent
-  - architecture-peonyai-desktop-agent
+updated: 2026-12-11
 ---
+
+<!-- markdownlint-disable MD025 -->
 
 # Peony AI · 详细设计
 
 > 本文档细化 `PeonyAI.Abstractions` 契约、多模型 Provider 接入、内置 `Peony Agent`（MAF + 系统内置 Tools + 多路径 Skills + MCP）、外部 Agent 运行时适配器、定时调度器、SQLite 数据模型、本地 HTTP/SSE 接口、Electron 进程边界与桌面端 UI 规范。`status` 与 `reviewers` 由 Owner 人工确认，AI 不代签。
+
+依据：[需求说明](../01-requirements/requirements.md)、[架构设计](../03-architecture/architecture.md)。专题方案见[智能体工作模式与权限模型](agent-modes-and-permissions.md)。
 
 ## 1. 核心抽象层设计（`PeonyAI.Abstractions`）
 
@@ -64,18 +66,19 @@ src/core/PeonyAI.Abstractions/
 
 #### `AgentRunRequest`
 
-| 字段                | 类型                     | 说明                                                                              |
-| ------------------- | ------------------------ | --------------------------------------------------------------------------------- |
-| `TaskId`            | `Guid`                   | 当前任务 ID                                                                       |
-| `FolderPath`        | `string`                 | 已规范化的本机文件夹绝对路径                                                      |
-| `Prompt`            | `string`                 | 本轮用户输入                                                                      |
-| `ExecutionMode`     | `ExecutionMode`          | `PlanOnly`（仅分析建议）/ `AskBeforeEdit`（修改前询问）/ `AutoHandle`（直接代办） |
-| `ModelProviderId`   | `string?`                | 指定模型 Provider 配置 ID（内置 `Peony Agent` 及自定义 Agent 使用）               |
-| `ModelId`           | `string?`                | 指定模型名称                                                                      |
-| `CustomAgent`       | `CustomAgentDefinition?` | 自定义 Agent 的名称、指令与启用技能清单                                           |
-| `ProfileContext`    | `string?`                | 本地用户信息摘要（称呼、角色、沟通偏好与背景）                                    |
-| `ExternalSessionId` | `string?`                | 外部 Agent 运行时的会话 ID，用于多轮续跑                                          |
-| `ContextFiles`      | `IReadOnlyList<string>`  | 用户引用的文件相对路径                                                            |
+| 字段                | 类型                    | 说明                                                                              |
+| ------------------- | ----------------------- | --------------------------------------------------------------------------------- |
+| `TaskId`            | `Guid`                  | 当前任务 ID                                                                       |
+| `FolderPath`        | `string`                | 已规范化的本机文件夹绝对路径                                                      |
+| `Prompt`            | `string`                | 本轮用户输入                                                                      |
+| `ExecutionMode`     | `ExecutionMode`         | `PlanOnly`（仅分析建议）/ `AskBeforeEdit`（修改前询问）/ `AutoHandle`（直接代办） |
+| `ModelProviderId`   | `string?`               | 指定模型 Provider 配置 ID（内置 `Peony Agent` 及自定义 Agent 使用）               |
+| `ModelId`           | `string?`               | 指定模型名称                                                                      |
+| `ProfileContext`    | `string?`               | 本地用户信息摘要（称呼、角色、沟通偏好与背景）                                    |
+| `ExternalSessionId` | `string?`               | 外部 Agent 运行时的会话 ID，用于多轮续跑                                          |
+| `ContextFiles`      | `IReadOnlyList<string>` | 用户引用的文件相对路径                                                            |
+
+`AgentRunRequest` 只描述单轮执行，不携带 `UserDefinedAgent` 等业务定义。创建任务、续聊与定时执行通过业务层 `AgentResolver` 统一选择运行时并解析模型默认值；自定义 Agent 由 `PeonyAgentFactory` 创建配置独立的 Peony 执行实例，名称、指令和技能清单不通过通用请求传递。显式指定的模型优先于定义中的默认模型。`TaskExecutionCoordinator` 只执行业务层传入的实例，不再根据智能体标识查询注册表。
 
 #### `AgentRunEvent`（统一多态事件流）
 
@@ -377,7 +380,7 @@ sequenceDiagram
 ## 8. 决策更新
 
 - **2026-12-10，领域仓储直接注入**：移除聚合存储层，应用服务只依赖所需仓储，Provider 直接注册公共 CRUD 实现与迁移器。启动初始化由 `DatabaseMigrator` 和官方种子回调负责；健康信息中的数据库位置由 API 配置装配提供，不读取仓储或暴露连接凭据。保留 Upsert 存在性判断和必要原子批量保存；目录规范化、内置技能保护、身份激活与任务初态等业务规则由现有服务负责。
-- **2026-12-10，EF 工作区持久化**：CRUD 统一在 `PeonyAI.EntityFrameworkCore`；三个 Provider 提供 options 注入上下文、表名与原生类型映射、设计时工厂及独立迁移。API 默认 SQLite，可通过宿主配置选择 SQL Server/PostgreSQL，在监听前先迁移再初始化缺失种子。切换数据库不自动搬迁数据；旧业务表无 EF 迁移历史时拒绝接管，保留原数据。SQL Server 使用原生 `json`，应用设置的原始 JSON 文本包装为单元素字符串数组以兼容标量；PostgreSQL 使用 `jsonb`。不引入多租户、通用种子贡献者或额外审批持久化契约。配置与迁移操作见 [应用与开发编排](../../src/app/README.md#工作区数据库)。
+- **2026-12-10，EF 工作区持久化**：CRUD 统一在 `PeonyAI.Persistence.EntityFrameworkCore`；三个 Provider 提供 options 注入上下文、表名与原生类型映射、设计时工厂及独立迁移。API 默认 SQLite，可通过宿主配置选择 SQL Server/PostgreSQL，在监听前先迁移再初始化缺失种子。切换数据库不自动搬迁数据；旧业务表无 EF 迁移历史时拒绝接管，保留原数据。SQL Server 使用原生 `json`，应用设置的原始 JSON 文本包装为单元素字符串数组以兼容标量；PostgreSQL 使用 `jsonb`。不引入多租户、通用种子贡献者或额外审批持久化契约。配置与迁移操作见 [应用与开发编排](../../src/app/README.md#工作区数据库)。
 - **2026-12-08，内置 Harness 与推理工具调用**：Peony Agent 和应用内自定义 Agent 使用 `Microsoft.Agents.AI.Harness` 的 `HarnessAgent`，保留函数工具循环、会话历史与待办能力。文件工具继续由 `PeonyFolderTools` 提供，经过 `FileGuardService`、协作模式审批和备份；关闭默认文件记忆、远程搜索、模式切换与自动技能发现，避免绕过现有安全边界或应用内技能选择。内置 OpenAI 调用使用 Responses，Azure OpenAI 使用资源根地址下的 `/openai/v1/responses`，部署名称放在 `model` 字段，保留三种显式认证及订阅/租户校验；OpenAI-compatible 保持 Chat Completions，Claude 保持 Messages。不以关闭模型推理替代协议修复。当前 Harness 1.28.0 与 MAF 1.29.0 已验证兼容；OpenAI SDK 2.15.0 的 Responses/认证策略仍标记为实验 API，仅在客户端构造方法内允许 `OPENAI001`，后续依赖变更须重跑工具往返测试。增加可选真实 Azure CLI 临时文件读取验证，证明模型执行工具而非仅完成无工具连接探测。
 - **2026-12-08，Azure OpenAI 认证**：本轮仅接入 API Key、复用 `az login` 的 Azure CLI、Entra ID 客户端密钥三种显式认证，不实现或预留 Workload Identity、Managed Identity 与自动凭据链。资源端点使用 HTTPS 根地址，模型字段表示部署名称。Azure 访问通过核心层 SDK 实现；外部 Agent 通过本地 HTTP 兼容桥访问，不接收 Azure 密钥或身份凭据。
 - **2026-12-08，Azure CLI 多账号选择**：模型配置增加可选 `subscriptionId`，持久化为 `subscription_id`。指定订阅时仅向 Azure CLI 传入订阅选择，不同时传入租户参数，不改变默认订阅；若同时配置租户 ID，则在内存中核对令牌的 `tid`，不匹配时拒绝请求。未指定订阅时保持原有租户选择行为。桌面端支持订阅保存与编辑回填，Azure CLI 不要求 API Key。

@@ -50,10 +50,11 @@
         <Project Path="src/core/integrated-agent/PeonyAI.PiAgent/PeonyAI.PiAgent.csproj" />
     </Folder>
     <Folder Name="/src/providers/persistence/">
-        <Project Path="src/providers/persistence/PeonyAI.EntityFrameworkCore/PeonyAI.EntityFrameworkCore.csproj" />
-        <Project Path="src/providers/persistence/PeonyAI.EntityFrameworkCore.PostgreSql/PeonyAI.EntityFrameworkCore.PostgreSql.csproj" />
-        <Project Path="src/providers/persistence/PeonyAI.EntityFrameworkCore.Sqlite/PeonyAI.EntityFrameworkCore.Sqlite.csproj" />
-        <Project Path="src/providers/persistence/PeonyAI.EntityFrameworkCore.SqlServer/PeonyAI.EntityFrameworkCore.SqlServer.csproj" />
+        <Project Path="src/providers/persistence/PeonyAI.Migrator/PeonyAI.Migrator.csproj" />
+        <Project Path="src/providers/persistence/PeonyAI.Persistence.EntityFrameworkCore/PeonyAI.Persistence.EntityFrameworkCore.csproj" />
+        <Project Path="src/providers/persistence/PeonyAI.Persistence.EntityFrameworkCore.PostgreSql/PeonyAI.Persistence.EntityFrameworkCore.PostgreSql.csproj" />
+        <Project Path="src/providers/persistence/PeonyAI.Persistence.EntityFrameworkCore.Sqlite/PeonyAI.Persistence.EntityFrameworkCore.Sqlite.csproj" />
+        <Project Path="src/providers/persistence/PeonyAI.Persistence.EntityFrameworkCore.SqlServer/PeonyAI.Persistence.EntityFrameworkCore.SqlServer.csproj" />
     </Folder>
     <Folder Name="/src/webapi/">
         <Project Path="src/webapi/PeonyAI.Api/PeonyAI.Api.csproj" />

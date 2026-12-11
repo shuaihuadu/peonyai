@@ -328,7 +328,7 @@ export function SettingsView() {
             await hostClient.saveUserDefinedAgent(editingAgent);
             setEditingAgent(null);
             await queryClient.invalidateQueries({ queryKey: ["agents"] });
-            showToast("已保存自定义智能体");
+            showToast(t.settings.agentSaved);
         } catch (err) {
             showToast(err instanceof Error ? err.message : String(err));
         }
@@ -445,7 +445,12 @@ export function SettingsView() {
     };
 
     const adapters = agentsQuery.data?.adapters ?? [];
-    const userDefinedAgents = agentsQuery.data?.userDefinedAgents ?? [];
+    const peonyDefinition = agentsQuery.data?.userDefinedAgents.find(
+        (agent) => agent.id === "peony-agent",
+    );
+    const userDefinedAgents = (
+        agentsQuery.data?.userDefinedAgents ?? []
+    ).filter((agent) => agent.id !== "peony-agent");
     const providers = providersQuery.data ?? [];
 
     const renderAdapterCard = (item: (typeof adapters)[number]) => {
@@ -493,6 +498,20 @@ export function SettingsView() {
                         ? item.descriptor.description
                         : item.availability.message}
                 </p>
+                {idLower === "peony" && peonyDefinition && (
+                    <div className="agent-card-footer">
+                        <span />
+                        <button
+                            className="btn-secondary"
+                            type="button"
+                            onClick={() =>
+                                setEditingAgent({ ...peonyDefinition })
+                            }
+                        >
+                            {t.common.edit}
+                        </button>
+                    </div>
+                )}
                 {canInstall && (
                     <div className="agent-card-footer">
                         <span className="path-meta">
@@ -1240,7 +1259,7 @@ export function SettingsView() {
                                                         color: "var(--text-muted)",
                                                     }}
                                                 >
-                                                    Peony 自定义智能体
+                                                    Peony AI
                                                 </span>
                                             </div>
                                         </div>

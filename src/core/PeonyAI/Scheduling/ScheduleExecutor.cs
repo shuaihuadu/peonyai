@@ -6,19 +6,17 @@ namespace PeonyAI;
 /// 执行单条定时任务计划并将结果摘要持久化到 `schedule_runs` 表。
 /// </summary>
 /// <param name="folders">文件夹仓储。</param>
-/// <param name="agents">自定义智能体仓储。</param>
+/// <param name="agentResolver">业务智能体解析服务。</param>
 /// <param name="profileRepository">用户身份仓储。</param>
 /// <param name="tasks">任务仓储。</param>
 /// <param name="schedules">定时计划仓储。</param>
-/// <param name="agentRegistry">智能体适配器注册表。</param>
 /// <param name="environmentResolver">可选的外部运行时环境变量解析器。</param>
 public sealed class ScheduleExecutor(
     IFolderRepository folders,
-    IUserDefinedAgentRepository agents,
+    AgentResolver agentResolver,
     IProfileRepository profileRepository,
     ITaskRepository tasks,
     IScheduleRepository schedules,
-    AgentRegistry agentRegistry,
     ExternalAgentEnvironmentResolver? environmentResolver = null)
 {
     /// <summary>
@@ -43,11 +41,7 @@ public sealed class ScheduleExecutor(
                 cancellationToken).ConfigureAwait(false);
         }
 
-        IReadOnlyList<UserDefinedAgent> userDefinedAgents = await agents.ListUserDefinedAgentsAsync(cancellationToken).ConfigureAwait(false);
-        UserDefinedAgent? userDefinedAgent = userDefinedAgents.FirstOrDefault(a =>
-            string.Equals(a.Id, schedule.AgentId, StringComparison.OrdinalIgnoreCase));
-        IAgentAdapter? adapter = agentRegistry.FindById(userDefinedAgent is not null ? "peony" : schedule.AgentId)
-            ?? agentRegistry.FindById("peony");
+        (IAgentAdapter? adapter, string? defaultProviderId, string? defaultModelId) = await agentResolver.ResolveAsync(schedule.AgentId, cancellationToken).ConfigureAwait(false);
         if (adapter is null)
         {
             return await this.RecordResultAsync(
@@ -76,9 +70,8 @@ public sealed class ScheduleExecutor(
             folder.Path,
             schedule.Prompt,
             AgentExecutionMode.AutoHandle,
-            userDefinedAgent?.ModelProviderId,
-            userDefinedAgent?.ModelId,
-            userDefinedAgent,
+            defaultProviderId,
+            defaultModelId,
             profileContext);
 
         StringBuilder output = new();

@@ -6,11 +6,11 @@ namespace PeonyAI;
 /// <param name="tasks">任务仓储。</param>
 /// <param name="folders">文件夹仓储。</param>
 /// <param name="profileRepository">用户身份仓储。</param>
-/// <param name="agents">自定义智能体仓储。</param>
+/// <param name="agentResolver">业务智能体解析服务。</param>
 /// <param name="changes">文件变更仓储。</param>
 /// <param name="coordinator">任务执行协调器。</param>
 /// <param name="fileGuard">文件恢复服务。</param>
-public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders, IProfileRepository profileRepository, IUserDefinedAgentRepository agents, IFileChangeRepository changes, TaskExecutionCoordinator coordinator, IWorkspaceFileGuard fileGuard)
+public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders, IProfileRepository profileRepository, AgentResolver agentResolver, IFileChangeRepository changes, TaskExecutionCoordinator coordinator, IWorkspaceFileGuard fileGuard)
 {
     /// <inheritdoc cref="ITaskRepository.ListTasksAsync" />
     public Task<IReadOnlyList<TaskRecord>> ListAsync(CancellationToken ct) => tasks.ListTasksAsync(ct);
@@ -38,7 +38,7 @@ public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders
             return new(null, "Folder not found.", true);
         }
 
-        string selectedAgentId = string.IsNullOrWhiteSpace(agentId) ? "peony" : agentId.Trim();
+        string selectedAgentId = string.IsNullOrWhiteSpace(agentId) ? "peony-agent" : agentId.Trim();
         string title = prompt.Length > 32 ? prompt[..32] : prompt;
         TaskRecord task = await tasks.CreateTaskAsync(folder.Id, title.Trim(), selectedAgentId, executionMode, "running", ct).ConfigureAwait(false);
         IReadOnlyList<UserProfile> profiles = await profileRepository.ListProfilesAsync(ct).ConfigureAwait(false);
@@ -46,13 +46,12 @@ public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders
         string? profileContext = activeProfile is null
             ? null
             : $"{activeProfile.Name} ({activeProfile.Role}, tone={activeProfile.Tone}): {activeProfile.Bio}";
-        IReadOnlyList<UserDefinedAgent> userDefinedAgents = await agents.ListUserDefinedAgentsAsync(ct).ConfigureAwait(false);
-        UserDefinedAgent? userDefinedAgent = userDefinedAgents.FirstOrDefault(a => string.Equals(a.Id, selectedAgentId, StringComparison.OrdinalIgnoreCase));
+        (IAgentAdapter? adapter, string? defaultProviderId, string? defaultModelId) = await agentResolver.ResolveAsync(selectedAgentId, ct).ConfigureAwait(false);
         AgentRunRequest runRequest = new(
             task.Id, folder.Path, prompt, executionMode,
-            modelProviderId ?? userDefinedAgent?.ModelProviderId, modelId ?? userDefinedAgent?.ModelId,
-            userDefinedAgent, profileContext, null, contextFiles);
-        coordinator.StartRun(runRequest, userDefinedAgent is not null ? "peony" : selectedAgentId);
+            modelProviderId ?? defaultProviderId, modelId ?? defaultModelId,
+            profileContext, null, contextFiles);
+        coordinator.StartRun(runRequest, adapter, selectedAgentId);
         return new(task);
     }
 
@@ -76,9 +75,11 @@ public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders
             return new(null, "Folder not found.", true);
         }
 
+        (IAgentAdapter? adapter, string? defaultProviderId, string? defaultModelId) = await agentResolver.ResolveAsync(task.AgentId, ct).ConfigureAwait(false);
         AgentRunRequest runRequest = new(task.Id, folder.Path, prompt, task.ExecutionMode,
+            ModelProviderId: defaultProviderId, ModelId: defaultModelId,
             ExternalSessionId: task.ExternalSessionId, ContextFiles: contextFiles);
-        coordinator.StartRun(runRequest, task.AgentId);
+        coordinator.StartRun(runRequest, adapter, task.AgentId);
         return new(task);
     }
 

@@ -8,6 +8,18 @@ namespace PeonyAI;
 /// <param name="installer">运行时安装服务。</param>
 public sealed class AgentService(IUserDefinedAgentRepository store, AgentRegistry registry, AgentRuntimeInstaller installer)
 {
+    /// <summary>确认迁移宿主已初始化默认 Peony 定义。</summary>
+    /// <param name="ct">取消令牌。</param>
+    /// <returns>初始化任务。</returns>
+    public async Task InitializeAsync(CancellationToken ct = default)
+    {
+        IReadOnlyList<UserDefinedAgent> agents = await store.ListUserDefinedAgentsAsync(ct).ConfigureAwait(false);
+        if (!agents.Any(agent => string.Equals(agent.Id, "peony-agent", StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidOperationException("The default Peony definition is missing. Run PeonyAI.Migrator before starting the API.");
+        }
+    }
+
     /// <summary>读取智能体目录。</summary>
     /// <param name="ct">取消令牌。</param>
     /// <returns>运行时和自定义智能体。</returns>
@@ -15,7 +27,18 @@ public sealed class AgentService(IUserDefinedAgentRepository store, AgentRegistr
     {
         IReadOnlyList<AgentRegisterStatus> adapters = await registry.GetStatusesAsync(ct).ConfigureAwait(false);
         IReadOnlyList<UserDefinedAgent> userDefinedAgents = await store.ListUserDefinedAgentsAsync(ct).ConfigureAwait(false);
-        return new AgentCatalog(adapters, userDefinedAgents);
+        UserDefinedAgent? definition = userDefinedAgents.FirstOrDefault(agent => agent.Id == "peony-agent");
+        return new AgentCatalog(adapters.Select(status => status.Descriptor.Id == "peony" && definition is not null
+            ? status with
+            {
+                Descriptor = status.Descriptor with
+                {
+                    DisplayName = definition.Name,
+                    Description = definition.Description,
+                    AccentColor = definition.AccentColor,
+                },
+            }
+            : status).ToArray(), userDefinedAgents);
     }
 
     /// <summary>检查运行时更新。</summary>
@@ -57,5 +80,6 @@ public sealed class AgentService(IUserDefinedAgentRepository store, AgentRegistr
     /// <param name="id">智能体标识。</param>
     /// <param name="ct">取消令牌。</param>
     /// <returns>是否已删除。</returns>
-    public Task<bool> DeleteUserDefinedAsync(string id, CancellationToken ct) => store.DeleteUserDefinedAgentAsync(id, ct);
+    public Task<bool> DeleteUserDefinedAsync(string id, CancellationToken ct) =>
+        string.Equals(id, "peony-agent", StringComparison.OrdinalIgnoreCase) ? Task.FromResult(false) : store.DeleteUserDefinedAgentAsync(id, ct);
 }

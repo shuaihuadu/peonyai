@@ -11,7 +11,6 @@ namespace PeonyAI;
 /// <param name="ExecutionMode">获取协作与权限模式。</param>
 /// <param name="ModelProviderId">获取指定的模型提供方标识。</param>
 /// <param name="ModelId">获取指定的模型名称。</param>
-/// <param name="UserDefinedAgent">获取用户自定义智能体配置。</param>
 /// <param name="ProfileContext">获取当前本地用户信息摘要。</param>
 /// <param name="ExternalSessionId">获取外部运行时的会话续跑标识。</param>
 /// <param name="ContextFiles">获取用户引用的文件相对路径列表。</param>
@@ -23,7 +22,6 @@ public sealed record AgentRunRequest(
     AgentExecutionMode ExecutionMode,
     string? ModelProviderId = null,
     string? ModelId = null,
-    UserDefinedAgent? UserDefinedAgent = null,
     string? ProfileContext = null,
     string? ExternalSessionId = null,
     IReadOnlyList<string>? ContextFiles = null,

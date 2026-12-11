@@ -65,6 +65,8 @@ public static class PeonyAIServiceCollectionExtensions
         services.AddSingleton<RuntimeEnvironmentService>();
         services.AddSingleton<McpClientManager>();
         services.AddSingleton<AgentRegistry>();
+        services.AddSingleton<PeonyAgentFactory>();
+        services.AddSingleton<AgentResolver>();
         services.AddSingleton<AgentRuntimeInstaller>();
         services.AddSingleton<TaskExecutionCoordinator>();
         services.AddSingleton<ScheduleExecutor>();

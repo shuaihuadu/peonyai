@@ -55,7 +55,7 @@ export function HomeView() {
 
     const t = resources[locale];
     const [draftFolderId, setDraftFolderId] = useState<string>("");
-    const [draftAgentId, setDraftAgentId] = useState<string>("peony");
+    const [draftAgentId, setDraftAgentId] = useState<string>("peony-agent");
     const [draftMode, setDraftMode] = useState<ExecutionMode>("AskBeforeEdit");
     const [prompt, setPrompt] = useState("");
     const [attachedFiles, setAttachedFiles] = useState<string[]>([]);
@@ -125,7 +125,10 @@ export function HomeView() {
 
     const allAgents = useMemo(() => {
         const adapters = (agentsQuery.data?.adapters ?? []).map((item) => ({
-            id: item.descriptor.id,
+            id:
+                item.descriptor.id === "peony"
+                    ? "peony-agent"
+                    : item.descriptor.id,
             name: item.descriptor.displayName,
             desc: item.availability.isAvailable
                 ? item.descriptor.description
@@ -133,15 +136,17 @@ export function HomeView() {
             available: item.availability.isAvailable,
             color: item.descriptor.accentColor,
         }));
-        const userDefined = (agentsQuery.data?.userDefinedAgents ?? []).map(
-            (item) => ({
+        const userDefined = (agentsQuery.data?.userDefinedAgents ?? [])
+            .filter(
+                (item) => !adapters.some((adapter) => adapter.id === item.id),
+            )
+            .map((item) => ({
                 id: item.id,
                 name: item.name,
                 desc: item.description,
                 available: true,
                 color: item.accentColor,
-            }),
-        );
+            }));
         return [...adapters, ...userDefined];
     }, [agentsQuery.data, t.common.unavailable]);
 
@@ -222,16 +227,20 @@ export function HomeView() {
         result.push(turn);
 
         for (const evt of raw) {
-            if (evt.eventType === "UserMessageEvent" ||
-                (turn.completed && (evt.eventType === "TextDeltaEvent" ||
-                    evt.eventType === "StepUpdatedEvent" ||
-                    evt.eventType === "ApprovalRequiredEvent"))) {
+            if (
+                evt.eventType === "UserMessageEvent" ||
+                (turn.completed &&
+                    (evt.eventType === "TextDeltaEvent" ||
+                        evt.eventType === "StepUpdatedEvent" ||
+                        evt.eventType === "ApprovalRequiredEvent"))
+            ) {
                 turn.completed = true;
                 turn = {
                     key: `turn-${evt.seq}`,
-                    userMessage: evt.eventType === "UserMessageEvent"
-                        ? String(evt.payload.content ?? "")
-                        : undefined,
+                    userMessage:
+                        evt.eventType === "UserMessageEvent"
+                            ? String(evt.payload.content ?? "")
+                            : undefined,
                     entries: [],
                     completed: false,
                 };
@@ -284,8 +293,12 @@ export function HomeView() {
                 turn.completed = true;
             }
         }
-        return result.filter((item) => item.userMessage !== undefined ||
-            item.entries.length > 0 || item.preparation !== undefined);
+        return result.filter(
+            (item) =>
+                item.userMessage !== undefined ||
+                item.entries.length > 0 ||
+                item.preparation !== undefined,
+        );
     }, [activeTask, eventsByTask]);
 
     useEffect(() => {
@@ -603,232 +616,267 @@ export function HomeView() {
                         ) : (
                             <>
                                 {turns.length === 0 && (
-                                    <div className="msg-user">{activeTask.title}</div>
+                                    <div className="msg-user">
+                                        {activeTask.title}
+                                    </div>
                                 )}
-                                    {turns.map((turn,turnIndex) => {
-                                        const timeline=turn.entries;
-                                        return (
-                                            <div key={turn.key} className="conversation-turn">
-                                                {(turn.userMessage!==undefined||turnIndex===0)&&(
-                                                    <div className="msg-user">
-                                                        {turn.userMessage??activeTask.title}
-                                                    </div>
-                                                )}
-                                                {timeline.map((entry,index) => {
-                                                    if(entry.type==="step") {
-                                                        return (
-                                                            <details
-                                                                key={entry.key}
-                                                                className="step-item"
-                                                            >
-                                                                <summary>
-                                                                    <span className="step-check">
-                                                                        ✓
-                                                                    </span>
-                                                                    <span>{entry.body}</span>
-                                                                </summary>
-                                                                {entry.detail&&(
-                                                                    <div className="step-detail">
-                                                                        {entry.detail}
-                                                                    </div>
-                                                                )}
-                                                            </details>
-                                                        );
-                                                    }
-                                                    if(
-                                                        entry.type==="approval"&&
-                                                        entry.approvalId
-                                                    ) {
-                                                        return (
-                                                            <div
-                                                                key={entry.key}
-                                                                className="confirm-card"
-                                                            >
-                                                                <div className="confirm-title">
-                                                                    {entry.title}
-                                                                </div>
-                                                                <p className="confirm-desc">
+                                {turns.map((turn, turnIndex) => {
+                                    const timeline = turn.entries;
+                                    return (
+                                        <div
+                                            key={turn.key}
+                                            className="conversation-turn"
+                                        >
+                                            {(turn.userMessage !== undefined ||
+                                                turnIndex === 0) && (
+                                                <div className="msg-user">
+                                                    {turn.userMessage ??
+                                                        activeTask.title}
+                                                </div>
+                                            )}
+                                            {timeline.map((entry, index) => {
+                                                if (entry.type === "step") {
+                                                    return (
+                                                        <details
+                                                            key={entry.key}
+                                                            className="step-item"
+                                                        >
+                                                            <summary>
+                                                                <span className="step-check">
+                                                                    ✓
+                                                                </span>
+                                                                <span>
                                                                     {entry.body}
-                                                                </p>
-                                                                {entry.preview&&(
-                                                                    <div className="confirm-preview">
-                                                                        {entry.preview}
-                                                                    </div>
-                                                                )}
-                                                                <div className="confirm-actions">
-                                                                    <button
-                                                                        className="btn-primary"
-                                                                        type="button"
-                                                                        onClick={() =>
-                                                                            void handleApproval(
-                                                                                entry.approvalId!,
-                                                                                "AllowOnce",
-                                                                            )
-                                                                        }
-                                                                    >
-                                                                        允许执行
-                                                                    </button>
-                                                                    <button
-                                                                        className="btn-secondary"
-                                                                        type="button"
-                                                                        onClick={() =>
-                                                                            void handleApproval(
-                                                                                entry.approvalId!,
-                                                                                "AllowSession",
-                                                                            )
-                                                                        }
-                                                                    >
-                                                                        本次任务都允许
-                                                                    </button>
-                                                                    <button
-                                                                        className="btn-ghost-danger"
-                                                                        type="button"
-                                                                        onClick={() =>
-                                                                            void handleApproval(
-                                                                                entry.approvalId!,
-                                                                                "Deny",
-                                                                            )
-                                                                        }
-                                                                    >
-                                                                        先不执行
-                                                                    </button>
+                                                                </span>
+                                                            </summary>
+                                                            {entry.detail && (
+                                                                <div className="step-detail">
+                                                                    {
+                                                                        entry.detail
+                                                                    }
                                                                 </div>
-                                                            </div>
-                                                        );
-                                                    }
-                                                    if(entry.type==="error") {
-                                                        return (
-                                                            <div
-                                                                key={entry.key}
-                                                                className="confirm-card error-card"
-                                                            >
-                                                                <div className="confirm-title">
-                                                                    {entry.title}
-                                                                </div>
-                                                                <p className="confirm-desc">
-                                                                    {entry.body}
-                                                                </p>
-                                                            </div>
-                                                        );
-                                                    }
+                                                            )}
+                                                        </details>
+                                                    );
+                                                }
+                                                if (
+                                                    entry.type === "approval" &&
+                                                    entry.approvalId
+                                                ) {
                                                     return (
                                                         <div
                                                             key={entry.key}
-                                                            className="msg-assistant"
+                                                            className="confirm-card"
                                                         >
-                                                            <div className="msg-assistant-body">
-                                                                <ResponseMarkdown
-                                                                    content={entry.body}
-                                                                    isStreaming={
-                                                                        activeTask.status===
-                                                                        "running"&&
-                                                                        !turn.completed&&
-                                                                        turnIndex===turns.length-1&&
-                                                                        index===
-                                                                        timeline.length-1
+                                                            <div className="confirm-title">
+                                                                {entry.title}
+                                                            </div>
+                                                            <p className="confirm-desc">
+                                                                {entry.body}
+                                                            </p>
+                                                            {entry.preview && (
+                                                                <div className="confirm-preview">
+                                                                    {
+                                                                        entry.preview
                                                                     }
-                                                                />
+                                                                </div>
+                                                            )}
+                                                            <div className="confirm-actions">
+                                                                <button
+                                                                    className="btn-primary"
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        void handleApproval(
+                                                                            entry.approvalId!,
+                                                                            "AllowOnce",
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    允许执行
+                                                                </button>
+                                                                <button
+                                                                    className="btn-secondary"
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        void handleApproval(
+                                                                            entry.approvalId!,
+                                                                            "AllowSession",
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    本次任务都允许
+                                                                </button>
+                                                                <button
+                                                                    className="btn-ghost-danger"
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        void handleApproval(
+                                                                            entry.approvalId!,
+                                                                            "Deny",
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    先不执行
+                                                                </button>
                                                             </div>
                                                         </div>
                                                     );
-                                                })}
-                                                {(turn.preparation||
-                                                    timeline.some(
-                                                        (entry) => entry.type==="text",
-                                                    ))&&(
-                                                        <div className="msg-response-toolbar">
-                                                            {timeline.some(
-                                                                (entry) => entry.type==="text",
-                                                            )&&(
-                                                                    <div className="msg-response-actions">
-                                                                        <span
-                                                                            title={
-                                                                                t.home
-                                                                                    .responseActionPending
-                                                                            }
-                                                                        >
-                                                                            <button
-                                                                                type="button"
-                                                                                aria-label={
-                                                                                    t.home.regenerate
-                                                                                }
-                                                                                disabled
-                                                                            >
-                                                                                <RotateCcw
-                                                                                    size={16}
-                                                                                    aria-hidden="true"
-                                                                                />
-                                                                            </button>
-                                                                        </span>
-                                                                        <button
-                                                                            type="button"
-                                                                            title={t.home.copyResponse}
-                                                                            aria-label={
-                                                                                t.home.copyResponse
-                                                                            }
-                                                                            onClick={() =>
-                                                                                void handleCopyResponse(timeline)
-                                                                            }
-                                                                        >
-                                                                            <Copy
-                                                                                size={16}
-                                                                                aria-hidden="true"
-                                                                            />
-                                                                        </button>
-                                                                        <span
-                                                                            title={
-                                                                                t.home
-                                                                                    .responseActionPending
-                                                                            }
-                                                                        >
-                                                                            <button
-                                                                                type="button"
-                                                                                aria-label={
-                                                                                    t.home.likeResponse
-                                                                                }
-                                                                                disabled
-                                                                            >
-                                                                                <ThumbsUp
-                                                                                    size={16}
-                                                                                    aria-hidden="true"
-                                                                                />
-                                                                            </button>
-                                                                        </span>
-                                                                        <span
-                                                                            title={
-                                                                                t.home
-                                                                                    .responseActionPending
-                                                                            }
-                                                                        >
-                                                                            <button
-                                                                                type="button"
-                                                                                aria-label={
-                                                                                    t.home
-                                                                                        .dislikeResponse
-                                                                                }
-                                                                                disabled
-                                                                            >
-                                                                                <ThumbsDown
-                                                                                    size={16}
-                                                                                    aria-hidden="true"
-                                                                                />
-                                                                            </button>
-                                                                        </span>
-                                                                    </div>
-                                                                )}
-                                                            {turn.preparation&&(
-                                                                <div
-                                                                    className="msg-response-footer"
-                                                                    role="status"
+                                                }
+                                                if (entry.type === "error") {
+                                                    return (
+                                                        <div
+                                                            key={entry.key}
+                                                            className="confirm-card error-card"
+                                                        >
+                                                            <div className="confirm-title">
+                                                                {entry.title}
+                                                            </div>
+                                                            <p className="confirm-desc">
+                                                                {entry.body}
+                                                            </p>
+                                                        </div>
+                                                    );
+                                                }
+                                                return (
+                                                    <div
+                                                        key={entry.key}
+                                                        className="msg-assistant"
+                                                    >
+                                                        <div className="msg-assistant-body">
+                                                            <ResponseMarkdown
+                                                                content={
+                                                                    entry.body
+                                                                }
+                                                                isStreaming={
+                                                                    activeTask.status ===
+                                                                        "running" &&
+                                                                    !turn.completed &&
+                                                                    turnIndex ===
+                                                                        turns.length -
+                                                                            1 &&
+                                                                    index ===
+                                                                        timeline.length -
+                                                                            1
+                                                                }
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                            {(turn.preparation ||
+                                                timeline.some(
+                                                    (entry) =>
+                                                        entry.type === "text",
+                                                )) && (
+                                                <div className="msg-response-toolbar">
+                                                    {timeline.some(
+                                                        (entry) =>
+                                                            entry.type ===
+                                                            "text",
+                                                    ) && (
+                                                        <div className="msg-response-actions">
+                                                            <span
+                                                                title={
+                                                                    t.home
+                                                                        .responseActionPending
+                                                                }
+                                                            >
+                                                                <button
+                                                                    type="button"
+                                                                    aria-label={
+                                                                        t.home
+                                                                            .regenerate
+                                                                    }
+                                                                    disabled
                                                                 >
-                                                                    {turn.preparation}
-                                                                </div>
-                                                            )}
+                                                                    <RotateCcw
+                                                                        size={
+                                                                            16
+                                                                        }
+                                                                        aria-hidden="true"
+                                                                    />
+                                                                </button>
+                                                            </span>
+                                                            <button
+                                                                type="button"
+                                                                title={
+                                                                    t.home
+                                                                        .copyResponse
+                                                                }
+                                                                aria-label={
+                                                                    t.home
+                                                                        .copyResponse
+                                                                }
+                                                                onClick={() =>
+                                                                    void handleCopyResponse(
+                                                                        timeline,
+                                                                    )
+                                                                }
+                                                            >
+                                                                <Copy
+                                                                    size={16}
+                                                                    aria-hidden="true"
+                                                                />
+                                                            </button>
+                                                            <span
+                                                                title={
+                                                                    t.home
+                                                                        .responseActionPending
+                                                                }
+                                                            >
+                                                                <button
+                                                                    type="button"
+                                                                    aria-label={
+                                                                        t.home
+                                                                            .likeResponse
+                                                                    }
+                                                                    disabled
+                                                                >
+                                                                    <ThumbsUp
+                                                                        size={
+                                                                            16
+                                                                        }
+                                                                        aria-hidden="true"
+                                                                    />
+                                                                </button>
+                                                            </span>
+                                                            <span
+                                                                title={
+                                                                    t.home
+                                                                        .responseActionPending
+                                                                }
+                                                            >
+                                                                <button
+                                                                    type="button"
+                                                                    aria-label={
+                                                                        t.home
+                                                                            .dislikeResponse
+                                                                    }
+                                                                    disabled
+                                                                >
+                                                                    <ThumbsDown
+                                                                        size={
+                                                                            16
+                                                                        }
+                                                                        aria-hidden="true"
+                                                                    />
+                                                                </button>
+                                                            </span>
                                                         </div>
                                                     )}
-                                            </div>
-                                        );
-                                    })}
+                                                    {turn.preparation && (
+                                                        <div
+                                                            className="msg-response-footer"
+                                                            role="status"
+                                                        >
+                                                            {turn.preparation}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })}
                             </>
                         )}
                     </div>

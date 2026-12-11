@@ -20,7 +20,7 @@ export function SchedulesView() {
   const [name, setName] = useState("");
   const [cadence, setCadence] = useState("每天 09:00");
   const [timeZoneId, setTimeZoneId] = useState(systemTimeZone);
-  const [agentId, setAgentId] = useState("peony");
+  const [agentId, setAgentId] = useState("peony-agent");
   const [folderId, setFolderId] = useState("");
   const [prompt, setPrompt] = useState("");
 
@@ -35,8 +35,10 @@ export function SchedulesView() {
   const availableAgents = [
     ...(agentsQuery.data?.adapters ?? [])
       .filter((a) => a.availability.isAvailable)
-      .map((a) => ({ id: a.descriptor.id, name: a.descriptor.displayName })),
-    ...(agentsQuery.data?.userDefinedAgents ?? []).map((a) => ({ id: a.id, name: a.name })),
+      .map((a) => ({ id: a.descriptor.id === "peony" ? "peony-agent" : a.descriptor.id, name: a.descriptor.displayName })),
+    ...(agentsQuery.data?.userDefinedAgents ?? [])
+      .filter((a) => !(agentsQuery.data?.adapters ?? []).some((adapter) => adapter.availability.isAvailable && (adapter.descriptor.id === "peony" ? "peony-agent" : adapter.descriptor.id) === a.id))
+      .map((a) => ({ id: a.id, name: a.name })),
   ];
 
   const filtered =

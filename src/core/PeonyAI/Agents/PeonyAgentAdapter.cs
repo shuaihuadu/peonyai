@@ -3,7 +3,7 @@
 namespace PeonyAI;
 
 /// <summary>
-/// 基于 Microsoft Agent Framework（MAF）的默认内置 Peony Agent 适配器，同时承载用户在应用内设计的自定义 Agent。
+/// 执行已配置的 Peony Agent，并转换 Microsoft Agent Framework（MAF）事件。
 /// </summary>
 /// <param name="store">工作空间持久化契约。</param>
 /// <param name="chatClientFactory">多模型 Provider 客户端工厂。</param>
@@ -11,16 +11,25 @@ namespace PeonyAI;
 /// <param name="approvalBroker">人机确认审批代理。</param>
 /// <param name="skillScanner">本机多路径技能扫描器。</param>
 /// <param name="timeProvider">可选时钟提供器；为空时使用系统时钟。</param>
+/// <param name="agentName">执行实例的智能体名称。</param>
+/// <param name="instructions">执行实例的系统指令。</param>
+/// <param name="skillIds">执行实例允许使用的技能标识。</param>
 public sealed class PeonyAgentAdapter(
     IModelProviderRepository store,
     ChatClientFactory chatClientFactory,
     IWorkspaceFileGuard fileGuard,
     IApprovalBroker approvalBroker,
     SkillDirectoryScanner skillScanner,
-    TimeProvider? timeProvider = null) : IAgentAdapter
+    TimeProvider? timeProvider = null,
+    string? agentName = null,
+    string? instructions = null,
+    IReadOnlyList<string>? skillIds = null) : IAgentAdapter
 {
     private const int MaxContextFileBytes = 32 * 1024;
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
+    private readonly string _agentName = agentName ?? descriptorInstance.DisplayName;
+    private readonly string _instructions = instructions ?? string.Empty;
+    private readonly IReadOnlyList<string>? _skillIds = skillIds?.ToArray();
 
     private static readonly AgentDescriptor descriptorInstance = new(
         "peony",
@@ -57,7 +66,7 @@ public sealed class PeonyAgentAdapter(
             yield break;
         }
 
-        string agentName = request.UserDefinedAgent?.Name ?? this.Descriptor.DisplayName;
+        string agentName = this._agentName;
         string modelId = string.IsNullOrWhiteSpace(request.ModelId) ? provider.DefaultModel : request.ModelId.Trim();
 
         yield return new StepUpdatedEvent(
@@ -73,7 +82,7 @@ public sealed class PeonyAgentAdapter(
             yield break;
         }
 
-        IReadOnlyList<SkillDescriptor> activeSkills = await this.LoadActiveSkillsAsync(request, cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<SkillDescriptor> activeSkills = await this.LoadActiveSkillsAsync(cancellationToken).ConfigureAwait(false);
         string instructions = this.BuildInstructions(request, activeSkills);
         string userPrompt = await BuildPromptWithContextFilesAsync(request, cancellationToken).ConfigureAwait(false);
 
@@ -129,12 +138,11 @@ public sealed class PeonyAgentAdapter(
     }
 
     private async Task<IReadOnlyList<SkillDescriptor>> LoadActiveSkillsAsync(
-        AgentRunRequest request,
         CancellationToken cancellationToken)
     {
         IReadOnlyList<SkillDescriptor> all = await skillScanner.ScanAsync(cancellationToken).ConfigureAwait(false);
         IEnumerable<SkillDescriptor> enabled = all.Where(static s => s.Enabled);
-        if (request.UserDefinedAgent?.SkillIds is { Count: > 0 } allowedIds)
+        if (this._skillIds is { Count: > 0 } allowedIds)
         {
             HashSet<string> allowed = new(allowedIds, StringComparer.OrdinalIgnoreCase);
             enabled = enabled.Where(s => allowed.Contains(s.Id));
@@ -175,7 +183,7 @@ public sealed class PeonyAgentAdapter(
     private string BuildInstructions(AgentRunRequest request, IReadOnlyList<SkillDescriptor> activeSkills)
     {
         StringBuilder builder = new();
-        builder.AppendLine("You are Peony, a helpful desktop AI agent assisting the user with files, documents, spreadsheets, scripts, and research.");
+        builder.AppendLine(this._instructions);
         builder.AppendLine($"Current local time: {TimeZoneResolver.FormatLocalTimeContext(this._timeProvider.GetUtcNow())}");
         builder.AppendLine($"Current working folder: {request.FolderPath}");
         builder.AppendLine($"Execution mode: {request.ExecutionMode}");
@@ -183,12 +191,6 @@ public sealed class PeonyAgentAdapter(
         if (!string.IsNullOrWhiteSpace(request.ProfileContext))
         {
             builder.AppendLine($"User profile and preferences: {request.ProfileContext}");
-        }
-
-        if (!string.IsNullOrWhiteSpace(request.UserDefinedAgent?.Instructions))
-        {
-            builder.AppendLine("User-defined agent instructions:");
-            builder.AppendLine(request.UserDefinedAgent.Instructions);
         }
 
         if (activeSkills.Count > 0)

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>PeonyAI.Persistence.EntityFrameworkCore</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="PeonyAI.Persistence.EntityFrameworkCore.Sqlite" />
+    <InternalsVisibleTo Include="PeonyAI.Persistence.EntityFrameworkCore.SqlServer" />
+    <InternalsVisibleTo Include="PeonyAI.Persistence.EntityFrameworkCore.PostgreSql" />
+    <InternalsVisibleTo Include="PeonyAI.Migrator" />
+    <ProjectReference Include="../../../core/PeonyAI.Abstractions/PeonyAI.Abstractions.csproj" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="EFCore.NamingConventions" />
+  </ItemGroup>
+</Project>

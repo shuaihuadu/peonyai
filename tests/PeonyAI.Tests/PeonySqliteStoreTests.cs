@@ -28,24 +28,22 @@ public sealed class PeonySqliteStoreTests
     }
 
     [TestMethod]
-    public async Task InitializeAsync_SeedsDefaultProfileAndBuiltInSkillPathAsync()
+    public async Task InitializeAsync_CreatesSchemaWithoutSeedingWorkspaceAsync()
     {
         // Arrange & Act
         IReadOnlyList<UserProfile> profiles = await this._store.ListProfilesAsync().ConfigureAwait(false);
         IReadOnlyList<SkillPathRecord> skillPaths = await this._store.ListSkillPathsAsync().ConfigureAwait(false);
 
         // Assert
-        Assert.AreEqual(1, profiles.Count);
-        Assert.IsTrue(profiles[0].IsActive);
-        Assert.AreEqual(1, skillPaths.Count);
-        Assert.IsTrue(skillPaths[0].BuiltIn);
-        Assert.IsTrue(skillPaths[0].Enabled);
+        Assert.HasCount(0, profiles);
+        Assert.HasCount(0, skillPaths);
     }
 
     [TestMethod]
     public async Task UpdateProfileAsync_SwitchesActiveProfileAsync()
     {
         // Arrange
+        await this._store.UpsertProfileAsync(new("initial-profile", "Initial", "Personal", "concise", "", true, DateTimeOffset.UtcNow)).ConfigureAwait(false);
         UserProfile second = new("work-profile", "Analyst", "商业分析", "formal", "Focus on data.", true, DateTimeOffset.UtcNow);
 
         // Act
@@ -127,8 +125,8 @@ public sealed class PeonySqliteStoreTests
         foreach (string prompt in prompts)
         {
             await this._store.UpdateTaskStateAsync(task.Id, task.Status, null, timeout.Token).ConfigureAwait(false);
-            TaskExecutionCoordinator coordinator = new(this._store, this._store, new AgentRegistry([]));
-            coordinator.StartRun(new AgentRunRequest(task.Id, this._tempDirectory, prompt, AgentExecutionMode.PlanOnly, ContextFiles: files), "missing-agent");
+            TaskExecutionCoordinator coordinator = new(this._store, this._store);
+            coordinator.StartRun(new AgentRunRequest(task.Id, this._tempDirectory, prompt, AgentExecutionMode.PlanOnly, ContextFiles: files), null, "missing-agent");
             await foreach (TaskEventRecord item in coordinator.SubscribeAsync(task.Id, afterSeq, timeout.Token).ConfigureAwait(false))
             {
                 afterSeq = item.Seq;
@@ -145,7 +143,7 @@ public sealed class PeonySqliteStoreTests
         }
 
         PeonySqliteStore reopened = new(Path.Combine(this._tempDirectory, "peonyai.db"));
-        TaskExecutionCoordinator replay = new(reopened, reopened, new AgentRegistry([]));
+        TaskExecutionCoordinator replay = new(reopened, reopened);
         List<TaskEventRecord> history = [];
         await foreach (TaskEventRecord item in replay.SubscribeAsync(task.Id, 0, timeout.Token).ConfigureAwait(false))
         {

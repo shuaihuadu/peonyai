@@ -9,9 +9,10 @@
   <ItemGroup>
     <ProjectReference Include="../../src/core/PeonyAI.Abstractions/PeonyAI.Abstractions.csproj" />
     <ProjectReference Include="../../src/core/PeonyAI/PeonyAI.csproj" />
-    <ProjectReference Include="../../src/providers/persistence/PeonyAI.EntityFrameworkCore.Sqlite/PeonyAI.EntityFrameworkCore.Sqlite.csproj" />
-    <ProjectReference Include="../../src/providers/persistence/PeonyAI.EntityFrameworkCore.SqlServer/PeonyAI.EntityFrameworkCore.SqlServer.csproj" />
-    <ProjectReference Include="../../src/providers/persistence/PeonyAI.EntityFrameworkCore.PostgreSql/PeonyAI.EntityFrameworkCore.PostgreSql.csproj" />
+    <ProjectReference Include="../../src/providers/persistence/PeonyAI.Migrator/PeonyAI.Migrator.csproj" />
+    <ProjectReference Include="../../src/providers/persistence/PeonyAI.Persistence.EntityFrameworkCore.Sqlite/PeonyAI.Persistence.EntityFrameworkCore.Sqlite.csproj" />
+    <ProjectReference Include="../../src/providers/persistence/PeonyAI.Persistence.EntityFrameworkCore.SqlServer/PeonyAI.Persistence.EntityFrameworkCore.SqlServer.csproj" />
+    <ProjectReference Include="../../src/providers/persistence/PeonyAI.Persistence.EntityFrameworkCore.PostgreSql/PeonyAI.Persistence.EntityFrameworkCore.PostgreSql.csproj" />
     <ProjectReference Include="../../src/webapi/PeonyAI.Api/PeonyAI.Api.csproj" />
     <ProjectReference Include="../../src/core/integrated-agent/PeonyAI.Codex/PeonyAI.Codex.csproj" />
     <ProjectReference Include="../../src/core/integrated-agent/PeonyAI.ClaudeCode/PeonyAI.ClaudeCode.csproj" />

@@ -7,12 +7,10 @@ namespace PeonyAI;
 /// </summary>
 /// <param name="tasks">任务仓储。</param>
 /// <param name="events">任务事件存储。</param>
-/// <param name="agentRegistry">智能体适配器注册表。</param>
 /// <param name="environmentResolver">可选的外部运行时环境变量解析器。</param>
 public sealed class TaskExecutionCoordinator(
     ITaskRepository tasks,
     ITaskEventStore events,
-    AgentRegistry agentRegistry,
     ExternalAgentEnvironmentResolver? environmentResolver = null)
 {
     private readonly ConcurrentDictionary<Guid, CancellationTokenSource> _runningTasks = new();
@@ -22,8 +20,9 @@ public sealed class TaskExecutionCoordinator(
     /// 在后台启动一次智能体执行并流式记录所有事件。
     /// </summary>
     /// <param name="request">任务执行请求。</param>
+    /// <param name="adapter">业务层选定的执行实例；为空时记录未注册错误。</param>
     /// <param name="agentId">目标智能体标识。</param>
-    public void StartRun(AgentRunRequest request, string agentId)
+    public void StartRun(AgentRunRequest request, IAgentAdapter? adapter, string agentId)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(agentId);
@@ -36,7 +35,7 @@ public sealed class TaskExecutionCoordinator(
         }
 
         this._runningTasks[request.TaskId] = cts;
-        _ = Task.Run(() => this.ExecuteCoreAsync(request, agentId, cts), CancellationToken.None);
+        _ = Task.Run(() => this.ExecuteCoreAsync(request, adapter, agentId, cts), CancellationToken.None);
     }
 
     /// <summary>
@@ -102,7 +101,7 @@ public sealed class TaskExecutionCoordinator(
         }
     }
 
-    private async Task ExecuteCoreAsync(AgentRunRequest request, string agentId, CancellationTokenSource cts)
+    private async Task ExecuteCoreAsync(AgentRunRequest request, IAgentAdapter? adapter, string agentId, CancellationTokenSource cts)
     {
         try
         {
@@ -112,7 +111,6 @@ public sealed class TaskExecutionCoordinator(
                 contextFiles = request.ContextFiles,
             }, JsonDefaults.Web);
             await this.PublishEventAsync(request.TaskId, "UserMessageEvent", userMessage, CancellationToken.None).ConfigureAwait(false);
-            IAgentAdapter? adapter = agentRegistry.FindById(agentId) ?? agentRegistry.FindById("peony");
             if (adapter is null)
             {
                 await this.PublishEventAsync(request.TaskId, new RunFailedEvent("agent_not_found", $"Agent '{agentId}' is not registered."), CancellationToken.None).ConfigureAwait(false);

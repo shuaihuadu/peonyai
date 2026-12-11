@@ -1,18 +1,22 @@
 ---
-id: HD-AGENT-MODES
+id: agent-modes-and-permissions
 title: 智能体工作模式与权限模型设计
-stage: H3
+document_type: detailed-design
 status: draft
+authors: []
 reviewers: []
-upstream:
-  - docs/01-requirements/requirements.md
-  - docs/03-architecture/architecture.md
-  - docs/04-detailed-design/detailed-design.md
+created:
+updated: 2026-12-11
 ---
+
+<!-- markdownlint-disable MD025 -->
+<!-- markdownlint-configure-file {"MD033": {"allowed_elements": ["br"]}} -->
 
 # 智能体工作模式与权限模型设计
 
 > **状态说明**：本文档处于 `draft` 状态，待 Owner 评审确认后再进入代码实施。所有 `status` / `reviewers` 字段由 Owner 人工确认。
+
+依据：[需求说明](../01-requirements/requirements.md)、[架构设计](../03-architecture/architecture.md)、[详细设计](detailed-design.md)。
 
 ## 1. 背景与问题
 
@@ -211,31 +215,32 @@ public enum ToolRiskLevel
 
 - 在 `PeonyAgentAdapter` 中将 `HarnessAgentOptions.DisableAgentModeProvider` 设为 `false`，并配置 `AgentModeProviderOptions`：
   - `DefaultMode` 根据 `request.WorkMode` 映射为 `"plan"` 或 `"execute"`。
-  - 初期设 `DisableModeSetTool = true`，由 Peony AI 前端按钮显式控制模式切换，避免模型在未经用户确认时自行切换；后续可在多轮会话持久化（`AgentSession`）完善后，开放「规划确认后一键切至执行」的交互。
+    - 设 `DisableModeSetTool = true`，由 Peony AI 前端按钮显式控制模式切换，避免模型在未经用户确认时自行切换。
 - 保留 `DisableFileMemory = true`、`DisableWebSearch = true`、`DisableAgentSkillsProvider = true`，确保文件边界与技能管理仍统一由 Peony AI 控制。
 
 ### 5.2 工具过滤与审批矩阵
 
-| `WorkMode` | `PermissionMode` | `ReadOnly` 工具 | `WorkspaceWrite` 工具 | `SystemOrExternal` 工具（未来） |
-| --- | --- | --- | --- | --- |
-| **`Plan`** | 任意（强制兜底 `ReadOnly`） | 暴露并允许 | **不向模型注册** / 调用即拒绝 | **不向模型注册** / 调用即拒绝 |
-| **`Execute`** | `ReadOnly` | 暴露并允许 | 不暴露 / 拒绝 | 不暴露 / 拒绝 |
-| **`Execute`** | `AskBeforeEdit` | 暴露并允许 | 弹窗审批（支持本次 / 本会话）+ 自动备份 | 弹窗审批 |
-| **`Execute`** | `AutoHandle` | 暴露并允许 | 自动放行 + **强制 `FileGuardService` 备份** | 弹窗审批（安全兜底） |
-| **`Execute`** | `FullAccess`（未来可选） | 暴露并允许 | 自动放行 + 强制备份 | 自动放行 |
+| `WorkMode`    | `PermissionMode`            | `ReadOnly` 工具 | `WorkspaceWrite` 工具                       | `SystemOrExternal` 工具（未来） |
+| ------------- | --------------------------- | --------------- | ------------------------------------------- | ------------------------------- |
+| **`Plan`**    | 任意（强制兜底 `ReadOnly`） | 暴露并允许      | **不向模型注册** / 调用即拒绝               | **不向模型注册** / 调用即拒绝   |
+| **`Execute`** | `ReadOnly`                  | 暴露并允许      | 不暴露 / 拒绝                               | 不暴露 / 拒绝                   |
+| **`Execute`** | `AskBeforeEdit`             | 暴露并允许      | 弹窗审批（支持本次 / 本会话）+ 自动备份     | 弹窗审批                        |
+| **`Execute`** | `AutoHandle`                | 暴露并允许      | 自动放行 + **强制 `FileGuardService` 备份** | 弹窗审批（安全兜底）            |
 
 > **关键改进**：在 `Plan` 或 `ReadOnly` 模式下，`PeonyFolderTools.CreateTools()` 直接不向模型注册 `write_text_file` 与 `delete_file`，避免模型尝试调用后收到拒绝再反复道歉，节省 Token 且体验更干净。
 
+内置智能体最高开放到 `AutoHandle`，不预留 `FullAccess` 档位。
+
 ## 6. 外部集成智能体（`IntegratedAgent`）映射表
 
-| 智能体 | `SupportsPlanMode` | 声明的 `PermissionOptions` | 底层协议 / CLI 映射 |
-| --- | --- | --- | --- |
-| **`PeonyAgent` / `UserDefinedAgent`** | `true` | `ask`（改动前确认，`AskBeforeEdit`）<br>`auto`（自动代办，`AutoHandle`） | MAF `AgentModeProvider`（`plan`/`execute`）+ `PeonyFolderTools` 过滤 + `IApprovalPolicy` + `FileGuardService` |
-| **Codex** | `true` | `on-request`（请求批准，`AskBeforeEdit`）<br>`workspace-auto`（自动批准，`AutoHandle`）<br>`full-access`（完全权限，`FullAccess`，`IsHighRisk=true`） | `Plan` → `sandbox=read-only, approvalPolicy=on-request`<br>`on-request` → `sandbox=workspace-write, approvalPolicy=on-request`<br>`workspace-auto` → `sandbox=workspace-write, approvalPolicy=never`<br>`full-access` → `sandbox=danger-full-access, approvalPolicy=never` |
-| **Claude Code** | `true` | `default`（默认确认，`AskBeforeEdit`）<br>`acceptEdits`（自动接受编辑，`AutoHandle`）<br>`bypassPermissions`（跳过确认，`FullAccess`，`IsHighRisk=true`） | `Plan` → `--permission-mode plan`<br>其余直接传递 `--permission-mode {nativeId}` |
-| **GitHub Copilot** | `false`（待 SDK 原生 Plan 模式确认） | `default`（Default Permission，`AskBeforeEdit`）<br>`allow-all`（Allow All，`AutoHandle`）<br>`autopilot`（Autopilot，`FullAccess`，`IsHighRisk=true`） | 映射 SDK `PermissionHandler` 策略与会话执行选项 |
-| **Google Antigravity（ACP）** | `true` | `ask`（操作前确认，`AskBeforeEdit`）<br>`auto`（自动放行，`AutoHandle`） | `Plan` → 关闭 `clientCapabilities.fs.writeTextFile` 并拒绝写权限回调；`Execute` 按 `IApprovalPolicy` 响应 `session/request_permission` |
-| **Pi Agent** | `false` | `default`（默认运行，`AutoHandle`） | 保持非交互 CLI 执行，前端不展示无意义的审批选项 |
+| 智能体                                | `SupportsPlanMode`                   | 声明的 `PermissionOptions`                                                                                                                                | 底层协议 / CLI 映射                                                                                                                                                                                                                                                        |
+| ------------------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`PeonyAgent` / `UserDefinedAgent`** | `true`                               | `ask`（改动前确认，`AskBeforeEdit`）<br>`auto`（自动代办，`AutoHandle`）                                                                                  | MAF `AgentModeProvider`（`plan`/`execute`）+ `PeonyFolderTools` 过滤 + `IApprovalPolicy` + `FileGuardService`                                                                                                                                                              |
+| **Codex**                             | `true`                               | `on-request`（请求批准，`AskBeforeEdit`）<br>`workspace-auto`（自动批准，`AutoHandle`）<br>`full-access`（完全权限，`FullAccess`，`IsHighRisk=true`）     | `Plan` → `sandbox=read-only, approvalPolicy=on-request`<br>`on-request` → `sandbox=workspace-write, approvalPolicy=on-request`<br>`workspace-auto` → `sandbox=workspace-write, approvalPolicy=never`<br>`full-access` → `sandbox=danger-full-access, approvalPolicy=never` |
+| **Claude Code**                       | `true`                               | `default`（默认确认，`AskBeforeEdit`）<br>`acceptEdits`（自动接受编辑，`AutoHandle`）<br>`bypassPermissions`（跳过确认，`FullAccess`，`IsHighRisk=true`） | `Plan` → `--permission-mode plan`<br>其余直接传递 `--permission-mode {nativeId}`                                                                                                                                                                                           |
+| **GitHub Copilot**                    | `false`（待 SDK 原生 Plan 模式确认） | `default`（Default Permission，`AskBeforeEdit`）<br>`allow-all`（Allow All，`AutoHandle`）<br>`autopilot`（Autopilot，`FullAccess`，`IsHighRisk=true`）   | 映射 SDK `PermissionHandler` 策略与会话执行选项                                                                                                                                                                                                                            |
+| **Google Antigravity（ACP）**         | `true`                               | `ask`（操作前确认，`AskBeforeEdit`）<br>`auto`（自动放行，`AutoHandle`）                                                                                  | `Plan` → 关闭 `clientCapabilities.fs.writeTextFile` 并拒绝写权限回调；`Execute` 按 `IApprovalPolicy` 响应 `session/request_permission`                                                                                                                                     |
+| **Pi Agent**                          | `false`                              | `default`（默认运行，`AutoHandle`）                                                                                                                       | 保持非交互 CLI 执行，前端不展示无意义的审批选项                                                                                                                                                                                                                            |
 
 ## 7. 桌面端交互与展示规范
 

@@ -23,4 +23,10 @@ public sealed record UserDefinedAgent(
     string? ModelId,
     string Instructions,
     IReadOnlyList<string> SkillIds,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt)
+{
+    /// <summary>创建供默认定义反序列化使用的智能体。</summary>
+    public UserDefinedAgent() : this(string.Empty, string.Empty, string.Empty, string.Empty, null, null, string.Empty, [], default)
+    {
+    }
+}

@@ -97,6 +97,7 @@ export interface UiDictionary {
         navModels: string;
         navSafety: string;
         defaultWorkspaceUnset: string;
+        agentSaved: string;
     };
     models: {
         add: string;
@@ -250,6 +251,7 @@ export const resources: Record<AppLocale, UiDictionary> = {
             navModels: "模型与密钥",
             navSafety: "文件安全",
             defaultWorkspaceUnset: "尚未设置默认工作区",
+            agentSaved: "已保存智能体",
         },
         models: {
             add: "添加模型提供方",
@@ -402,6 +404,7 @@ export const resources: Record<AppLocale, UiDictionary> = {
             navModels: "Models & Keys",
             navSafety: "File Safety",
             defaultWorkspaceUnset: "No default workspace set",
+            agentSaved: "Agent saved",
         },
         models: {
             add: "Add model provider",
