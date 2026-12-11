@@ -7,4 +7,4 @@ namespace PeonyAI;
 /// <param name="Value">业务结果。</param>
 /// <param name="Error">失败原因。</param>
 /// <param name="IsMissing">是否缺少目标资源。</param>
-public sealed record OperationResult<T>(T? Value, string? Error = null, bool IsMissing = false);
+public sealed record OperationResult<T>(T? Value, ErrorDescriptor? Error = null, bool IsMissing = false);

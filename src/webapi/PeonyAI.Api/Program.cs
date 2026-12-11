@@ -31,6 +31,14 @@ if (!string.IsNullOrWhiteSpace(hostToken))
     app.UseMiddleware<HostTokenAuthenticationMiddleware>(hostToken);
 }
 
+app.UseWhen(static context => context.Request.Path.StartsWithSegments("/api")
+    && context.GetEndpoint()?.Metadata.GetMetadata<SkipRestErrorHandlingAttribute>() is null, branch =>
+{
+    branch.UseRequestLocalization();
+    branch.UseExceptionHandler(static handler => handler.Run(static context =>
+        ApiProblemDetailsFactory.WriteInternalErrorAsync(context)));
+});
+
 app.MapControllers();
 
 await app.RunAsync().ConfigureAwait(false);

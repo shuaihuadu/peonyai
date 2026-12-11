@@ -35,7 +35,7 @@ public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders
         FolderInfo? folder = await folders.GetFolderAsync(folderId, ct).ConfigureAwait(false);
         if (folder is null)
         {
-            return new(null, "Folder not found.", true);
+            return new(null, PeonyErrors.FolderNotFound, true);
         }
 
         string selectedAgentId = string.IsNullOrWhiteSpace(agentId) ? "peony-agent" : agentId.Trim();
@@ -72,7 +72,7 @@ public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders
         FolderInfo? folder = await folders.GetFolderAsync(task.FolderId, ct).ConfigureAwait(false);
         if (folder is null)
         {
-            return new(null, "Folder not found.", true);
+            return new(null, PeonyErrors.FolderNotFound, true);
         }
 
         (IAgentAdapter? adapter, string? defaultProviderId, string? defaultModelId) = await agentResolver.ResolveAsync(task.AgentId, ct).ConfigureAwait(false);
@@ -110,7 +110,7 @@ public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders
         FolderInfo? folder = await folders.GetFolderAsync(task.FolderId, ct).ConfigureAwait(false);
         if (folder is null)
         {
-            return new(0, "Folder not found.", true);
+            return new(0, PeonyErrors.FolderNotFound, true);
         }
 
         return new(await fileGuard.RestoreAsync(id, folder.Path, changeId, ct).ConfigureAwait(false));

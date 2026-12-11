@@ -18,7 +18,6 @@ global using Anthropic;
 global using Azure.Core;
 global using Azure.Identity;
 global using Microsoft.Agents.AI;
-global using Microsoft.Data.Sqlite;
 global using Microsoft.Extensions.AI;
 global using Microsoft.Extensions.Hosting;
 global using OpenAI;

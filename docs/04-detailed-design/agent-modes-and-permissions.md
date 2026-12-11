@@ -281,9 +281,9 @@ flowchart LR
 2. **阶段 B（外部适配器自声明与全量映射）**：
    - 逐一补齐 Codex（含 `full-access`）、Claude Code（含 `bypassPermissions`）、GitHub Copilot（含 `autopilot`）、Antigravity（ACP）、Pi Agent 的 `SupportsPlanMode`、`PermissionOptions` 声明与原生映射。
 3. **阶段 C（SQLite 列升级、WebApi 与桌面端动态渲染）**：
-   - `PeonySqliteStore`、`CreateTaskRequest`、`TaskService`、`ScheduleExecutor` 同步切换为 `WorkMode` + `PermissionMode` + `NativePermissionModeId`；
-   - 桌面端输入框改为读取 `descriptor` 动态渲染「规划 / 执行」切换与权限档位下拉框（`IsHighRisk` 项带醒目警示样式），同步中英文双语文案（`resources.ts`）；
-   - 补齐后端单元测试与桌面端构建验证。
+    - EF Core 持久化、`CreateTaskRequest`、`TaskService`、`ScheduleExecutor` 同步切换为 `WorkMode` + `PermissionMode` + `NativePermissionModeId`；
+    - 桌面端输入框改为读取 `descriptor` 动态渲染「规划 / 执行」切换与权限档位下拉框（`IsHighRisk` 项带醒目警示样式），同步中英文双语文案（`resources.ts`）；
+    - 补齐后端单元测试与桌面端构建验证。
 
 ## 10. Owner 决策记录
 

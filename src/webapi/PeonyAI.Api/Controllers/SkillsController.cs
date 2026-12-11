@@ -47,7 +47,7 @@ public sealed class SkillsController(SkillService service) : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(request.Path))
         {
-            return this.BadRequest(new { error = "Skill path is required." });
+            return this.ErrorResponse(PeonyErrors.SkillPathRequired);
         }
 
         return this.Ok(await service.AddPathAsync(request.Path, ct).ConfigureAwait(false));

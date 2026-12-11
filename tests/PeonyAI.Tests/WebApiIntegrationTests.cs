@@ -62,14 +62,21 @@ public sealed class WebApiIntegrationTests
             }
         };
         this._host.Exited += (_, _) => listening.TrySetException(new InvalidOperationException("Host exited before listening."));
+        Task<string>? hostErrors = null;
         try
         {
             Assert.IsTrue(this._host.Start());
             this._host.BeginOutputReadLine();
-            _ = this._host.StandardError.ReadToEndAsync();
+            hostErrors = this._host.StandardError.ReadToEndAsync();
             Uri address = await listening.Task.WaitAsync(TimeSpan.FromSeconds(20)).ConfigureAwait(false);
             this._client = new HttpClient { BaseAddress = address, Timeout = TimeSpan.FromSeconds(15) };
             this._client.DefaultRequestHeaders.Add("X-PeonyAI-Token", this._token);
+        }
+        catch (InvalidOperationException exception) when (hostErrors is not null && this._host.HasExited)
+        {
+            string diagnostics = await hostErrors.ConfigureAwait(false);
+            await this.CleanupAsync().ConfigureAwait(false);
+            throw new InvalidOperationException($"Host exited before listening: {diagnostics}", exception);
         }
         catch
         {
@@ -119,6 +126,9 @@ public sealed class WebApiIntegrationTests
         using HttpResponseMessage oldHealth = await this._client.GetAsync("/healthz").ConfigureAwait(false);
         using HttpResponseMessage unauthorized = await anonymous.GetAsync("/api/tasks").ConfigureAwait(false);
         using HttpResponseMessage blankPrompt = await this._client.PostAsJsonAsync("/api/tasks", new { prompt = " " }).ConfigureAwait(false);
+        using HttpRequestMessage englishRequest = new(HttpMethod.Post, $"{missingTask}/messages") { Content = JsonContent.Create(new { prompt = " " }) };
+        englishRequest.Headers.AcceptLanguage.ParseAdd("en-US");
+        using HttpResponseMessage englishPrompt = await this._client.SendAsync(englishRequest).ConfigureAwait(false);
         using StringContent malformedBody = new("{", Encoding.UTF8, "application/json");
         using HttpResponseMessage malformed = await this._client.PostAsync("/api/tasks", malformedBody).ConfigureAwait(false);
         using HttpResponseMessage missingBody = await this._client.PostAsync("/api/tasks", null).ConfigureAwait(false);
@@ -136,7 +146,17 @@ public sealed class WebApiIntegrationTests
         Assert.AreEqual("healthy", healthJson.RootElement.GetProperty("status").GetString());
         Assert.AreEqual(HttpStatusCode.Unauthorized, unauthorized.StatusCode);
         Assert.AreEqual(HttpStatusCode.BadRequest, blankPrompt.StatusCode);
-        Assert.AreEqual("{\"error\":\"Prompt is required.\"}", await blankPrompt.Content.ReadAsStringAsync().ConfigureAwait(false));
+        Assert.AreEqual(HttpStatusCode.BadRequest, englishPrompt.StatusCode);
+        Assert.AreEqual("application/problem+json", blankPrompt.Content.Headers.ContentType?.MediaType);
+        Assert.AreEqual("application/problem+json", englishPrompt.Content.Headers.ContentType?.MediaType);
+        using JsonDocument chineseProblem = JsonDocument.Parse(await blankPrompt.Content.ReadAsStringAsync().ConfigureAwait(false));
+        using JsonDocument englishProblem = JsonDocument.Parse(await englishPrompt.Content.ReadAsStringAsync().ConfigureAwait(false));
+        Assert.AreEqual("task.prompt_required", chineseProblem.RootElement.GetProperty("code").GetString());
+        Assert.AreEqual("task.prompt_required", englishProblem.RootElement.GetProperty("code").GetString());
+        Assert.AreEqual("缺少提示词", chineseProblem.RootElement.GetProperty("title").GetString());
+        Assert.AreEqual("请输入提示词。", chineseProblem.RootElement.GetProperty("detail").GetString());
+        Assert.AreEqual("Missing prompt", englishProblem.RootElement.GetProperty("title").GetString());
+        Assert.AreEqual("Prompt is required.", englishProblem.RootElement.GetProperty("detail").GetString());
         Assert.AreEqual(HttpStatusCode.BadRequest, malformed.StatusCode);
         Assert.AreEqual(string.Empty, await malformed.Content.ReadAsStringAsync().ConfigureAwait(false));
         Assert.AreEqual(HttpStatusCode.BadRequest, missingBody.StatusCode);
@@ -154,6 +174,96 @@ public sealed class WebApiIntegrationTests
             using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
             Assert.AreEqual(JsonValueKind.Array, body.RootElement.ValueKind, route);
         }
+    }
+
+    [TestMethod]
+    [DataRow("fr-FR, en-GB;q=0.9, zh-CN;q=0.4", "en-US", "Workspace folder not found")]
+    [DataRow("zh-CN;q=0.2, en;q=0.8", "en-US", "Workspace folder not found")]
+    [DataRow("en;q=0, fr-FR", "zh-CN", "未找到工作目录")]
+    public async Task BusinessErrors_NegotiateLanguageAndKeepStableCodeAsync(string acceptLanguage, string expectedLanguage, string expectedTitle)
+    {
+        // Arrange
+        using HttpRequestMessage request = new(HttpMethod.Post, "/api/tasks")
+        {
+            Content = JsonContent.Create(new { folderId = Guid.NewGuid(), prompt = "hello" }),
+        };
+        request.Headers.AcceptLanguage.ParseAdd(acceptLanguage);
+
+        // Act
+        using HttpResponseMessage response = await this._client.SendAsync(request).ConfigureAwait(false);
+
+        // Assert
+        Assert.AreEqual(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.AreEqual("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.AreEqual(expectedLanguage, response.Content.Headers.ContentLanguage.Single());
+        Assert.Contains("Accept-Language", response.Headers.Vary);
+        using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
+        Assert.AreEqual("urn:peonyai:error:folder.not_found", body.RootElement.GetProperty("type").GetString());
+        Assert.AreEqual("folder.not_found", body.RootElement.GetProperty("code").GetString());
+        Assert.AreEqual(404, body.RootElement.GetProperty("status").GetInt32());
+        Assert.AreEqual(expectedTitle, body.RootElement.GetProperty("title").GetString());
+    }
+
+    [TestMethod]
+    public async Task BusinessErrors_MapDirectoryAndScheduleValidationAsync()
+    {
+        // Arrange
+        string absentDirectory = Path.Combine(this._directory, "missing");
+        ScheduleDefinition schedule = new("", "Test", "09:00", "peony-agent", Guid.NewGuid(), "hello", false, null,
+            DateTimeOffset.UtcNow, "PeonyAI/Invalid");
+
+        // Act
+        using HttpResponseMessage folder = await this._client.PostAsJsonAsync("/api/folders", new { path = absentDirectory }).ConfigureAwait(false);
+        using HttpResponseMessage workspace = await this._client.PutAsJsonAsync("/api/settings/workspace", new { path = absentDirectory }).ConfigureAwait(false);
+        using HttpResponseMessage invalidSchedule = await this._client.PostAsJsonAsync("/api/schedules", schedule).ConfigureAwait(false);
+
+        // Assert
+        foreach ((HttpResponseMessage response, string code) in new[]
+        {
+            (folder, "folder.directory_not_found"),
+            (workspace, "folder.directory_not_found"),
+            (invalidSchedule, "schedule.unsupported_time_zone"),
+        })
+        {
+            Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.AreEqual("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+            using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
+            Assert.AreEqual(code, body.RootElement.GetProperty("code").GetString());
+            Assert.IsFalse(string.IsNullOrWhiteSpace(body.RootElement.GetProperty("detail").GetString()));
+        }
+    }
+
+    [TestMethod]
+    public async Task BusinessErrors_OmitUnexpectedStorageFailureDetailsAsync()
+    {
+        // Arrange
+        using SqliteConnection connection = new(new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(this._directory, "peonyai.db"),
+            Pooling = false,
+        }.ToString());
+        await connection.OpenAsync().ConfigureAwait(false);
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "DROP TABLE folders";
+        await command.ExecuteNonQueryAsync().ConfigureAwait(false);
+        using HttpRequestMessage request = new(HttpMethod.Get, "/api/folders");
+        request.Headers.AcceptLanguage.ParseAdd("en");
+
+        // Act
+        using HttpResponseMessage response = await this._client.SendAsync(request).ConfigureAwait(false);
+
+        // Assert
+        Assert.AreEqual(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.AreEqual("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.AreEqual("en-US", response.Content.Headers.ContentLanguage.Single());
+        string payload = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+        using JsonDocument body = JsonDocument.Parse(payload);
+        Assert.AreEqual("common.internal_error", body.RootElement.GetProperty("code").GetString());
+        Assert.AreEqual(500, body.RootElement.GetProperty("status").GetInt32());
+        Assert.IsFalse(string.IsNullOrWhiteSpace(body.RootElement.GetProperty("requestId").GetString()));
+        Assert.IsFalse(string.IsNullOrWhiteSpace(body.RootElement.GetProperty("traceId").GetString()));
+        Assert.DoesNotContain("folders", payload);
+        Assert.DoesNotContain("SqliteException", payload);
     }
 
     [TestMethod]
@@ -299,6 +409,9 @@ public sealed class WebApiIntegrationTests
         Assert.AreEqual(saved.Id, secretJson.RootElement.GetProperty("providerId").GetString());
         Assert.IsFalse(secretJson.RootElement.TryGetProperty("secret", out _));
         Assert.AreEqual(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.AreEqual("application/problem+json", invalid.Content.Headers.ContentType?.MediaType);
+        using JsonDocument invalidProblem = JsonDocument.Parse(await invalid.Content.ReadAsStringAsync().ConfigureAwait(false));
+        Assert.AreEqual("model.unsupported_provider", invalidProblem.RootElement.GetProperty("code").GetString());
         Assert.IsFalse(listJson.Contains("http-test-secret", StringComparison.Ordinal));
         Assert.IsFalse(listJson.Contains("\"secret\"", StringComparison.Ordinal));
         using JsonDocument metadata = JsonDocument.Parse(listJson);

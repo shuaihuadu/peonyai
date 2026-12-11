@@ -24,7 +24,7 @@ public sealed class SettingsController(WorkspaceService service, RuntimeEnvironm
     public async Task<IActionResult> SetWorkspaceAsync([FromBody] SetDefaultWorkspaceRequest request, CancellationToken ct)
     {
         OperationResult<FolderInfo> result = await service.SetDefaultWorkspaceAsync(request.Path, ct).ConfigureAwait(false);
-        return result.Error is not null ? this.BadRequest(new { error = result.Error }) : this.WorkspaceResponse(result.Value);
+        return result.Error is not null ? this.ErrorResponse(result.Error) : this.WorkspaceResponse(result.Value);
     }
 
     /// <summary>检测运行环境。</summary>

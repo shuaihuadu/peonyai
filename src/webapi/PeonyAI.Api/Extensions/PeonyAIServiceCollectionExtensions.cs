@@ -129,6 +129,15 @@ public static class PeonyAIServiceCollectionExtensions
             options.InvalidModelStateResponseFactory = _ => new BadRequestResult();
         });
 
+        services.Configure<RequestLocalizationOptions>(options =>
+        {
+            CultureInfo[] supportedCultures = [CultureInfo.GetCultureInfo("zh-CN"), CultureInfo.GetCultureInfo("en-US")];
+            options.DefaultRequestCulture = new RequestCulture(CultureInfo.InvariantCulture, supportedCultures[0]);
+            options.SupportedCultures = [CultureInfo.InvariantCulture];
+            options.SupportedUICultures = supportedCultures;
+            options.RequestCultureProviders = [new CustomRequestCultureProvider(ResolveErrorCultureAsync)];
+        });
+
         services.AddCors(options =>
         {
             options.AddPolicy("local-electron", policy => policy
@@ -138,5 +147,31 @@ public static class PeonyAIServiceCollectionExtensions
         });
 
         return services;
+    }
+
+    private static Task<ProviderCultureResult?> ResolveErrorCultureAsync(HttpContext context)
+    {
+        foreach (var language in context.Request.GetTypedHeaders().AcceptLanguage.OrderByDescending(static language => language.Quality ?? 1))
+        {
+            if (language.Quality == 0)
+            {
+                continue;
+            }
+
+            string tag = language.Value.ToString();
+            string primaryTag = tag.Split('-', 2)[0];
+            string? culture = primaryTag.ToLowerInvariant() switch
+            {
+                "zh" => "zh-CN",
+                "en" => "en-US",
+                _ => null,
+            };
+            if (culture is not null)
+            {
+                return Task.FromResult<ProviderCultureResult?>(new(string.Empty, culture));
+            }
+        }
+
+        return Task.FromResult<ProviderCultureResult?>(null);
     }
 }

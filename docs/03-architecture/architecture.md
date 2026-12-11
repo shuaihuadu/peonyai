@@ -157,7 +157,7 @@ Azure CLI 复用用户已完成的 `az login`，Peony AI 不代登录、不修�
 
 ## 7. 三平台打包与分发（Windows / Linux / macOS）
 
-- **后端自包含发布**：使用 `dotnet publish src/webapi/PeonyAI.Api/PeonyAI.Api.csproj -c Release -r <rid> --self-contained true -p:PublishSingleFile=true` 生成各平台无运行时依赖的可执行文件（Windows 为 `PeonyAI.Api.exe`，Linux/macOS 为 `PeonyAI.Api`），核心类库随宿主发布。
+- **后端自包含发布**：使用 `dotnet publish src/webapi/PeonyAI.Api/PeonyAI.Api.csproj -c Release -r <rid> --self-contained true -p:PublishSingleFile=true` 生成各平台可执行文件（Windows 为 `PeonyAI.Api.exe`，Linux/macOS 为 `PeonyAI.Api`），核心类库和 .NET 运行时随宿主发布，无需单独安装 .NET。宿主启用全球化以支持双语错误资源；Linux 仍需系统提供兼容的 ICU 库。
 - **Electron 集成**：通过 `electron-builder` 的 `extraResources` 将对应平台发布产物打入安装包：
   - **Windows**：`win-x64`（NSIS `.exe` 安装包）
   - **macOS**：`osx-arm64`、`osx-x64`（`.dmg` / `.zip` 分别构建）

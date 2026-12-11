@@ -1,15 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useAppStore } from "../../stores/app-store";
 import {
   hostClient,
+  HostRequestError,
   type ModelAuthenticationMethod,
   type ModelProviderType,
 } from "./host-client";
 
-describe("model provider request serialization", () => {
-  const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+describe("host JSON requests", () => {
+  const fetchMock = vi.fn<typeof fetch>();
 
   beforeEach(() => {
-    fetchMock.mockClear();
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(async () => new Response("{}", { status: 200 }));
     vi.stubGlobal("window", {
       peonyai: {
         getHostConnection: async () => ({
@@ -22,7 +25,42 @@ describe("model provider request serialization", () => {
   });
 
   afterEach(() => {
+    useAppStore.getState().setLocale("zh-CN");
     vi.unstubAllGlobals();
+  });
+
+  it("sends the current UI language on each request", async () => {
+    await hostClient.listAgents();
+    useAppStore.getState().setLocale("en-US");
+    await hostClient.listAgents();
+
+    expect(fetchMock.mock.calls.map(([, init]) => new Headers(init?.headers).get("Accept-Language")))
+      .toEqual(["zh-CN", "en-US"]);
+  });
+
+  it.each([
+    [{ code: "folder.path_required", detail: "请选择目录。", title: "缺少目录" }, "请选择目录。", "folder.path_required"],
+    [{ code: "folder.path_required", detail: " ", title: "Missing folder" }, "Missing folder", "folder.path_required"],
+    [{ code: 42, detail: 0, title: null }, "HTTP 400", undefined],
+  ])("reads structured error %j", async (problem, message, code) => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(problem), {
+      status: 400,
+      headers: { "Content-Type": "application/problem+json; charset=utf-8" },
+    }));
+
+    const request = hostClient.listAgents();
+    await expect(request).rejects.toBeInstanceOf(HostRequestError);
+    await expect(request).rejects.toMatchObject({ message, status: 400, code });
+  });
+
+  it.each([
+    ["text/plain", "Legacy host failure", "Legacy host failure"],
+    ["text/plain", "", "HTTP 404"],
+    ["application/problem+json", "{", "HTTP 404"],
+  ])("falls back on %s responses without usable problem details", async (contentType, body, message) => {
+    fetchMock.mockResolvedValueOnce(new Response(body, { status: 404, headers: { "Content-Type": contentType } }));
+
+    await expect(hostClient.listAgents()).rejects.toMatchObject({ message, status: 404 });
   });
 
   it.each<[ModelProviderType, ModelAuthenticationMethod]>([

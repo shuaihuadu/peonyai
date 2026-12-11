@@ -25,9 +25,9 @@ public sealed class SchedulesController(ScheduleService service) : ControllerBas
         {
             return this.Ok(await service.SaveAsync(schedule, ct).ConfigureAwait(false));
         }
-        catch (ArgumentException ex)
+        catch (OperationValidationException exception)
         {
-            return this.BadRequest(new { error = ex.Message });
+            return this.ErrorResponse(exception.Error);
         }
     }
 

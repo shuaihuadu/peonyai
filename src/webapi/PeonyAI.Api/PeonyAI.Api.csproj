@@ -3,6 +3,7 @@
   <PropertyGroup>
     <RootNamespace>PeonyAI.Api</RootNamespace>
     <AssemblyName>PeonyAI.Api</AssemblyName>
+    <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
 
   <ItemGroup>

@@ -25,9 +25,9 @@ public sealed class ModelProvidersController(ModelProviderService service) : Con
         {
             return this.Ok(await service.CreateAsync(config, ct).ConfigureAwait(false));
         }
-        catch (ArgumentException exception)
+        catch (OperationValidationException exception)
         {
-            return this.BadRequest(new { error = exception.Message });
+            return this.ErrorResponse(exception.Error);
         }
     }
 
@@ -43,9 +43,9 @@ public sealed class ModelProvidersController(ModelProviderService service) : Con
         {
             return this.Ok(await service.UpdateAsync(id, config, ct).ConfigureAwait(false));
         }
-        catch (ArgumentException exception)
+        catch (OperationValidationException exception)
         {
-            return this.BadRequest(new { error = exception.Message });
+            return this.ErrorResponse(exception.Error);
         }
     }
 

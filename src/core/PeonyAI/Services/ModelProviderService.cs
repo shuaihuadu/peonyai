@@ -17,7 +17,7 @@ public sealed class ModelProviderService(IModelProviderRepository store, IModelS
     /// <returns>保存后的配置。</returns>
     public Task<ModelProviderConfig> CreateAsync(ModelProviderConfig config, CancellationToken ct)
     {
-        ChatClientFactory.ValidateConfiguration(config);
+        ValidateForSave(config);
         ModelProviderConfig normalized = string.IsNullOrWhiteSpace(config.Id)
             ? config with { Id = $"provider-{Guid.CreateVersion7():N}" }
             : config;
@@ -31,7 +31,7 @@ public sealed class ModelProviderService(IModelProviderRepository store, IModelS
     /// <returns>保存后的配置。</returns>
     public async Task<ModelProviderConfig> UpdateAsync(string id, ModelProviderConfig config, CancellationToken ct)
     {
-        ChatClientFactory.ValidateConfiguration(config);
+        ValidateForSave(config);
         IReadOnlyList<ModelProviderConfig> providers = await store.ListModelProvidersAsync(ct).ConfigureAwait(false);
         ModelProviderConfig? previous = providers.FirstOrDefault(provider => string.Equals(provider.Id, id, StringComparison.OrdinalIgnoreCase));
         ModelProviderConfig saved = await store.UpsertModelProviderAsync(config with { Id = id }, ct).ConfigureAwait(false);
@@ -43,6 +43,14 @@ public sealed class ModelProviderService(IModelProviderRepository store, IModelS
 
         factory.InvalidateProvider(id);
         return saved;
+    }
+
+    private static void ValidateForSave(ModelProviderConfig config)
+    {
+        if (ChatClientFactory.GetConfigurationError(config) is { } failure)
+        {
+            throw new OperationValidationException(failure.Error, failure.Message, nameof(config));
+        }
     }
 
     /// <summary>清除凭据并删除模型 Provider。</summary>

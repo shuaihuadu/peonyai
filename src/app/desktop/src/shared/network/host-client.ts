@@ -1,3 +1,17 @@
+import { useAppStore } from "../../stores/app-store";
+
+export class HostRequestError extends Error {
+    readonly status: number;
+    readonly code?: string;
+
+    constructor(message: string, status: number, code?: string) {
+        super(message);
+        this.name = "HostRequestError";
+        this.status = status;
+        this.code = code;
+    }
+}
+
 export type ExecutionMode = "PlanOnly" | "AskBeforeEdit" | "AutoHandle";
 export type ModelProviderType =
     | "OpenAIChatCompletion"
@@ -226,19 +240,46 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
     const { baseUrl, token } = await getConnection();
     const headers = new Headers(init?.headers);
     if (token) headers.set("X-PeonyAI-Token", token);
+    headers.set("Accept-Language", useAppStore.getState().locale);
     if (init?.body && !headers.has("Content-Type")) {
         headers.set("Content-Type", "application/json");
     }
 
     const response = await fetch(`${baseUrl}${path}`, { ...init, headers });
     if (!response.ok) {
-        const text = await response.text();
-        throw new Error(text || `HTTP ${response.status}`);
+        throw await readRequestError(response);
     }
     if (response.status === 204) {
         return undefined as T;
     }
     return (await response.json()) as T;
+}
+
+async function readRequestError(response: Response): Promise<HostRequestError> {
+    const fallback = `HTTP ${response.status}`;
+    const mediaType = response.headers
+        .get("Content-Type")
+        ?.split(";", 1)[0]
+        ?.trim()
+        .toLowerCase();
+    if (mediaType !== "application/problem+json") {
+        return new HostRequestError(
+            (await response.text()) || fallback,
+            response.status,
+        );
+    }
+
+    const problem: {
+        detail?: unknown;
+        title?: unknown;
+        code?: unknown;
+    } | null = await response.json().catch(() => null);
+    const message = [problem?.detail, problem?.title].find(
+        (value): value is string =>
+            typeof value === "string" && value.trim().length > 0,
+    );
+    const code = typeof problem?.code === "string" ? problem.code : undefined;
+    return new HostRequestError(message ?? fallback, response.status, code);
 }
 
 export const hostClient = {

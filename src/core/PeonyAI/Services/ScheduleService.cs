@@ -29,7 +29,7 @@ public sealed class ScheduleService(IScheduleRepository store, ScheduleExecutor 
         }
         else
         {
-            throw new ArgumentException($"Unsupported time zone identifier '{schedule.TimeZoneId}'.", nameof(schedule));
+            throw new OperationValidationException(PeonyErrors.UnsupportedTimeZone, "Unsupported time zone identifier.", nameof(schedule));
         }
 
         ScheduleDefinition normalized = schedule with

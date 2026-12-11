@@ -120,8 +120,6 @@ src/core/PeonyAI/
 │   └── McpClientManager.cs         # ModelContextProtocol 客户端管理（Stdio / HTTP）与 AIFunction 桥接
 ├── Scheduling/
 │   └── ScheduleRunnerService.cs    # BackgroundService 分钟级定时触发与执行记录落库
-├── Storage/
-│   └── PeonySqliteStore.cs         # Microsoft.Data.Sqlite (WAL) 初始化、迁移与仓储
 └── Services/                       # 任务、工作空间、模型与扩展等应用服务
 
 src/webapi/PeonyAI.Api/
@@ -143,7 +141,11 @@ API 项目的 `Program.cs` 仅负责配置、依赖注入、宿主初始化、�
 
 Electron 发布与启动 `PeonyAI.Api` 宿主（Windows 可执行文件为 `PeonyAI.Api.exe`）；核心 `PeonyAI.dll` 随宿主发布，不单独启动。HTTP 集成测试通过 API Controller 所在程序集定位入口，避免启动核心类库。现有类型命名空间、环境变量与数据目录保持不变。
 
-迁移保留现有 URL、JSON 字段与数字枚举、业务错误响应、201/202 的 `Location` 和 SSE 序号、帧格式及逐条刷新。MVC 不自动将空错误响应转换为 Problem Details；绑定失败保留空 400，必要请求体缺失与非空请求体媒体类型错误分别保持 400 与 415，恢复接口继续允许空请求体。
+保留现有 URL、成功响应的 JSON 字段与枚举契约，以及 201/202 的 `Location`。MVC 不自动改写空错误响应：绑定失败与必要请求体缺失仍返回空 400，非空请求体媒体类型错误仍返回 415，原无响应体的 404 继续为空，恢复接口继续允许空请求体。宿主令牌鉴权、SSE 序号与逐条刷新、Anthropic 兼容 JSON/SSE 均保持原协议。
+
+自有 `/api` 非流式端点原先带正文的业务错误使用 RFC 9457 Problem Details（`application/problem+json`）。`code` 是稳定机器标识，`type` 为 `urn:peonyai:error:<code>`，`status` 与 HTTP 状态一致；`requestId` 和可用的 `traceId` 用于定位请求。核心服务以不依赖 HTTP 的 `ErrorDescriptor` 表达业务错误，API 决定状态码并在双语资源中查找 `title` 和 `detail`。未预期异常返回通用 `common.internal_error`（500），不在响应中回传异常类型、文字或堆栈。
+
+错误文案默认 `zh-CN`；按 `Accept-Language` 权重匹配 `zh` / `en`（包括地区变体）到 `zh-CN` / `en-US`，并返回对应的 `Content-Language` 与 `Vary: Accept-Language`。桌面 JSON 请求发送当前界面语言，已有错误展示优先采用 `detail`，其次采用 `title`。语言选择仅影响错误文案，不改变请求数据的解析文化。
 
 ### 2.2 外部 Agent 运行时适配器规范与落地建议
 

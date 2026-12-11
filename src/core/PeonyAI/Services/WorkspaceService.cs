@@ -95,7 +95,7 @@ public sealed class WorkspaceService(IProfileRepository profiles, IFolderReposit
         string fullPath = Path.GetFullPath(path.Trim());
         if (!Directory.Exists(fullPath))
         {
-            return new(null, "Target directory does not exist.");
+            return new(null, PeonyErrors.DirectoryNotFound);
         }
 
         FolderInfo folder = await this.SaveFolderAsync(fullPath, null, ct).ConfigureAwait(false);
@@ -117,7 +117,7 @@ public sealed class WorkspaceService(IProfileRepository profiles, IFolderReposit
         string fullPath = Path.GetFullPath(path);
         if (!Directory.Exists(fullPath))
         {
-            return new(null, "Target directory does not exist.");
+            return new(null, PeonyErrors.DirectoryNotFound);
         }
 
         return new(await this.SaveFolderAsync(fullPath, name, ct).ConfigureAwait(false));

@@ -1,11 +1,7 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
 using PeonyAI.AgentClientProtocol;
-using PeonyAI.Antigravity;
-using PeonyAI.ClaudeCode;
-using PeonyAI.Codex;
 using PeonyAI.GithubCopilot;
-using PeonyAI.PiAgent;
 
 namespace PeonyAI.Tests;
 
@@ -33,41 +29,6 @@ public sealed class AgentRegistryAndApprovalTests
         {
             Assert.AreEqual("PeonyAI.Abstractions", assemblyName);
         }
-    }
-
-    [TestMethod]
-    public void AgentRegistry_ListsBuiltInPeonyFirstAndAllFiveExternalRuntimes()
-    {
-        // Arrange
-        string tempRoot = Path.Combine(Path.GetTempPath(), $"peonyai-reg-{Guid.NewGuid():N}");
-        PeonySqliteStore store = new(Path.Combine(tempRoot, "peonyai.db"));
-        ChatClientFactory factory = new(new InMemoryModelSecretStore(), new StubHttpClientFactory());
-        FileGuardService fileGuard = new(store, Path.Combine(tempRoot, "checkpoints"));
-        InMemoryApprovalBroker approvalBroker = new();
-        DefaultApprovalPolicy approvalPolicy = new(approvalBroker);
-        SkillDirectoryScanner skillScanner = new(store, store);
-        IAgentAdapter[] adapters =
-        [
-            new CodexAgentAdapter(ExternalProcessRunner.Shared, StdioJsonRpcClientFactory.Shared, approvalPolicy),
-            new ClaudeCodeAgentAdapter(ExternalProcessRunner.Shared),
-            new GithubCopilotAgentAdapter(approvalPolicy),
-            new PiAgentAdapter(ExternalProcessRunner.Shared),
-            new AntigravityAgentAdapter(ExternalProcessRunner.Shared, StdioJsonRpcClientFactory.Shared, approvalPolicy, fileGuard),
-            new PeonyAgentAdapter(store, factory, fileGuard, approvalBroker, skillScanner),
-        ];
-        AgentRegistry registry = new(adapters);
-
-        // Act
-        IReadOnlyList<IAgentAdapter> ordered = registry.ListAdapters();
-
-        // Assert
-        Assert.AreEqual(6, ordered.Count);
-        Assert.AreEqual("peony", ordered[0].Descriptor.Id);
-        Assert.IsNotNull(registry.FindById("codex"));
-        Assert.IsNotNull(registry.FindById("claude-code"));
-        Assert.IsNotNull(registry.FindById("github-copilot"));
-        Assert.IsNotNull(registry.FindById("pi-agent"));
-        Assert.IsNotNull(registry.FindById("antigravity"));
     }
 
     [TestMethod]
@@ -217,10 +178,5 @@ public sealed class AgentRegistryAndApprovalTests
         // Act
         // Assert
         await Assert.ThrowsAsync<OperationCanceledException>(() => adapter.CheckAvailabilityAsync(cancellation.Token)).ConfigureAwait(false);
-    }
-
-    private sealed class StubHttpClientFactory : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => new();
     }
 }

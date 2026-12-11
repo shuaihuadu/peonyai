@@ -21,51 +21,61 @@ public sealed class ChatClientFactory(
     /// <param name="config">待校验的非敏感配置。</param>
     public static void ValidateConfiguration(ModelProviderConfig config)
     {
+        if (GetConfigurationError(config) is { } failure)
+        {
+            throw new ArgumentException(failure.Message, nameof(config));
+        }
+    }
+
+    internal static (ErrorDescriptor Error, string Message)? GetConfigurationError(ModelProviderConfig config)
+    {
         ArgumentNullException.ThrowIfNull(config);
         if (!Enum.IsDefined(config.Type) || !Enum.IsDefined(config.AuthenticationMethod))
         {
-            throw new ArgumentException("Unsupported provider type or authentication method.", nameof(config));
+            return (PeonyErrors.UnsupportedModelProvider, "Unsupported provider type or authentication method.");
         }
 
         if (config.Type != ModelProviderType.AzureOpenAI)
         {
             if (config.AuthenticationMethod != ModelAuthenticationMethod.ApiKey || config.TenantId is not null || config.ClientId is not null || config.SubscriptionId is not null)
             {
-                throw new ArgumentException("Entra authentication is only available for Azure OpenAI.", nameof(config));
+                return (PeonyErrors.UnsupportedEntraAuthentication, "Entra authentication is only available for Azure OpenAI.");
             }
 
-            return;
+            return null;
         }
 
         if (!Uri.TryCreate(config.BaseUrl, UriKind.Absolute, out Uri? endpoint)
             || endpoint.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(endpoint.UserInfo)
             || endpoint.AbsolutePath != "/" || !string.IsNullOrEmpty(endpoint.Query) || !string.IsNullOrEmpty(endpoint.Fragment))
         {
-            throw new ArgumentException("Azure OpenAI requires an HTTPS resource endpoint without a path, query or credentials.", nameof(config));
+            return (PeonyErrors.InvalidAzureEndpoint, "Azure OpenAI requires an HTTPS resource endpoint without a path, query or credentials.");
         }
 
         if (string.IsNullOrWhiteSpace(config.DefaultModel))
         {
-            throw new ArgumentException("Azure OpenAI deployment name is required.", nameof(config));
+            return (PeonyErrors.DeploymentRequired, "Azure OpenAI deployment name is required.");
         }
 
         if (config.AuthenticationMethod == ModelAuthenticationMethod.ClientSecret
             && (!Guid.TryParse(config.TenantId, out _) || !Guid.TryParse(config.ClientId, out _)))
         {
-            throw new ArgumentException("Client Secret authentication requires valid tenant and client IDs.", nameof(config));
+            return (PeonyErrors.InvalidClientIdentity, "Client Secret authentication requires valid tenant and client IDs.");
         }
 
         if (config.AuthenticationMethod == ModelAuthenticationMethod.AzureCli && config.TenantId is not null
             && !Guid.TryParse(config.TenantId, out _))
         {
-            throw new ArgumentException("Azure CLI tenant ID must be a GUID when specified.", nameof(config));
+            return (PeonyErrors.InvalidTenantId, "Azure CLI tenant ID must be a GUID when specified.");
         }
 
         if (config.SubscriptionId is not null
             && (config.AuthenticationMethod != ModelAuthenticationMethod.AzureCli || !Guid.TryParse(config.SubscriptionId, out _)))
         {
-            throw new ArgumentException("A valid subscription ID is only available for Azure CLI authentication.", nameof(config));
+            return (PeonyErrors.InvalidSubscriptionId, "A valid subscription ID is only available for Azure CLI authentication.");
         }
+
+        return null;
     }
 
     /// <summary>

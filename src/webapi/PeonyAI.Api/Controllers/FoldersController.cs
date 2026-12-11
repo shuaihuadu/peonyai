@@ -23,11 +23,11 @@ public sealed class FoldersController(WorkspaceService service) : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(request.Path))
         {
-            return this.BadRequest(new { error = "Folder path is required." });
+            return this.ErrorResponse(PeonyErrors.FolderPathRequired);
         }
 
         OperationResult<FolderInfo> result = await service.CreateFolderAsync(request.Path, request.Name, ct).ConfigureAwait(false);
-        return result.Error is not null ? this.BadRequest(new { error = result.Error }) : this.Created($"/api/folders/{result.Value!.Id}", result.Value);
+        return result.Error is not null ? this.ErrorResponse(result.Error) : this.Created($"/api/folders/{result.Value!.Id}", result.Value);
     }
 
     /// <summary>删除工作目录。</summary>

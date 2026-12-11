@@ -1,10 +1,13 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
+global using System.Diagnostics;
 global using System.Globalization;
+global using System.Resources;
 global using System.Text;
 global using System.Text.Json;
 global using System.Text.Json.Serialization;
 global using Microsoft.AspNetCore.Http.Features;
+global using Microsoft.AspNetCore.Localization;
 global using Microsoft.AspNetCore.Mvc;
 global using Microsoft.AspNetCore.Mvc.Filters;
 global using Microsoft.AspNetCore.Mvc.ModelBinding;
@@ -14,6 +17,7 @@ global using OpenTelemetry.Metrics;
 global using OpenTelemetry.Trace;
 global using PeonyAI;
 global using PeonyAI.Antigravity;
+global using PeonyAI.Api.Errors;
 global using PeonyAI.Api.Extensions;
 global using PeonyAI.Api.Http;
 global using PeonyAI.Api.Middleware;

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="task.prompt_required.title" xml:space="preserve"><value>Missing prompt</value></data>
+  <data name="task.prompt_required.detail" xml:space="preserve"><value>Prompt is required.</value></data>
+  <data name="agent.name_required.title" xml:space="preserve"><value>Missing agent name</value></data>
+  <data name="agent.name_required.detail" xml:space="preserve"><value>Enter a name for the agent.</value></data>
+  <data name="folder.path_required.title" xml:space="preserve"><value>Missing folder path</value></data>
+  <data name="folder.path_required.detail" xml:space="preserve"><value>Select a folder or enter its path.</value></data>
+  <data name="folder.directory_not_found.title" xml:space="preserve"><value>Directory does not exist</value></data>
+  <data name="folder.directory_not_found.detail" xml:space="preserve"><value>Select an existing directory.</value></data>
+  <data name="folder.not_found.title" xml:space="preserve"><value>Workspace folder not found</value></data>
+  <data name="folder.not_found.detail" xml:space="preserve"><value>The workspace folder associated with the task could not be found.</value></data>
+  <data name="skill.path_required.title" xml:space="preserve"><value>Missing skill path</value></data>
+  <data name="skill.path_required.detail" xml:space="preserve"><value>Enter a skill path.</value></data>
+  <data name="model.unsupported_provider.title" xml:space="preserve"><value>Unsupported model configuration</value></data>
+  <data name="model.unsupported_provider.detail" xml:space="preserve"><value>Select a supported model provider and authentication method.</value></data>
+  <data name="model.entra_requires_azure_openai.title" xml:space="preserve"><value>Entra authentication is not supported for this provider</value></data>
+  <data name="model.entra_requires_azure_openai.detail" xml:space="preserve"><value>Only Azure OpenAI supports Entra authentication. Change providers or use an API key.</value></data>
+  <data name="model.invalid_azure_endpoint.title" xml:space="preserve"><value>Invalid Azure OpenAI endpoint</value></data>
+  <data name="model.invalid_azure_endpoint.detail" xml:space="preserve"><value>Enter the Azure OpenAI resource URL using HTTPS, without a path, query, fragment, or credentials.</value></data>
+  <data name="model.deployment_required.title" xml:space="preserve"><value>Missing deployment name</value></data>
+  <data name="model.deployment_required.detail" xml:space="preserve"><value>Enter the Azure OpenAI deployment name.</value></data>
+  <data name="model.invalid_client_identity.title" xml:space="preserve"><value>Invalid client identity</value></data>
+  <data name="model.invalid_client_identity.detail" xml:space="preserve"><value>Enter valid tenant and client IDs to use client secret authentication.</value></data>
+  <data name="model.invalid_tenant_id.title" xml:space="preserve"><value>Invalid tenant ID</value></data>
+  <data name="model.invalid_tenant_id.detail" xml:space="preserve"><value>For Azure CLI authentication, leave the tenant ID blank or enter a valid GUID.</value></data>
+  <data name="model.invalid_subscription_id.title" xml:space="preserve"><value>Invalid subscription ID</value></data>
+  <data name="model.invalid_subscription_id.detail" xml:space="preserve"><value>A subscription ID is only available for Azure CLI authentication and must be a valid GUID.</value></data>
+  <data name="schedule.unsupported_time_zone.title" xml:space="preserve"><value>Unsupported time zone</value></data>
+  <data name="schedule.unsupported_time_zone.detail" xml:space="preserve"><value>Select a supported time zone or leave it blank to use your local time zone.</value></data>
+  <data name="common.internal_error.title" xml:space="preserve"><value>Internal error</value></data>
+  <data name="common.internal_error.detail" xml:space="preserve"><value>An unexpected error occurred while processing the request.</value></data>
+</root>

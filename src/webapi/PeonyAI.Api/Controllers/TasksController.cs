@@ -34,7 +34,7 @@ public sealed class TasksController(TaskService service) : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(request.Prompt))
         {
-            return this.BadRequest(new { error = "Prompt is required." });
+            return this.ErrorResponse(PeonyErrors.PromptRequired);
         }
 
         OperationResult<TaskRecord> result = await service.CreateAsync(request.FolderId, request.Prompt, request.AgentId,
@@ -52,7 +52,7 @@ public sealed class TasksController(TaskService service) : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(request.Prompt))
         {
-            return this.BadRequest(new { error = "Prompt is required." });
+            return this.ErrorResponse(PeonyErrors.PromptRequired);
         }
 
         return this.TaskResponse(await service.SendMessageAsync(id, request.Prompt, request.ContextFiles, ct).ConfigureAwait(false));
@@ -70,6 +70,7 @@ public sealed class TasksController(TaskService service) : ControllerBase
     /// <param name="ct">取消令牌。</param>
     /// <returns>事件流完成任务。</returns>
     [HttpGet("{id:guid}/events")]
+    [SkipRestErrorHandling]
     public async Task EventsAsync(Guid id, [FromQuery] long? afterSeq, CancellationToken ct)
     {
         PeonyAI.Api.Http.SseStreamWriter.PrepareHeaders(this.Response);
@@ -103,7 +104,7 @@ public sealed class TasksController(TaskService service) : ControllerBase
         OperationResult<int> result = await service.RestoreAsync(id, request?.ChangeId, ct).ConfigureAwait(false);
         if (result.IsMissing)
         {
-            return result.Error is null ? this.NotFound() : this.NotFound(new { error = result.Error });
+            return result.Error is null ? this.NotFound() : this.ErrorResponse(result.Error);
         }
 
         return this.Ok(new { restored = result.Value });
@@ -113,7 +114,7 @@ public sealed class TasksController(TaskService service) : ControllerBase
     {
         if (result.IsMissing)
         {
-            return result.Error is null ? this.NotFound() : this.NotFound(new { error = result.Error });
+            return result.Error is null ? this.NotFound() : this.ErrorResponse(result.Error);
         }
 
         return this.Accepted($"/api/tasks/{result.Value!.Id}", result.Value);

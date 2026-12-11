@@ -39,7 +39,7 @@ public sealed class AgentsController(AgentService service) : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(agent.Name))
         {
-            return this.BadRequest(new { error = "Agent name is required." });
+            return this.ErrorResponse(PeonyErrors.AgentNameRequired);
         }
 
         return this.Ok(await service.CreateUserDefinedAsync(agent, ct).ConfigureAwait(false));
