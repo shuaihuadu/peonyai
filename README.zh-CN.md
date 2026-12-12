@@ -37,8 +37,8 @@ src/
 
 详细文档：
 - [需求说明](docs/01-requirements/requirements.md)
-- [架构设计](docs/03-architecture/architecture.md)
-- [详细设计](docs/04-detailed-design/detailed-design.md)
+- [架构设计](docs/02-architecture/architecture.md)
+- [详细设计](docs/03-detailed-design/detailed-design.md)
 - [交互原型说明](prototypes/peonyai-workbench/README.md)
 
 ## 技术栈

@@ -7,10 +7,10 @@
 | 文档                                                                          | 内容                                   |
 | ----------------------------------------------------------------------------- | -------------------------------------- |
 | [需求说明](01-requirements/requirements.md)                                   | 产品定位、核心场景、需求与范围边界     |
-| [架构设计](03-architecture/architecture.md)                                   | 模块与进程职责、依赖、安全和运行架构   |
-| [详细设计](04-detailed-design/detailed-design.md)                             | 关键契约、流程、数据模型与界面规范     |
-| [智能体工作模式与权限模型](04-detailed-design/agent-modes-and-permissions.md) | 待评审的专题设计，不代表当前实现       |
-| [实施细则](05-implementation/README.md)                                       | 功能实施的复用盘点、范围确认与交付验证 |
+| [架构设计](02-architecture/architecture.md)                                   | 模块与进程职责、依赖、安全和运行架构   |
+| [详细设计](03-detailed-design/detailed-design.md)                             | 关键契约、流程、数据模型与界面规范     |
+| [智能体工作模式与权限模型](03-detailed-design/agent-modes-and-permissions.md) | 待评审的专题设计，不代表当前实现       |
+| [实施细则](04-implementation/README.md)                                       | 功能实施的复用盘点、范围确认与交付验证 |
 
 保留现有 `01`、`03`、`04`、`05` 目录，不为补齐编号创建空阶段。
 

@@ -37,8 +37,8 @@ src/
 
 For full specifications, see:
 - [Requirements](docs/01-requirements/requirements.md)
-- [Architecture](docs/03-architecture/architecture.md)
-- [Detailed Design](docs/04-detailed-design/detailed-design.md)
+- [Architecture](docs/02-architecture/architecture.md)
+- [Detailed Design](docs/03-detailed-design/detailed-design.md)
 - [Interactive UI Prototype](prototypes/peonyai-workbench/README.md)
 
 ## Technology

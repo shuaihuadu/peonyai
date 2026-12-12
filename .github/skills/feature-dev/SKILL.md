@@ -1,6 +1,6 @@
 ---
 name: feature-dev
-description: Peony AI 的标准功能实施工作流。用户在 PeonyAI 中要求开始实施、开发新功能、推进阶段或模块（核心、外部智能体适配器、持久化、WebApi 或桌面端）时必须使用。先读实施总则、盘点可复用能力并请用户确认，在 docs/05-implementation 中编写实施文档，编码全程遵循 karpathy-guidelines 并完成验证闭环。
+description: Peony AI 的标准功能实施工作流。用户在 PeonyAI 中要求开始实施、开发新功能、推进阶段或模块（核心、外部智能体适配器、持久化、WebApi 或桌面端）时必须使用。先读实施总则、盘点可复用能力并请用户确认，在 docs/04-implementation 中编写实施文档，编码全程遵循 karpathy-guidelines 并完成验证闭环。
 ---
 
 # Peony AI 标准实施工作流
@@ -11,10 +11,10 @@ description: Peony AI 的标准功能实施工作流。用户在 PeonyAI 中要�
 
 分析方案或修改业务代码前，必须读取：
 
-1. [实施细则与统一工程要求](../../../docs/05-implementation/README.md)。
+1. [实施细则与统一工程要求](../../../docs/04-implementation/README.md)。
 2. [项目职责与依赖边界](../../../AGENTS.md)和 [Copilot 项目规则](../../copilot-instructions.md)。
 3. [karpathy-guidelines](../karpathy-guidelines/SKILL.md)。
-4. 本任务直接相关的 [需求](../../../docs/01-requirements/requirements.md)、[架构](../../../docs/03-architecture/architecture.md)及 [详细设计](../../../docs/04-detailed-design/detailed-design.md)，包括相关专题文档和 ADR。
+4. 本任务直接相关的 [需求](../../../docs/01-requirements/requirements.md)、[架构](../../../docs/02-architecture/architecture.md)及 [详细设计](../../../docs/03-detailed-design/detailed-design.md)，包括相关专题文档和 ADR。
 5. 按变更路径读取 [C#](../../instructions/csharp.instructions.md)、[桌面端](../../instructions/desktop.instructions.md)或 [.NET 测试](../../instructions/dotnet-testing.instructions.md)规范。
 
 涉及 UI 时核对现有桌面端实现和 [交互原型说明](../../../prototypes/peonyai-workbench/README.md)。原型只用于交互与视觉参考，产品代码不得引用原型源码；业务行为以需求和设计为准。
@@ -34,7 +34,7 @@ description: Peony AI 的标准功能实施工作流。用户在 PeonyAI 中要�
 
 ## 3. 编写实施文档并确认范围
 
-每项功能的实施文档放入 `docs/05-implementation/<feature-name>/`，复用已有功能目录，不重复建立同一功能的文档。
+每项功能的实施文档放入 `docs/04-implementation/<feature-name>/`，复用已有功能目录，不重复建立同一功能的文档。
 
 - `scope.md`：按 [实施范围模板](../../../docs/_templates/implementation-scope.template.md)记录目标、当前基线、复用盘点、不做范围、子任务与待确认项。
 - `<task-name>/ai-task-brief.md`：按 [任务简报模板](../../../docs/_templates/implementation-task-brief.template.md)记录单一工程目标、上游依据、允许修改文件、新增类型及目录、实现要求、测试与验收命令。
@@ -59,6 +59,6 @@ description: Peony AI 的标准功能实施工作流。用户在 PeonyAI 中要�
 - C# 变更必须构建相关项目，并运行任务相关的 MSTest 行为测试；共享契约或跨项目变更再运行相应全解决方案构建与回归。
 - 持久化、事务或并发变更使用相应关系数据库验证，不能以 Mock 或内存实现代替数据库约束证明。
 - 桌面端变更运行现有 npm 构建、lint 和相关 Vitest / Playwright 测试；涉及原生能力时验证实际 Electron 路径，不以浏览器模拟替代。
-- 更新实施记录中的实际命令、结果、偏差与未验证项，对照 [交付自检清单](../../../docs/05-implementation/README.md#交付自检)收口。
+- 更新实施记录中的实际命令、结果、偏差与未验证项，对照 [交付自检清单](../../../docs/04-implementation/README.md#交付自检)收口。
 - 环境阻塞时说明前置条件和未验证风险，不伪称通过，不改弱有效断言或静默跳过测试。
 - 最终汇报修改范围、验证结果和剩余缺口。未经用户要求不提交、不推送、不创建 PR。

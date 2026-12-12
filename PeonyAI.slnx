@@ -14,11 +14,11 @@
     <Folder Name="/docs/01-requirements/">
         <File Path="docs/01-requirements/requirements.md" />
     </Folder>
-    <Folder Name="/docs/03-architecture/">
-        <File Path="docs/03-architecture/architecture.md" />
+    <Folder Name="/docs/02-architecture/">
+        <File Path="docs/02-architecture/architecture.md" />
     </Folder>
-    <Folder Name="/docs/04-detailed-design/">
-        <File Path="docs/04-detailed-design/detailed-design.md" />
+    <Folder Name="/docs/03-detailed-design/">
+        <File Path="docs/03-detailed-design/detailed-design.md" />
     </Folder>
     <Folder Name="/Solution Items/">
         <File Path=".dockerignore" />

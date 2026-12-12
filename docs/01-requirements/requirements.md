@@ -17,7 +17,7 @@ updated: 2026-12-11
 
 > 本文档定义 Peony AI 桌面 Agent 应用的产品定位、核心需求与边界。`status` 与 `reviewers` 字段由 Owner 人工确认，AI 不代签。
 
-设计衔接：[架构设计](../03-architecture/architecture.md)、[详细设计](../04-detailed-design/detailed-design.md)。
+设计衔接：[架构设计](../02-architecture/architecture.md)、[详细设计](../03-detailed-design/detailed-design.md)。
 
 ## 1. 产品定位
 

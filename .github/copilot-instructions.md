@@ -28,7 +28,7 @@
 
 ## 文档
 
-- 开发新功能、实施模块或推进阶段时使用 [feature-dev](skills/feature-dev/SKILL.md)，编码全程结合 [karpathy-guidelines](skills/karpathy-guidelines/SKILL.md)。先读 [实施细则](../docs/05-implementation/README.md)，确认复用清单、待决边界与实施文档后再编码。
-- 实施范围、任务简报和实施记录统一放在 `docs/05-implementation/<feature-name>/`，复用 [已有模板](../docs/_templates/implementation-scope.template.md)与已有功能文档，不重复新建同一功能的实施材料。
+- 开发新功能、实施模块或推进阶段时使用 [feature-dev](skills/feature-dev/SKILL.md)，编码全程结合 [karpathy-guidelines](skills/karpathy-guidelines/SKILL.md)。先读 [实施细则](../docs/04-implementation/README.md)，确认复用清单、待决边界与实施文档后再编码。
+- 实施范围、任务简报和实施记录统一放在 `docs/04-implementation/<feature-name>/`，复用 [已有模板](../docs/_templates/implementation-scope.template.md)与已有功能文档，不重复新建同一功能的实施材料。
 - 项目文档使用简体中文 Markdown，架构、拓扑和流程图使用 Mermaid。过程性说明追加到现有阶段文档的「决策更新」，不另建临时文档。
 - 不为每次小改动写总结；确需新建总结文档时先征得用户确认。正式设计与评审状态由 Owner 确认，不代签、不替改人工确认字段。

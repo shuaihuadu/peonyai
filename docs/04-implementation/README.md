@@ -7,7 +7,7 @@
 ## 文档组织
 
 ```text
-docs/05-implementation/
+docs/04-implementation/
   README.md
   <feature-name>/
     scope.md

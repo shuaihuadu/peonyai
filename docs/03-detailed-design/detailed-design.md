@@ -17,7 +17,7 @@ updated: 2026-12-11
 
 > 本文档细化 `PeonyAI.Abstractions` 契约、多模型 Provider 接入、内置 `Peony Agent`（MAF + 系统内置 Tools + 多路径 Skills + MCP）、外部 Agent 运行时适配器、定时调度器、SQLite 数据模型、本地 HTTP/SSE 接口、Electron 进程边界与桌面端 UI 规范。`status` 与 `reviewers` 由 Owner 人工确认，AI 不代签。
 
-依据：[需求说明](../01-requirements/requirements.md)、[架构设计](../03-architecture/architecture.md)。专题方案见[智能体工作模式与权限模型](agent-modes-and-permissions.md)。
+依据：[需求说明](../01-requirements/requirements.md)、[架构设计](../02-architecture/architecture.md)。专题方案见[智能体工作模式与权限模型](agent-modes-and-permissions.md)。
 
 ## 1. 核心抽象层设计（`PeonyAI.Abstractions`）
 

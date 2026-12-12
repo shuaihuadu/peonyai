@@ -18,7 +18,7 @@ updated: 2026-12-11
 ## 1. 目标与依据
 
 - 用户已选定 YAML 单文件维护默认配置，支持初始化到数据库与 UI 修改。
-- 依据：`docs/01-requirements/requirements.md` 的内置与自定义 Agent、`docs/03-architecture/architecture.md` 的 Agent 装配、`docs/04-detailed-design/detailed-design.md` 的业务解析与独立执行实例。
+- 依据：`docs/01-requirements/requirements.md` 的内置与自定义 Agent、`docs/02-architecture/architecture.md` 的 Agent 装配、`docs/03-detailed-design/detailed-design.md` 的业务解析与独立执行实例。
 - 默认文件是出厂数据来源，数据库是运行时配置来源；时间、目录、执行模式、用户资料与技能扫描结果由代码动态追加。
 
 ## 2. 当前基线与复用

@@ -17,7 +17,7 @@ updated: 2026-12-11
 
 > 本文档定义 Peony AI 桌面 Agent 应用的总体架构、客户端双进程模型、.NET 11 多项目拓扑、多 Agent 运行时与模型 Provider 接入架构、Skills/MCP/内置 Tools/定时调度设计以及三平台打包分发方案。`status` 与 `reviewers` 由 Owner 人工确认，AI 不代签。
 
-依据：[需求说明](../01-requirements/requirements.md)。实现契约见[详细设计](../04-detailed-design/detailed-design.md)。
+依据：[需求说明](../01-requirements/requirements.md)。实现契约见[详细设计](../03-detailed-design/detailed-design.md)。
 
 ## 1. 总体架构
 

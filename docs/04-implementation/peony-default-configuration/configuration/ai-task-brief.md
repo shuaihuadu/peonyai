@@ -28,7 +28,7 @@ updated: 2026-12-11
 - `src/webapi/PeonyAI.Api/`：现有 Agent Controller、宿主初始化与 DI 的最小接入。
 - `src/app/desktop/src/`：设置页、共享网络类型与客户端、相关本地化。
 - `tests/PeonyAI.Tests/`、`src/app/desktop/tests/`：复用邻近测试，补充配置生命周期与执行验证。
-- `docs/04-detailed-design/detailed-design.md` 与本功能实施材料：同步已确认的行为和实际证据。
+- `docs/03-detailed-design/detailed-design.md` 与本功能实施材料：同步已确认的行为和实际证据。
 - 禁止调整外部适配器契约、审批与目录保护；不改动用户已有无关修改。
 
 ## 3. 实施步骤与验证

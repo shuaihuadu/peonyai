@@ -16,7 +16,7 @@ updated: 2026-12-11
 
 > **状态说明**：本文档处于 `draft` 状态，待 Owner 评审确认后再进入代码实施。所有 `status` / `reviewers` 字段由 Owner 人工确认。
 
-依据：[需求说明](../01-requirements/requirements.md)、[架构设计](../03-architecture/architecture.md)、[详细设计](detailed-design.md)。
+依据：[需求说明](../01-requirements/requirements.md)、[架构设计](../02-architecture/architecture.md)、[详细设计](detailed-design.md)。
 
 ## 1. 背景与问题
 
