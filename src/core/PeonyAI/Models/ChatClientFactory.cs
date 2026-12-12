@@ -8,10 +8,7 @@ namespace PeonyAI;
 /// <param name="secretStore">进程内模型密钥存储。</param>
 /// <param name="httpClientFactory">HTTP 客户端工厂。</param>
 /// <param name="providers">可选的自定义模型提供方构建策略集合；为空时自动注册内置策略。</param>
-public sealed class ChatClientFactory(
-    IModelSecretStore secretStore,
-    IHttpClientFactory httpClientFactory,
-    IEnumerable<IChatClientProvider>? providers = null)
+public sealed class ChatClientFactory(IModelSecretStore secretStore, IHttpClientFactory httpClientFactory, IEnumerable<IChatClientProvider>? providers = null)
 {
     private readonly IReadOnlyDictionary<ModelProviderType, IChatClientProvider> _providers = BuildProviderMap(httpClientFactory, providers);
 
@@ -122,9 +119,7 @@ public sealed class ChatClientFactory(
     /// <param name="config">模型提供方配置。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>连通性测试结果。</returns>
-    public async Task<ModelConnectionTestResult> TestConnectionAsync(
-        ModelProviderConfig config,
-        CancellationToken cancellationToken = default)
+    public async Task<ModelConnectionTestResult> TestConnectionAsync(ModelProviderConfig config, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(config);
         try

@@ -9,7 +9,24 @@ internal static class ApiProblemDetailsFactory
 
     internal static ProblemDetails Create(HttpContext context, ErrorDescriptor error)
     {
-        context.Response.Headers.ContentLanguage = CultureInfo.CurrentUICulture.Name;
+        CultureInfo culture = CultureInfo.CurrentUICulture;
+        CultureInfo resourceCulture = culture.Name == "zh-CN" ? CultureInfo.InvariantCulture : culture;
+        ResourceSet? localized = resources.GetResourceSet(resourceCulture, createIfNotExists: true, tryParents: false);
+        string fallbackKey = error.Kind switch
+        {
+            ErrorKind.InvalidRequest => "fallback.invalid_request",
+            ErrorKind.NotFound => "fallback.not_found",
+            _ => PeonyErrors.InternalError.Code,
+        };
+        (string Title, string Detail)? message = ReadMessage(localized, error.Code) ?? ReadMessage(localized, fallbackKey);
+        if (message is null)
+        {
+            ResourceSet? neutral = resources.GetResourceSet(CultureInfo.InvariantCulture, createIfNotExists: true, tryParents: false);
+            message = ReadMessage(neutral, fallbackKey);
+            culture = CultureInfo.GetCultureInfo("zh-CN");
+        }
+
+        context.Response.Headers.ContentLanguage = culture.Name;
         context.Response.Headers.AppendCommaSeparatedValues("Vary", "Accept-Language");
         ProblemDetails problem = new()
         {
@@ -20,8 +37,8 @@ internal static class ApiProblemDetailsFactory
                 ErrorKind.NotFound => StatusCodes.Status404NotFound,
                 _ => StatusCodes.Status500InternalServerError,
             },
-            Title = resources.GetString($"{error.Code}.title"),
-            Detail = resources.GetString($"{error.Code}.detail"),
+            Title = message?.Title,
+            Detail = message?.Detail,
         };
         problem.Extensions["code"] = error.Code;
         problem.Extensions["requestId"] = context.TraceIdentifier;
@@ -31,6 +48,13 @@ internal static class ApiProblemDetailsFactory
         }
 
         return problem;
+    }
+
+    private static (string Title, string Detail)? ReadMessage(ResourceSet? resourceSet, string key)
+    {
+        string? title = resourceSet?.GetString($"{key}.title");
+        string? detail = resourceSet?.GetString($"{key}.detail");
+        return string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(detail) ? null : (title, detail);
     }
 
     internal static ObjectResult ErrorResponse(this ControllerBase controller, ErrorDescriptor error)

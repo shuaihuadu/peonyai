@@ -32,4 +32,8 @@
   <data name="schedule.unsupported_time_zone.detail" xml:space="preserve"><value>Select a supported time zone or leave it blank to use your local time zone.</value></data>
   <data name="common.internal_error.title" xml:space="preserve"><value>Internal error</value></data>
   <data name="common.internal_error.detail" xml:space="preserve"><value>An unexpected error occurred while processing the request.</value></data>
+  <data name="fallback.invalid_request.title" xml:space="preserve"><value>Invalid request</value></data>
+  <data name="fallback.invalid_request.detail" xml:space="preserve"><value>Check the request and try again.</value></data>
+  <data name="fallback.not_found.title" xml:space="preserve"><value>Resource not found</value></data>
+  <data name="fallback.not_found.detail" xml:space="preserve"><value>The requested resource could not be found.</value></data>
 </root>

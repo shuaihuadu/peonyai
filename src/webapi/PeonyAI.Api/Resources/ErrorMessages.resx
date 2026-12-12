@@ -32,4 +32,8 @@
   <data name="schedule.unsupported_time_zone.detail" xml:space="preserve"><value>请选择受支持的时区，或留空以使用本地时区。</value></data>
   <data name="common.internal_error.title" xml:space="preserve"><value>内部错误</value></data>
   <data name="common.internal_error.detail" xml:space="preserve"><value>处理请求时发生意外错误。</value></data>
+  <data name="fallback.invalid_request.title" xml:space="preserve"><value>请求无效</value></data>
+  <data name="fallback.invalid_request.detail" xml:space="preserve"><value>请检查请求内容后重试。</value></data>
+  <data name="fallback.not_found.title" xml:space="preserve"><value>未找到资源</value></data>
+  <data name="fallback.not_found.detail" xml:space="preserve"><value>找不到请求的资源。</value></data>
 </root>
