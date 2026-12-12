@@ -67,7 +67,7 @@ flowchart TB
 ```text
 src/core/
 ├── PeonyAI.Abstractions/       # 纯抽象层：IAgentAdapter、统一事件流、审批、内置 Tools/Skills/MCP 契约
-├── PeonyAI/                    # 核心服务类库：MAF Peony Agent、模型 Provider、自定义 Agent、定时调度、SQLite
+├── PeonyAI/                    # 核心服务类库：MAF Peony Agent、模型 Provider、自定义 Agent、定时调度、持久化装配
 ├── PeonyAI.AgentClientProtocol/  # 共享 Agent Client Protocol 支持
 └── integrated-agent/           # 外部运行时适配器
     ├── PeonyAI.Antigravity/
@@ -90,8 +90,9 @@ src/webapi/
 ### 2.1 依赖规则
 
 1. **单向依赖**：所有 `PeonyAI.<Runtime>` 适配器项目**只能引用 `PeonyAI.Abstractions`** 及自身所需的轻量化协议/进程工具，禁止反向引用 `PeonyAI` 或互相引用。
-2. **宿主装配**：`PeonyAI.Api` 引用核心服务与外部适配器，通过 DI 扩展方法（如 `AddPeonyAICodex()`、`AddPeonyAIClaudeCode()`、`AddPeonyAIGithubCopilot()`、`AddPeonyAIPiAgent()`、`AddPeonyAIAntigravity()`）统一注册为 `IEnumerable<IAgentAdapter>`。`PeonyAI` 核心类库仅引用 `PeonyAI.Abstractions`，不引用 API、外部适配器或 ASP.NET Core；HTTP 兼容桥接留在 API 层。
+2. **宿主装配**：`PeonyAI.Api` 引用核心服务与外部适配器，通过 DI 扩展方法（如 `AddPeonyAICodex()`、`AddPeonyAIClaudeCode()`、`AddPeonyAIGithubCopilot()`、`AddPeonyAIPiAgent()`、`AddPeonyAIAntigravity()`）统一注册为 `IEnumerable<IAgentAdapter>`。`PeonyAI` 不引用 API、外部适配器或 ASP.NET Core；HTTP 兼容桥接留在 API 层。
 3. **MAF 隔离**：`Microsoft.Agents.AI.*` 仅存在于 `PeonyAI` 内置 Agent 模块中，不向 `PeonyAI.Abstractions` 或外部运行时适配器泄漏。
+4. **持久化装配**：核心业务服务依赖 `PeonyAI.Abstractions` 中的持久化契约。`PeonyAI` 的 `UsePersistence()` 按配置选择 SQLite（默认）、PostgreSQL 或 SQL Server，并调用相应的内部注册方法。核心项目以 `PrivateAssets="compile"` 引用这三个 Provider，不向宿主传递具体 Provider 的编译引用。
 
 ## 3. 核心子系统架构
 

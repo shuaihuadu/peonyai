@@ -4,6 +4,7 @@
     <RootNamespace>PeonyAI.Tests</RootNamespace>
     <AssemblyName>PeonyAI.Tests</AssemblyName>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
 
   <ItemGroup>

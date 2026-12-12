@@ -1,6 +1,12 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+builder.Host.UseDefaultServiceProvider(options =>
+{
+    options.ValidateScopes = true;
+    options.ValidateOnBuild = true;
+});
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
 TelemetryExtensions.AddDevelopmentTelemetry(builder);
 
 string configuredUrl = builder.Configuration["PEONYAI_HOST_URL"]

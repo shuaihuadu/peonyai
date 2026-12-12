@@ -120,11 +120,13 @@ gh pr create \
 
 ### 5.1 CI/CD 触发规则
 
-| 操作 | `encoding-check` | Desktop 构建 / 发布 | GitHub Pages |
-| --- | --- | --- | --- |
-| 直接 push 到 `dev` | 不触发 | 不触发 | 不触发 |
-| 创建或更新目标为 `main` 的 PR | 必定运行 | 仅改动 `src/app/desktop/**` 或 Desktop workflow 自身时构建三平台 Artifact；不发布 | 不触发 |
-| PR 合入 `main` | 必定运行 | 路径匹配时构建并创建 GitHub prerelease | 路径匹配时构建并部署站点 |
+| 操作                          | `encoding-check` | `backend-check` | Desktop 构建 / 发布                                                               | GitHub Pages             |
+| ----------------------------- | ---------------- | --------------- | --------------------------------------------------------------------------------- | ------------------------ |
+| 直接 push 到 `dev`            | 不触发           | 路径匹配时运行  | 不触发                                                                            | 不触发                   |
+| 创建或更新目标为 `main` 的 PR | 必定运行         | 路径匹配时运行  | 仅改动 `src/app/desktop/**` 或 Desktop workflow 自身时构建三平台 Artifact；不发布 | 不触发                   |
+| PR 合入 `main`                | 必定运行         | 不触发          | 路径匹配时构建并创建 GitHub prerelease                                            | 路径匹配时构建并部署站点 |
+
+目标为 `dev` 的 PR 也按路径触发 [`backend-check`](.github/workflows/backend-check.yml)。它在 Windows runner 上执行 Release 全解构建和后端测试，不执行发布，也不属于当前分支保护的必需检查。
 
 ### 5.2 发布后同步 `dev`
 

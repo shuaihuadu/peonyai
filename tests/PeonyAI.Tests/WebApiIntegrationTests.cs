@@ -141,10 +141,12 @@ public sealed class WebApiIntegrationTests
         Assert.AreSame(typeof(HealthController).Assembly, typeof(HostHealth).Assembly);
         Assert.AreSame(typeof(HealthController).Assembly, typeof(HostHealthService).Assembly);
         Assert.AreEqual(HttpStatusCode.OK, health.StatusCode);
+        Assert.IsFalse(health.Headers.Contains("Server"));
         Assert.AreEqual(HttpStatusCode.NotFound, oldHealth.StatusCode);
         using JsonDocument healthJson = JsonDocument.Parse(await health.Content.ReadAsStringAsync().ConfigureAwait(false));
         Assert.AreEqual("healthy", healthJson.RootElement.GetProperty("status").GetString());
         Assert.AreEqual(HttpStatusCode.Unauthorized, unauthorized.StatusCode);
+        Assert.IsFalse(unauthorized.Headers.Contains("Server"));
         Assert.AreEqual(HttpStatusCode.BadRequest, blankPrompt.StatusCode);
         Assert.AreEqual(HttpStatusCode.BadRequest, englishPrompt.StatusCode);
         Assert.AreEqual("application/problem+json", blankPrompt.Content.Headers.ContentType?.MediaType);

@@ -1,0 +1,55 @@
+name: backend-check
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - "src/core/**"
+      - "src/providers/**"
+      - "src/webapi/**"
+      - "src/app/PeonyAI.AppHost/**"
+      - "tests/**"
+      - "Directory.Build.*"
+      - "Directory.Packages.props"
+      - "global.json"
+      - "nuget.config"
+      - "PeonyAI.slnx"
+      - ".editorconfig"
+      - ".github/workflows/backend-check.yml"
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - "src/core/**"
+      - "src/providers/**"
+      - "src/webapi/**"
+      - "src/app/PeonyAI.AppHost/**"
+      - "tests/**"
+      - "Directory.Build.*"
+      - "Directory.Packages.props"
+      - "global.json"
+      - "nuget.config"
+      - "PeonyAI.slnx"
+      - ".editorconfig"
+      - ".github/workflows/backend-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  backend-check:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Build solution
+        run: dotnet build PeonyAI.slnx --configuration Release
+
+      - name: Run backend tests
+        run: dotnet test --project tests/PeonyAI.Tests/PeonyAI.Tests.csproj --configuration Release --no-build
