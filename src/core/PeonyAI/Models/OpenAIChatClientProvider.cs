@@ -6,43 +6,29 @@ namespace PeonyAI;
 /// 支持 OpenAI 官方接口与 OpenAI 兼容接口的 <see cref="IChatClientProvider"/> 策略实现。
 /// </summary>
 /// <param name="httpClientFactory">HTTP 客户端工厂。</param>
-/// <param name="providerType">提供方类型（OpenAI 官方或兼容接口）。</param>
-/// <param name="requireApiKey">是否强制要求配置 API Key。</param>
-/// <param name="allowResponsesApi">是否允许切换至 Responses API。</param>
-public sealed class OpenAIChatClientProvider(
-    IHttpClientFactory httpClientFactory,
-    ModelProviderType providerType,
-    bool requireApiKey,
-    bool allowResponsesApi) : IChatClientProvider
+public sealed class OpenAIChatClientProvider(IHttpClientFactory httpClientFactory) : IChatClientProvider
 {
     /// <inheritdoc />
-    public ModelProviderType ProviderType => providerType;
+    public ModelApiFormat ApiFormat => ModelApiFormat.OpenAIChatCompletions;
 
     /// <inheritdoc />
 #pragma warning disable OPENAI001
-    public IChatClient CreateClient(ModelProviderConfig config, string? secret, string modelId, bool useResponses)
+    public IChatClient CreateClient(ModelConnectionContext connection, string modelId)
     {
-        ArgumentNullException.ThrowIfNull(config);
-        if (requireApiKey && string.IsNullOrWhiteSpace(secret))
+        HttpClient? httpClient = connection.CreateHttpClient(httpClientFactory, "model-api");
+        try
         {
-            throw new InvalidOperationException("API key is required for OpenAI Chat Completion provider.");
+            OpenAIClientOptions options = new()
+            {
+                Endpoint = connection.Endpoint,
+                Transport = new HttpClientPipelineTransport(httpClient),
+            };
+            OpenAIClient openAIClient = new(new TransportAuthenticationPolicy(), options);
+            OwnedChatClient result = new(openAIClient.GetChatClient(modelId).AsIChatClient(), httpClient);
+            httpClient = null;
+            return result;
         }
-
-        string effectiveKey = string.IsNullOrWhiteSpace(secret) ? "local-no-key" : secret;
-        ApiKeyCredential credential = new(effectiveKey);
-        OpenAIClientOptions options = new()
-        {
-            Transport = new HttpClientPipelineTransport(httpClientFactory.CreateClient("openai")),
-        };
-        if (!string.IsNullOrWhiteSpace(config.BaseUrl))
-        {
-            options.Endpoint = new Uri(config.BaseUrl.Trim());
-        }
-
-        OpenAIClient openAIClient = new(credential, options);
-        return allowResponsesApi && useResponses
-            ? openAIClient.GetResponsesClient().AsIChatClient(modelId)
-            : openAIClient.GetChatClient(modelId).AsIChatClient();
+        finally { httpClient?.Dispose(); }
     }
 #pragma warning restore OPENAI001
 }

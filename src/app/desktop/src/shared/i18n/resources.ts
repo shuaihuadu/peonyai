@@ -104,6 +104,8 @@ export interface UiDictionary {
         edit: string;
         name: string;
         protocol: string;
+        serviceType: string;
+        noAuthentication: string;
         compatible: string;
         model: string;
         deployment: string;
@@ -257,8 +259,10 @@ export const resources: Record<AppLocale, UiDictionary> = {
             add: "添加模型提供方",
             edit: "编辑模型提供方",
             name: "名称",
-            protocol: "接口类型",
-            compatible: "OpenAI 兼容接口",
+            protocol: "API 格式",
+            serviceType: "服务类型",
+            noAuthentication: "无需认证",
+            compatible: "自定义服务",
             model: "默认模型名称",
             deployment: "部署名称",
             endpoint: "资源端点",
@@ -410,8 +414,10 @@ export const resources: Record<AppLocale, UiDictionary> = {
             add: "Add model provider",
             edit: "Edit model provider",
             name: "Name",
-            protocol: "Provider type",
-            compatible: "OpenAI-compatible API",
+            protocol: "API format",
+            serviceType: "Service type",
+            noAuthentication: "No authentication",
+            compatible: "Custom service",
             model: "Default model name",
             deployment: "Deployment name",
             endpoint: "Resource endpoint",

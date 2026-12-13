@@ -6,7 +6,8 @@ import {
     hostClient,
     type ModelAuthenticationMethod,
     type ModelProviderConfig,
-    type ModelProviderType,
+    type ModelApiFormat,
+    type ModelEndpointType,
     type UserDefinedAgent,
     type UserProfile,
 } from "../shared/network/host-client";
@@ -27,16 +28,31 @@ const INSTALLABLE_AGENT_IDS = new Set([
     "pi-agent",
     "antigravity",
 ]);
-const PROVIDER_TYPES: ModelProviderType[] = [
-    "OpenAIChatCompletion",
-    "ClaudeMessages",
-    "OpenAICompatible",
-    "AzureOpenAI",
+const API_FORMATS: ModelApiFormat[] = [
+    "OpenAIChatCompletions",
+    "OpenAIResponses",
+    "AnthropicMessages",
+    "GeminiGenerateContent",
 ];
+const ENDPOINT_TYPES: ModelEndpointType[] = [
+    "Custom",
+    "OpenAI",
+    "Anthropic",
+    "Google",
+    "Azure",
+];
+const ENDPOINT_FORMATS: Record<ModelEndpointType, ModelApiFormat[]> = {
+    Custom: API_FORMATS,
+    OpenAI: ["OpenAIChatCompletions", "OpenAIResponses"],
+    Anthropic: ["AnthropicMessages"],
+    Google: ["GeminiGenerateContent"],
+    Azure: ["OpenAIChatCompletions", "OpenAIResponses", "AnthropicMessages"],
+};
 const AUTHENTICATION_METHODS: ModelAuthenticationMethod[] = [
     "ApiKey",
     "AzureCli",
     "ClientSecret",
+    "None",
 ];
 
 const initialsOf = (name: string): string => {
@@ -109,9 +125,10 @@ export function SettingsView() {
         null,
     );
     const [providerName, setProviderName] = useState("");
-    const [providerType, setProviderType] = useState<ModelProviderType>(
-        "OpenAIChatCompletion",
-    );
+    const [providerApiFormat, setProviderApiFormat] =
+        useState<ModelApiFormat>("OpenAIResponses");
+    const [providerEndpointType, setProviderEndpointType] =
+        useState<ModelEndpointType>("OpenAI");
     const [providerBaseUrl, setProviderBaseUrl] = useState("");
     const [providerModel, setProviderModel] = useState("");
     const [providerSecret, setProviderSecret] = useState("");
@@ -125,7 +142,8 @@ export function SettingsView() {
         setProviderSecretPending(false);
         setEditingProvider(null);
         setProviderName("");
-        setProviderType("OpenAIChatCompletion");
+        setProviderApiFormat("OpenAIResponses");
+        setProviderEndpointType("OpenAI");
         setProviderBaseUrl("");
         setProviderModel("");
         setProviderSecret("");
@@ -140,10 +158,15 @@ export function SettingsView() {
         setProviderSecretPending(false);
         setEditingProvider(provider);
         setProviderName(provider.name);
-        setProviderType(
-            typeof provider.type === "number"
-                ? PROVIDER_TYPES[provider.type]
-                : provider.type,
+        setProviderApiFormat(
+            typeof provider.apiFormat === "number"
+                ? API_FORMATS[provider.apiFormat]
+                : provider.apiFormat,
+        );
+        setProviderEndpointType(
+            typeof provider.endpointType === "number"
+                ? ENDPOINT_TYPES[provider.endpointType]
+                : provider.endpointType,
         );
         setProviderBaseUrl(provider.baseUrl ?? "");
         setProviderModel(provider.defaultModel);
@@ -340,39 +363,34 @@ export function SettingsView() {
             showToast(t.models.required);
             return;
         }
-        const originalType =
-            typeof editingProvider?.type === "number"
-                ? PROVIDER_TYPES[editingProvider.type]
-                : editingProvider?.type;
         const originalAuthenticationMethod =
             typeof editingProvider?.authenticationMethod === "number"
                 ? AUTHENTICATION_METHODS[editingProvider.authenticationMethod]
                 : editingProvider?.authenticationMethod;
         const tenantId =
-            providerType === "AzureOpenAI" &&
+            providerEndpointType === "Azure" &&
             providerAuthenticationMethod !== "ApiKey"
                 ? providerTenantId.trim() || null
                 : null;
         const clientId =
-            providerType === "AzureOpenAI" &&
+            providerEndpointType === "Azure" &&
             providerAuthenticationMethod === "ClientSecret"
                 ? providerClientId.trim() || null
                 : null;
         const subscriptionId =
-            providerType === "AzureOpenAI" &&
+            providerEndpointType === "Azure" &&
             providerAuthenticationMethod === "AzureCli"
                 ? providerSubscriptionId.trim() || null
                 : null;
         const credentialsChanged =
             editingProvider !== null &&
-            (originalType !== providerType ||
-                originalAuthenticationMethod !== providerAuthenticationMethod ||
+            (originalAuthenticationMethod !== providerAuthenticationMethod ||
                 editingProvider.tenantId !== tenantId ||
                 editingProvider.clientId !== clientId ||
                 (editingProvider.subscriptionId ?? null) !== subscriptionId);
         const requiresSecret =
-            providerType !== "OpenAICompatible" &&
-            providerAuthenticationMethod !== "AzureCli";
+            providerAuthenticationMethod === "ApiKey" ||
+            providerAuthenticationMethod === "ClientSecret";
         if (
             requiresSecret &&
             !providerSecret.trim() &&
@@ -396,7 +414,8 @@ export function SettingsView() {
             const saved = await hostClient.saveModelProvider({
                 id: editingProvider?.id ?? "",
                 name: providerName.trim(),
-                type: providerType,
+                apiFormat: providerApiFormat,
+                endpointType: providerEndpointType,
                 authenticationMethod: providerAuthenticationMethod,
                 tenantId,
                 subscriptionId,
@@ -415,7 +434,10 @@ export function SettingsView() {
             if (credentialsChanged) {
                 await window.peonyai?.deleteSecret(`model:${saved.id}`);
             }
-            if (providerAuthenticationMethod === "AzureCli") {
+            if (
+                providerAuthenticationMethod === "AzureCli" ||
+                providerAuthenticationMethod === "None"
+            ) {
                 await window.peonyai?.deleteSecret(`model:${saved.id}`);
                 await hostClient.setModelSecret(saved.id, null);
             } else if (providerSecret.trim()) {
@@ -1468,41 +1490,105 @@ export function SettingsView() {
                                                 id="provider-type"
                                                 disabled={savingProvider}
                                                 className="form-select"
-                                                value={providerType}
+                                                value={providerApiFormat}
                                                 onChange={(e) => {
-                                                    setProviderType(
-                                                        e.target
-                                                            .value as ModelProviderType,
+                                                    const format = e.target
+                                                        .value as ModelApiFormat;
+                                                    setProviderApiFormat(
+                                                        format,
                                                     );
-                                                    setProviderAuthenticationMethod(
-                                                        "ApiKey",
-                                                    );
-                                                    setProviderTenantId("");
-                                                    setProviderSubscriptionId(
-                                                        "",
-                                                    );
-                                                    setProviderClientId("");
-                                                    setProviderSecret("");
-                                                    setProviderBaseUrl("");
+                                                    if (
+                                                        format ===
+                                                            "GeminiGenerateContent" &&
+                                                        providerAuthenticationMethod ===
+                                                            "None"
+                                                    )
+                                                        setProviderAuthenticationMethod(
+                                                            "ApiKey",
+                                                        );
                                                 }}
                                             >
-                                                <option value="OpenAIChatCompletion">
-                                                    OpenAI Chat Completion
-                                                </option>
-                                                <option value="ClaudeMessages">
-                                                    Claude Messages (Anthropic)
-                                                </option>
-                                                <option value="OpenAICompatible">
+                                                {ENDPOINT_FORMATS[
+                                                    providerEndpointType
+                                                ].map((format) => (
+                                                    <option
+                                                        key={format}
+                                                        value={format}
+                                                    >
+                                                        {format}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                        <div className="form-field">
+                                            <label htmlFor="provider-service">
+                                                {t.models.serviceType}
+                                            </label>
+                                            <select
+                                                id="provider-service"
+                                                className="form-select"
+                                                disabled={savingProvider}
+                                                value={providerEndpointType}
+                                                onChange={(event) => {
+                                                    const endpoint = event
+                                                        .target
+                                                        .value as ModelEndpointType;
+                                                    setProviderEndpointType(
+                                                        endpoint,
+                                                    );
+                                                    if (
+                                                        !ENDPOINT_FORMATS[
+                                                            endpoint
+                                                        ].includes(
+                                                            providerApiFormat,
+                                                        )
+                                                    )
+                                                        setProviderApiFormat(
+                                                            ENDPOINT_FORMATS[
+                                                                endpoint
+                                                            ][0],
+                                                        );
+                                                    if (
+                                                        endpoint !== "Azure" &&
+                                                        (providerAuthenticationMethod ===
+                                                            "AzureCli" ||
+                                                            providerAuthenticationMethod ===
+                                                                "ClientSecret")
+                                                    )
+                                                        setProviderAuthenticationMethod(
+                                                            "ApiKey",
+                                                        );
+                                                    if (
+                                                        endpoint !== "Custom" &&
+                                                        providerAuthenticationMethod ===
+                                                            "None"
+                                                    )
+                                                        setProviderAuthenticationMethod(
+                                                            "ApiKey",
+                                                        );
+                                                }}
+                                            >
+                                                <option value="Custom">
                                                     {t.models.compatible}
                                                 </option>
-                                                <option value="AzureOpenAI">
-                                                    Azure OpenAI
+                                                <option value="OpenAI">
+                                                    OpenAI
+                                                </option>
+                                                <option value="Anthropic">
+                                                    Anthropic
+                                                </option>
+                                                <option value="Google">
+                                                    Google
+                                                </option>
+                                                <option value="Azure">
+                                                    Azure
                                                 </option>
                                             </select>
                                         </div>
                                         <div className="form-field">
                                             <label htmlFor="provider-model">
-                                                {providerType === "AzureOpenAI"
+                                                {providerEndpointType ===
+                                                "Azure"
                                                     ? t.models.deployment
                                                     : t.models.model}
                                             </label>
@@ -1520,7 +1606,10 @@ export function SettingsView() {
                                         </div>
                                         <div className="form-field">
                                             <label htmlFor="provider-endpoint">
-                                                {providerType === "AzureOpenAI"
+                                                {providerEndpointType ===
+                                                    "Azure" ||
+                                                providerEndpointType ===
+                                                    "Custom"
                                                     ? t.models.endpoint
                                                     : t.models.optionalEndpoint}
                                             </label>
@@ -1530,8 +1619,8 @@ export function SettingsView() {
                                                 className="form-input"
                                                 value={providerBaseUrl}
                                                 placeholder={
-                                                    providerType ===
-                                                    "AzureOpenAI"
+                                                    providerEndpointType ===
+                                                    "Azure"
                                                         ? "https://resource.openai.azure.com"
                                                         : "http://127.0.0.1:11434/v1"
                                                 }
@@ -1543,7 +1632,7 @@ export function SettingsView() {
                                             />
                                         </div>
                                     </div>
-                                    {providerType === "AzureOpenAI" && (
+                                    {
                                         <div className="form-grid">
                                             <div className="form-field">
                                                 <label htmlFor="provider-authentication">
@@ -1572,43 +1661,64 @@ export function SettingsView() {
                                                     <option value="ApiKey">
                                                         {t.models.apiKey}
                                                     </option>
-                                                    <option value="AzureCli">
-                                                        {t.models.azureCli}
-                                                    </option>
-                                                    <option value="ClientSecret">
-                                                        {
-                                                            t.models
-                                                                .clientSecretAuth
-                                                        }
-                                                    </option>
+                                                    {providerEndpointType ===
+                                                        "Azure" && (
+                                                        <option value="AzureCli">
+                                                            {t.models.azureCli}
+                                                        </option>
+                                                    )}
+                                                    {providerEndpointType ===
+                                                        "Azure" && (
+                                                        <option value="ClientSecret">
+                                                            {
+                                                                t.models
+                                                                    .clientSecretAuth
+                                                            }
+                                                        </option>
+                                                    )}
+                                                    {providerEndpointType ===
+                                                        "Custom" &&
+                                                        providerApiFormat !==
+                                                            "GeminiGenerateContent" && (
+                                                            <option value="None">
+                                                                {
+                                                                    t.models
+                                                                        .noAuthentication
+                                                                }
+                                                            </option>
+                                                        )}
                                                 </select>
                                             </div>
-                                            {providerAuthenticationMethod !==
-                                                "ApiKey" && (
-                                                <div className="form-field">
-                                                    <label htmlFor="provider-tenant">
-                                                        {providerAuthenticationMethod ===
-                                                        "AzureCli"
-                                                            ? t.models
-                                                                  .optionalTenant
-                                                            : t.models.tenant}
-                                                    </label>
-                                                    <input
-                                                        id="provider-tenant"
-                                                        className="form-input"
-                                                        value={providerTenantId}
-                                                        disabled={
-                                                            savingProvider
-                                                        }
-                                                        onChange={(event) =>
-                                                            setProviderTenantId(
-                                                                event.target
-                                                                    .value,
-                                                            )
-                                                        }
-                                                    />
-                                                </div>
-                                            )}
+                                            {providerEndpointType === "Azure" &&
+                                                providerAuthenticationMethod !==
+                                                    "ApiKey" && (
+                                                    <div className="form-field">
+                                                        <label htmlFor="provider-tenant">
+                                                            {providerAuthenticationMethod ===
+                                                            "AzureCli"
+                                                                ? t.models
+                                                                      .optionalTenant
+                                                                : t.models
+                                                                      .tenant}
+                                                        </label>
+                                                        <input
+                                                            id="provider-tenant"
+                                                            className="form-input"
+                                                            value={
+                                                                providerTenantId
+                                                            }
+                                                            disabled={
+                                                                savingProvider
+                                                            }
+                                                            onChange={(event) =>
+                                                                setProviderTenantId(
+                                                                    event.target
+                                                                        .value,
+                                                                )
+                                                            }
+                                                        />
+                                                    </div>
+                                                )}
                                             {providerAuthenticationMethod ===
                                                 "AzureCli" && (
                                                 <div className="form-field">
@@ -1659,9 +1769,11 @@ export function SettingsView() {
                                                 </div>
                                             )}
                                         </div>
-                                    )}
-                                    {providerAuthenticationMethod !==
-                                        "AzureCli" && (
+                                    }
+                                    {(providerAuthenticationMethod ===
+                                        "ApiKey" ||
+                                        providerAuthenticationMethod ===
+                                            "ClientSecret") && (
                                         <div className="form-field">
                                             <label htmlFor="provider-secret">
                                                 {providerAuthenticationMethod ===
@@ -1712,9 +1824,10 @@ export function SettingsView() {
                                                 {p.name} · {p.defaultModel}
                                             </h4>
                                             <p>
-                                                {typeof p.type === "number"
-                                                    ? PROVIDER_TYPES[p.type]
-                                                    : p.type}
+                                                {typeof p.apiFormat === "number"
+                                                    ? API_FORMATS[p.apiFormat]
+                                                    : p.apiFormat}
+                                                {` · ${typeof p.endpointType === "number" ? ENDPOINT_TYPES[p.endpointType] : p.endpointType}`}
                                                 {` · ${typeof p.authenticationMethod === "number" ? AUTHENTICATION_METHODS[p.authenticationMethod] : p.authenticationMethod}`}
                                                 {p.baseUrl
                                                     ? ` · ${p.baseUrl}`

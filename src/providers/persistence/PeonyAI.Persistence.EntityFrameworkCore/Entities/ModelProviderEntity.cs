@@ -16,7 +16,11 @@ internal sealed class ModelProviderEntity
 
     /// <summary>获取或设置模型提供方使用的协议类型。</summary>
     [Comment("协议类型")]
-    public ModelProviderType ProviderKind { get; set; }
+    public ModelApiFormat ApiFormat { get; set; }
+
+    /// <summary>获取或设置服务端点类型。</summary>
+    [Comment("服务端点类型")]
+    public ModelEndpointType EndpointType { get; set; }
 
     /// <summary>获取或设置服务端点；未指定时为 <see langword="null"/>。</summary>
     [Comment("服务端点")]
@@ -36,7 +40,7 @@ internal sealed class ModelProviderEntity
 
     /// <summary>获取或设置连接模型提供方时使用的认证方式。</summary>
     [Comment("认证方式")]
-    public ModelAuthenticationMethod AuthenticationKind { get; set; }
+    public ModelAuthenticationMethod AuthenticationMethod { get; set; }
 
     /// <summary>获取或设置用于认证的 Entra ID 租户标识；未指定时为 <see langword="null"/>。</summary>
     [Comment("Entra ID 租户标识")]

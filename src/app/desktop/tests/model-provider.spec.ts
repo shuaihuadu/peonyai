@@ -308,15 +308,16 @@ test("model providers and default agent save, edit and reload through real Elect
             .getByRole("button", { name: "模型与密钥", exact: true })
             .click();
         const cases = [
-            ["OpenAIChatCompletion", "ApiKey"],
-            ["ClaudeMessages", "ApiKey"],
-            ["OpenAICompatible", "ApiKey"],
-            ["AzureOpenAI", "ApiKey"],
-            ["AzureOpenAI", "AzureCli"],
-            ["AzureOpenAI", "ClientSecret"],
+            ["OpenAIChatCompletions", "Custom", "None"],
+            ["OpenAIResponses", "OpenAI", "ApiKey"],
+            ["AnthropicMessages", "Anthropic", "ApiKey"],
+            ["GeminiGenerateContent", "Google", "ApiKey"],
+            ["AnthropicMessages", "Azure", "ApiKey"],
+            ["OpenAIResponses", "Azure", "AzureCli"],
+            ["OpenAIChatCompletions", "Azure", "ClientSecret"],
         ];
-        for (const [type, authenticationMethod] of cases) {
-            const name = `${type}-${authenticationMethod}`;
+        for (const [apiFormat, endpointType, authenticationMethod] of cases) {
+            const name = `${apiFormat}-${endpointType}-${authenticationMethod}`;
             const deployment =
                 authenticationMethod === "AzureCli"
                     ? azureDeployment
@@ -329,9 +330,18 @@ test("model providers and default agent save, edit and reload through real Elect
                 .getByRole("button", { name: "+ 添加模型提供方", exact: true })
                 .click();
             await page.locator("#provider-name").fill(name);
-            await page.locator("#provider-type").selectOption(type);
+            await page.locator("#provider-service").selectOption(endpointType);
+            await page.locator("#provider-type").selectOption(apiFormat);
+            await page
+                .locator("#provider-authentication")
+                .selectOption(authenticationMethod);
             await page.locator("#provider-model").fill(deployment);
-            if (type === "AzureOpenAI") {
+            if (endpointType === "Custom") {
+                await page
+                    .locator("#provider-endpoint")
+                    .fill("http://127.0.0.1:11434/v1");
+            }
+            if (endpointType === "Azure") {
                 await page.locator("#provider-endpoint").fill(azureEndpoint);
                 await page
                     .locator("#provider-authentication")
@@ -354,7 +364,10 @@ test("model providers and default agent save, edit and reload through real Elect
                         .fill("22222222-2222-2222-2222-222222222222");
                 }
             }
-            if (authenticationMethod !== "AzureCli") {
+            if (
+                authenticationMethod === "ApiKey" ||
+                authenticationMethod === "ClientSecret"
+            ) {
                 await page.locator("#provider-secret").fill(secret);
             }
             const creation = page.waitForResponse(
@@ -370,9 +383,11 @@ test("model providers and default agent save, edit and reload through real Elect
             const provider = await createdResponse.json();
             expect(provider).toMatchObject({
                 name,
-                type,
+                apiFormat,
+                endpointType,
                 authenticationMethod,
             });
+            expect(provider).not.toHaveProperty("type");
             expect(provider).not.toHaveProperty("kind");
             expect(provider).not.toHaveProperty("authenticationKind");
             await expect(page.locator("#provider-name")).toHaveCount(0);
@@ -385,13 +400,16 @@ test("model providers and default agent save, edit and reload through real Elect
             await row
                 .getByRole("button", { name: "编辑", exact: true })
                 .click();
-            await expect(page.locator("#provider-type")).toHaveValue(type);
+            await expect(page.locator("#provider-type")).toHaveValue(apiFormat);
+            await expect(page.locator("#provider-service")).toHaveValue(
+                endpointType,
+            );
             await expect(page.locator("#provider-name")).toHaveValue(name);
             await expect(page.locator("#provider-model")).toHaveValue(
                 deployment,
             );
             await expect(page.locator(".pref-row")).toHaveCount(0);
-            if (type === "AzureOpenAI") {
+            if (endpointType === "Azure") {
                 await expect(page.locator("#provider-endpoint")).toHaveValue(
                     azureEndpoint,
                 );
@@ -417,6 +435,16 @@ test("model providers and default agent save, edit and reload through real Elect
                 }
             }
             await page.locator("#provider-model").fill(updatedDeployment);
+            const updatedFormat =
+                endpointType === "OpenAI" ? "OpenAIChatCompletions" : apiFormat;
+            await page.locator("#provider-type").selectOption(updatedFormat);
+            if (endpointType === "Azure" && apiFormat === "AnthropicMessages") {
+                await page.screenshot({
+                    path: test
+                        .info()
+                        .outputPath("azure-anthropic-model-editor.png"),
+                });
+            }
             const update = page.waitForResponse(
                 (response) =>
                     response.url() ===
@@ -426,7 +454,13 @@ test("model providers and default agent save, edit and reload through real Elect
             await page
                 .getByRole("button", { name: "保存", exact: true })
                 .click();
-            expect((await update).status()).toBe(200);
+            const updatedResponse = await update;
+            expect(updatedResponse.status()).toBe(200);
+            expect(await updatedResponse.json()).toMatchObject({
+                apiFormat: updatedFormat,
+                endpointType,
+                authenticationMethod,
+            });
             await expect(page.locator("#provider-name")).toHaveCount(0);
             if (liveAzureCli && authenticationMethod === "AzureCli") {
                 const cliRow = page.locator(".pref-row").filter({
@@ -472,9 +506,12 @@ test("model providers and default agent save, edit and reload through real Elect
                     .click();
                 const rejected = await (await rejectedConnection).json();
                 expect(rejected.success).toBe(false);
-                expect(rejected.message).toContain("tenant");
+                expect(rejected.message).not.toContain(secret);
             }
-            if (authenticationMethod !== "AzureCli") {
+            if (
+                authenticationMethod === "ApiKey" ||
+                authenticationMethod === "ClientSecret"
+            ) {
                 const preserved = await page.evaluate(async (id) => {
                     const secrets = await window.peonyai!.loadAllSecrets();
                     return (
@@ -490,14 +527,14 @@ test("model providers and default agent save, edit and reload through real Elect
         await page
             .getByRole("button", { name: "模型与密钥", exact: true })
             .click();
-        for (const [type, authenticationMethod] of cases) {
+        for (const [apiFormat, endpointType, authenticationMethod] of cases) {
             const deployment =
                 liveAzureCli && authenticationMethod === "AzureCli"
                     ? azureDeployment
                     : "updated-deployment";
             await expect(
                 page.getByRole("heading", {
-                    name: `${type}-${authenticationMethod} · ${deployment}`,
+                    name: `${apiFormat}-${endpointType}-${authenticationMethod} · ${deployment}`,
                     exact: true,
                 }),
             ).toBeVisible();

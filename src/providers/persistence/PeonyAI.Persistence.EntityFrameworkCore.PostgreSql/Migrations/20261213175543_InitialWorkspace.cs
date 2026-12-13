@@ -5,7 +5,7 @@
 namespace PeonyAI.Persistence.EntityFrameworkCore.PostgreSql.Migrations;
 
 /// <inheritdoc />
-public partial class _20261210084556_InitialWorkspace : Migration
+public partial class _20261213175543_InitialWorkspace : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -19,7 +19,7 @@ public partial class _20261210084556_InitialWorkspace : Migration
             },
             constraints: table =>
             {
-                table.PrimaryKey("PK_app_settings", x => x.key);
+                table.PrimaryKey("pk_app_settings", x => x.key);
             },
             comment: "应用设置");
 
@@ -39,7 +39,7 @@ public partial class _20261210084556_InitialWorkspace : Migration
             },
             constraints: table =>
             {
-                table.PrimaryKey("PK_custom_agents", x => x.id);
+                table.PrimaryKey("pk_custom_agents", x => x.id);
             },
             comment: "用户自定义智能体");
 
@@ -55,7 +55,7 @@ public partial class _20261210084556_InitialWorkspace : Migration
             },
             constraints: table =>
             {
-                table.PrimaryKey("PK_folders", x => x.id);
+                table.PrimaryKey("pk_folders", x => x.id);
             },
             comment: "绑定的本机文件夹");
 
@@ -72,7 +72,7 @@ public partial class _20261210084556_InitialWorkspace : Migration
             },
             constraints: table =>
             {
-                table.PrimaryKey("PK_mcp_servers", x => x.id);
+                table.PrimaryKey("pk_mcp_servers", x => x.id);
             },
             comment: "MCP 服务配置");
 
@@ -82,19 +82,20 @@ public partial class _20261210084556_InitialWorkspace : Migration
             {
                 id = table.Column<string>(type: "text", nullable: false, comment: "提供方标识"),
                 name = table.Column<string>(type: "text", nullable: false, comment: "展示名称"),
-                provider_kind = table.Column<string>(type: "text", nullable: false, comment: "协议类型"),
+                api_format = table.Column<string>(type: "text", nullable: false, comment: "协议类型"),
+                endpoint_type = table.Column<string>(type: "text", nullable: false, comment: "服务端点类型"),
                 base_url = table.Column<string>(type: "text", nullable: true, comment: "服务端点"),
                 default_model = table.Column<string>(type: "text", nullable: false, comment: "默认模型"),
                 enabled = table.Column<bool>(type: "boolean", nullable: false, comment: "是否启用"),
                 updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false, comment: "更新时间"),
-                authentication_kind = table.Column<string>(type: "text", nullable: false, defaultValue: "ApiKey", comment: "认证方式"),
+                authentication_method = table.Column<string>(type: "text", nullable: false, comment: "认证方式"),
                 tenant_id = table.Column<string>(type: "text", nullable: true, comment: "Entra ID 租户标识"),
                 subscription_id = table.Column<string>(type: "text", nullable: true, comment: "Azure CLI 订阅标识"),
                 client_id = table.Column<string>(type: "text", nullable: true, comment: "Entra ID 应用标识")
             },
             constraints: table =>
             {
-                table.PrimaryKey("PK_model_providers", x => x.id);
+                table.PrimaryKey("pk_model_providers", x => x.id);
             },
             comment: "模型提供方配置，不含密钥");
 
@@ -112,7 +113,7 @@ public partial class _20261210084556_InitialWorkspace : Migration
             },
             constraints: table =>
             {
-                table.PrimaryKey("PK_profiles", x => x.id);
+                table.PrimaryKey("pk_profiles", x => x.id);
             },
             comment: "本机用户资料");
 
@@ -133,7 +134,7 @@ public partial class _20261210084556_InitialWorkspace : Migration
             },
             constraints: table =>
             {
-                table.PrimaryKey("PK_schedules", x => x.id);
+                table.PrimaryKey("pk_schedules", x => x.id);
             },
             comment: "定时任务计划");
 
@@ -149,7 +150,7 @@ public partial class _20261210084556_InitialWorkspace : Migration
             },
             constraints: table =>
             {
-                table.PrimaryKey("PK_skill_paths", x => x.id);
+                table.PrimaryKey("pk_skill_paths", x => x.id);
             },
             comment: "技能目录配置");
 
@@ -169,9 +170,9 @@ public partial class _20261210084556_InitialWorkspace : Migration
             },
             constraints: table =>
             {
-                table.PrimaryKey("PK_tasks", x => x.id);
+                table.PrimaryKey("pk_tasks", x => x.id);
                 table.ForeignKey(
-                    name: "FK_tasks_folders_folder_id",
+                    name: "fk_tasks_folders_folder_id",
                     column: x => x.folder_id,
                     principalTable: "folders",
                     principalColumn: "id",
@@ -191,9 +192,9 @@ public partial class _20261210084556_InitialWorkspace : Migration
             },
             constraints: table =>
             {
-                table.PrimaryKey("PK_schedule_runs", x => x.id);
+                table.PrimaryKey("pk_schedule_runs", x => x.id);
                 table.ForeignKey(
-                    name: "FK_schedule_runs_schedules_schedule_id",
+                    name: "fk_schedule_runs_schedules_schedule_id",
                     column: x => x.schedule_id,
                     principalTable: "schedules",
                     principalColumn: "id",
@@ -215,9 +216,9 @@ public partial class _20261210084556_InitialWorkspace : Migration
             },
             constraints: table =>
             {
-                table.PrimaryKey("PK_approvals", x => x.id);
+                table.PrimaryKey("pk_approvals", x => x.id);
                 table.ForeignKey(
-                    name: "FK_approvals_tasks_task_id",
+                    name: "fk_approvals_tasks_task_id",
                     column: x => x.task_id,
                     principalTable: "tasks",
                     principalColumn: "id",
@@ -240,9 +241,9 @@ public partial class _20261210084556_InitialWorkspace : Migration
             },
             constraints: table =>
             {
-                table.PrimaryKey("PK_file_changes", x => x.id);
+                table.PrimaryKey("pk_file_changes", x => x.id);
                 table.ForeignKey(
-                    name: "FK_file_changes_tasks_task_id",
+                    name: "fk_file_changes_tasks_task_id",
                     column: x => x.task_id,
                     principalTable: "tasks",
                     principalColumn: "id",
@@ -263,9 +264,9 @@ public partial class _20261210084556_InitialWorkspace : Migration
             },
             constraints: table =>
             {
-                table.PrimaryKey("PK_task_events", x => x.seq);
+                table.PrimaryKey("pk_task_events", x => x.seq);
                 table.ForeignKey(
-                    name: "FK_task_events_tasks_task_id",
+                    name: "fk_task_events_tasks_task_id",
                     column: x => x.task_id,
                     principalTable: "tasks",
                     principalColumn: "id",
@@ -274,39 +275,39 @@ public partial class _20261210084556_InitialWorkspace : Migration
             comment: "任务流式事件");
 
         migrationBuilder.CreateIndex(
-            name: "IX_approvals_task_id",
+            name: "ix_approvals_task_id",
             table: "approvals",
             column: "task_id");
 
         migrationBuilder.CreateIndex(
-            name: "IX_file_changes_task_id",
+            name: "ix_file_changes_task_id",
             table: "file_changes",
             column: "task_id");
 
         migrationBuilder.CreateIndex(
-            name: "IX_folders_path",
+            name: "ix_folders_path",
             table: "folders",
             column: "path",
             unique: true);
 
         migrationBuilder.CreateIndex(
-            name: "IX_schedule_runs_schedule_id",
+            name: "ix_schedule_runs_schedule_id",
             table: "schedule_runs",
             column: "schedule_id");
 
         migrationBuilder.CreateIndex(
-            name: "IX_skill_paths_path",
+            name: "ix_skill_paths_path",
             table: "skill_paths",
             column: "path",
             unique: true);
 
         migrationBuilder.CreateIndex(
-            name: "ix_task_events_task_seq",
+            name: "ix_task_events_task_id_seq",
             table: "task_events",
             columns: new[] { "task_id", "seq" });
 
         migrationBuilder.CreateIndex(
-            name: "IX_tasks_folder_id",
+            name: "ix_tasks_folder_id",
             table: "tasks",
             column: "folder_id");
     }

@@ -341,7 +341,7 @@ public sealed class WebApiIntegrationTests
     public async Task Actions_PreserveRouteIdsEnumsLocationsAndOptionalBodiesAsync()
     {
         // Arrange
-        ModelProviderConfig provider = new("", "Test", ModelProviderType.OpenAICompatible, "http://127.0.0.1:1", "test", false, DateTimeOffset.UtcNow);
+        ModelProviderConfig provider = new("", "Test", ModelApiFormat.OpenAIChatCompletions, "http://127.0.0.1:1", "test", false, DateTimeOffset.UtcNow);
 
         // Act
         using HttpResponseMessage createdProvider = await this._client.PostAsJsonAsync("/api/models/providers", provider).ConfigureAwait(false);
@@ -361,8 +361,8 @@ public sealed class WebApiIntegrationTests
         StringAssert.StartsWith(savedProvider.Id, "provider-");
         using JsonDocument updatedJson = JsonDocument.Parse(await updatedProvider.Content.ReadAsStringAsync().ConfigureAwait(false));
         Assert.AreEqual(savedProvider.Id, updatedJson.RootElement.GetProperty("id").GetString());
-        Assert.AreEqual(JsonValueKind.String, updatedJson.RootElement.GetProperty("type").ValueKind);
-        Assert.AreEqual(provider.Type.ToString(), updatedJson.RootElement.GetProperty("type").GetString());
+        Assert.AreEqual(JsonValueKind.String, updatedJson.RootElement.GetProperty("apiFormat").ValueKind);
+        Assert.AreEqual(provider.ApiFormat.ToString(), updatedJson.RootElement.GetProperty("apiFormat").GetString());
         Assert.AreEqual(HttpStatusCode.Created, createdFolder.StatusCode);
         Assert.AreEqual($"/api/folders/{folder.Id}", createdFolder.Headers.Location?.OriginalString);
         Assert.AreEqual(HttpStatusCode.Accepted, createdTask.StatusCode);
@@ -377,8 +377,11 @@ public sealed class WebApiIntegrationTests
     public async Task AzureModels_ValidateConfigurationAndKeepSecretsOutOfResponsesAsync()
     {
         // Arrange
-        ModelProviderConfig provider = new("", "Azure", ModelProviderType.AzureOpenAI,
-            "https://resource.openai.azure.com", "deployment", false, DateTimeOffset.UtcNow);
+        ModelProviderConfig provider = new("", "Azure", ModelApiFormat.OpenAIResponses,
+            "https://resource.openai.azure.com", "deployment", false, DateTimeOffset.UtcNow)
+        {
+            EndpointType = ModelEndpointType.Azure,
+        };
 
         // Act
         using HttpResponseMessage created = await this._client.PostAsJsonAsync("/api/models/providers", provider).ConfigureAwait(false);
@@ -428,13 +431,14 @@ public sealed class WebApiIntegrationTests
     }
 
     [TestMethod]
-    [DataRow(ModelProviderType.OpenAIChatCompletion, ModelAuthenticationMethod.ApiKey)]
-    [DataRow(ModelProviderType.ClaudeMessages, ModelAuthenticationMethod.ApiKey)]
-    [DataRow(ModelProviderType.OpenAICompatible, ModelAuthenticationMethod.ApiKey)]
-    [DataRow(ModelProviderType.AzureOpenAI, ModelAuthenticationMethod.ApiKey)]
-    [DataRow(ModelProviderType.AzureOpenAI, ModelAuthenticationMethod.AzureCli)]
-    [DataRow(ModelProviderType.AzureOpenAI, ModelAuthenticationMethod.ClientSecret)]
-    public async Task ModelProviders_AcceptStringEnumsWithSemanticJsonFieldNamesAsync(ModelProviderType providerType, ModelAuthenticationMethod authenticationMethod)
+    [DataRow(ModelApiFormat.OpenAIChatCompletions, ModelEndpointType.OpenAI, ModelAuthenticationMethod.ApiKey)]
+    [DataRow(ModelApiFormat.OpenAIResponses, ModelEndpointType.OpenAI, ModelAuthenticationMethod.ApiKey)]
+    [DataRow(ModelApiFormat.AnthropicMessages, ModelEndpointType.Anthropic, ModelAuthenticationMethod.ApiKey)]
+    [DataRow(ModelApiFormat.GeminiGenerateContent, ModelEndpointType.Google, ModelAuthenticationMethod.ApiKey)]
+    [DataRow(ModelApiFormat.OpenAIChatCompletions, ModelEndpointType.Custom, ModelAuthenticationMethod.None)]
+    [DataRow(ModelApiFormat.OpenAIResponses, ModelEndpointType.Azure, ModelAuthenticationMethod.AzureCli)]
+    [DataRow(ModelApiFormat.AnthropicMessages, ModelEndpointType.Azure, ModelAuthenticationMethod.ClientSecret)]
+    public async Task ModelProviders_AcceptStringEnumsWithSemanticJsonFieldNamesAsync(ModelApiFormat providerType, ModelEndpointType endpointType, ModelAuthenticationMethod authenticationMethod)
     {
         // Arrange
         bool usesClientSecret = authenticationMethod == ModelAuthenticationMethod.ClientSecret;
@@ -443,7 +447,8 @@ public sealed class WebApiIntegrationTests
         {
             id = string.Empty,
             name = "String enums",
-            type = providerType.ToString(),
+            apiFormat = providerType.ToString(),
+            endpointType = endpointType.ToString(),
             authenticationMethod = authenticationMethod.ToString(),
             baseUrl = "https://resource.openai.azure.com",
             defaultModel = "deployment",
@@ -463,17 +468,19 @@ public sealed class WebApiIntegrationTests
         using HttpResponseMessage listed = await this._client.GetAsync("/api/models/providers").ConfigureAwait(false);
 
         // Assert
-        Assert.AreEqual(providerType, saved.Type);
+        Assert.AreEqual(providerType, saved.ApiFormat);
+        Assert.AreEqual(endpointType, saved.EndpointType);
         Assert.AreEqual(authenticationMethod, saved.AuthenticationMethod);
         Assert.AreEqual(usesAzureCli ? "33333333-3333-3333-3333-333333333333" : null, saved.SubscriptionId);
         Assert.AreEqual(HttpStatusCode.OK, updated.StatusCode);
         using JsonDocument response = JsonDocument.Parse(await updated.Content.ReadAsStringAsync().ConfigureAwait(false));
-        Assert.AreEqual(providerType.ToString(), response.RootElement.GetProperty("type").GetString());
+        Assert.AreEqual(providerType.ToString(), response.RootElement.GetProperty("apiFormat").GetString());
+        Assert.AreEqual(endpointType.ToString(), response.RootElement.GetProperty("endpointType").GetString());
         Assert.AreEqual(authenticationMethod.ToString(), response.RootElement.GetProperty("authenticationMethod").GetString());
         Assert.IsFalse(response.RootElement.TryGetProperty("kind", out _));
         Assert.IsFalse(response.RootElement.TryGetProperty("authenticationKind", out _));
         using JsonDocument providers = JsonDocument.Parse(await listed.Content.ReadAsStringAsync().ConfigureAwait(false));
-        Assert.AreEqual(providerType.ToString(), providers.RootElement[0].GetProperty("type").GetString());
+        Assert.AreEqual(providerType.ToString(), providers.RootElement[0].GetProperty("apiFormat").GetString());
         Assert.AreEqual(authenticationMethod.ToString(), providers.RootElement[0].GetProperty("authenticationMethod").GetString());
         Assert.AreEqual(saved.SubscriptionId, providers.RootElement[0].GetProperty("subscriptionId").GetString());
     }

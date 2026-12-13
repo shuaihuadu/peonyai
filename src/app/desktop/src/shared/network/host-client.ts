@@ -13,12 +13,22 @@ export class HostRequestError extends Error {
 }
 
 export type ExecutionMode = "PlanOnly" | "AskBeforeEdit" | "AutoHandle";
-export type ModelProviderType =
-    | "OpenAIChatCompletion"
-    | "ClaudeMessages"
-    | "OpenAICompatible"
-    | "AzureOpenAI";
-export type ModelAuthenticationMethod = "ApiKey" | "AzureCli" | "ClientSecret";
+export type ModelApiFormat =
+    | "OpenAIChatCompletions"
+    | "OpenAIResponses"
+    | "AnthropicMessages"
+    | "GeminiGenerateContent";
+export type ModelEndpointType =
+    | "Custom"
+    | "OpenAI"
+    | "Anthropic"
+    | "Google"
+    | "Azure";
+export type ModelAuthenticationMethod =
+    | "ApiKey"
+    | "AzureCli"
+    | "ClientSecret"
+    | "None";
 export type AgentOrigin = "Builtin" | "External";
 export type McpTransportType = "Stdio" | "Http";
 export type ApprovalAction = "AllowOnce" | "AllowSession" | "Deny";
@@ -114,7 +124,8 @@ export interface UserProfile {
 export interface ModelProviderConfig {
     id: string;
     name: string;
-    type: ModelProviderType | number;
+    apiFormat: ModelApiFormat | number;
+    endpointType: ModelEndpointType | number;
     authenticationMethod: ModelAuthenticationMethod | number;
     tenantId: string | null;
     subscriptionId?: string | null;

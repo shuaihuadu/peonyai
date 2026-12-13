@@ -8,7 +8,7 @@ authors:
     role: agent
 reviewers: []
 created: 2026-12-05
-updated: 2026-12-11
+updated: 2026-12-14
 ---
 
 <!-- markdownlint-disable MD025 -->
@@ -36,7 +36,7 @@ flowchart TB
       Api["PeonyAI.Api: 本地 HTTP + SSE 服务<br/>127.0.0.1 随机端口 + 启动 Token"]
       Orchestrator["PeonyAI 核心类库<br/>任务编排 / 审批代理 / FileGuard 备份 / 定时调度 / Skill 扫描 / MCP 客户端 / 内置 Tools"]
         Store["SQLite (peonyai.db, WAL) + 本地文件备份"]
-        Models["模型 Provider 层<br/>OpenAI Chat Completion / Claude Messages / OpenAI 兼容端点"]
+        Models["模型 Provider 层<br/>Chat Completions / Responses / Messages / Gemini<br/>独立端点规则与认证策略"]
         Abs["PeonyAI.Abstractions<br/>IAgentAdapter / AgentRunEvent / IApprovalBroker / IBuiltInTool"]
         Maf["默认内置 Peony Agent + 自定义 Agent<br/>Microsoft Agent Framework (MAF)"]
     end
@@ -103,12 +103,14 @@ src/webapi/
 
 ### 3.2 多模型 Provider 接入层
 
-基于 `Microsoft.Extensions.AI.IChatClient` 统一屏蔽不同协议差异，内置四类核心 Provider 适配：
+基于 `Microsoft.Extensions.AI.IChatClient` 统一屏蔽协议差异，以两组独立策略组合客户端：
 
-- **OpenAI Chat Completion**：直连 OpenAI 官方 `/v1/chat/completions`。
-- **Claude Messages**：直连 Anthropic 官方 `/v1/messages`（支持原生思考、工具调用与流式增量）。
-- **OpenAI Chat Completion 兼容接口**：支持自定义 `BaseUrl` + `ApiKey` + `ModelId`，覆盖 Ollama、DeepSeek、智谱、Qwen、自建代理网关等所有兼容服务。
-- **Azure OpenAI**：使用独立 Azure SDK 适配器，配置 HTTPS 资源根端点与部署名称，显式选择 API Key、Azure CLI 或 Entra ID 客户端密钥认证；不自动回退到其他凭据来源。
+- **API 格式策略**：`OpenAIChatCompletions`、`OpenAIResponses`、`AnthropicMessages`、`GeminiGenerateContent`，分别复用 OpenAI、Anthropic 与 Google 官方 SDK 的 `AsIChatClient`；支持消息、流式与工具调用，不按模型名称分派。
+- **端点规则**：`Custom`、`OpenAI`、`Anthropic`、`Google`、`Azure`，决定地址、路径和支持组合。OpenAI 可选择 Chat Completions 或 Responses；Azure 可选择这两种格式或 Anthropic Messages，不提供 Azure Gemini。自定义服务须实际兼容所选协议，不能由厂商或模型名推断。
+- **认证策略**：`None`、`ApiKey`、`AzureCli`、`ClientSecret`，独立获取凭据并逐请求、逐重试应用认证。无认证仅允许自定义非 Gemini 服务，不以伪密钥代替；其他厂商签名需按明确规范另行接入。
+- **装配与职责**：现有 DI 显式注册协议、认证策略，`ModelConnectionResolver` 解析连接，`ChatClientFactory` 选择协议并返回由调用者释放的客户端。重复注册、未知策略及非法组合明确失败，不静默回退。`ModelProviderService` 负责连接测试与错误脱敏；SDK 相关策略契约留在核心层。
+
+配置分别保存 `ApiFormat`、`EndpointType`、`AuthenticationMethod`、`DefaultModel` 与 `BaseUrl`。Azure 使用 HTTPS 资源根地址与部署名称，OpenAI 格式使用 `/openai/v1/`，Messages 使用 `/anthropic/v1/messages`；是否支持某模型由实际部署决定。旧模型配置通过增量 EF 迁移明确转换，保留 ID、地址、模型与认证；不能无损表示的新配置会阻止回滚，不重置用户库或安全存储键。
 
 Azure CLI 复用用户已完成的 `az login`，Peony AI 不代登录、不修改默认订阅；Entra ID 客户端密钥使用租户 ID、客户端 ID 与密钥值（不是密钥 ID）。Entra 身份须具备相应 Azure OpenAI 数据面权限，例如 `Cognitive Services OpenAI User`。本轮不支持 Workload Identity、Managed Identity 或 `DefaultAzureCredential`。认证方式、租户 ID 与客户端 ID 可持久化；API Key 与客户端密钥值仅在 Electron 安全存储中加密持久化，在宿主中仅保留进程内副本。安全存储不可用时拒绝保存秘密，不降级为明文或 Base64。
 

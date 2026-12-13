@@ -7,7 +7,8 @@ internal sealed class ModelProviderConfiguration : IEntityTypeConfiguration<Mode
     /// <inheritdoc />
     public void Configure(EntityTypeBuilder<ModelProviderEntity> builder)
     {
-        builder.Property(row => row.ProviderKind).HasConversion<string>();
-        builder.Property(row => row.AuthenticationKind).HasConversion<string>().HasDefaultValue(ModelAuthenticationMethod.ApiKey);
+        builder.Property(row => row.ApiFormat).HasConversion<string>();
+        builder.Property(row => row.EndpointType).HasConversion<string>();
+        builder.Property(row => row.AuthenticationMethod).HasConversion<string>();
     }
 }

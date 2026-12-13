@@ -156,7 +156,7 @@ public sealed class PeonyAgentAdapter(
         try
         {
             errorMessage = null;
-            return chatClientFactory.CreateClient(provider, modelId, useResponses: true);
+            return chatClientFactory.CreateClient(provider, modelId);
         }
         catch (Exception ex)
         {

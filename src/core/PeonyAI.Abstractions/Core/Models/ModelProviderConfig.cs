@@ -7,7 +7,7 @@ namespace PeonyAI;
 /// </summary>
 /// <param name="Id">获取模型提供方唯一标识。</param>
 /// <param name="Name">获取展示名称。</param>
-/// <param name="Type">获取协议类型。</param>
+/// <param name="ApiFormat">获取协议类型。</param>
 /// <param name="BaseUrl">获取自定义服务端点地址。</param>
 /// <param name="DefaultModel">获取默认模型名称。</param>
 /// <param name="Enabled">获取是否启用该提供方。</param>
@@ -15,12 +15,17 @@ namespace PeonyAI;
 public sealed record ModelProviderConfig(
     string Id,
     string Name,
-    ModelProviderType Type,
+    ModelApiFormat ApiFormat,
     string? BaseUrl,
     string DefaultModel,
     bool Enabled,
     DateTimeOffset UpdatedAt)
 {
+    /// <summary>
+    /// 获取端点规则类型。
+    /// </summary>
+    public ModelEndpointType EndpointType { get; init; }
+
     /// <summary>
     /// 获取认证方式。
     /// </summary>

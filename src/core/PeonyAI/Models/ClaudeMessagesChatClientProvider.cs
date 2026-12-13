@@ -11,36 +11,31 @@ public sealed class ClaudeMessagesChatClientProvider(IHttpClientFactory httpClie
     private const string DefaultClaudeBaseUrl = "https://api.anthropic.com";
 
     /// <inheritdoc />
-    public ModelProviderType ProviderType => ModelProviderType.ClaudeMessages;
+    public ModelApiFormat ApiFormat => ModelApiFormat.AnthropicMessages;
 
     /// <inheritdoc />
-    public IChatClient CreateClient(ModelProviderConfig config, string? secret, string modelId, bool useResponses)
+    public IChatClient CreateClient(ModelConnectionContext connection, string modelId)
     {
-        ArgumentNullException.ThrowIfNull(config);
-        if (string.IsNullOrWhiteSpace(secret))
-        {
-            throw new InvalidOperationException("API key is required for Claude Messages provider.");
-        }
-
-        string effectiveBaseUrl = NormalizeAnthropicBaseUrl(config.BaseUrl);
-        HttpClient httpClient = httpClientFactory.CreateClient("claude-messages");
+        HttpClient? httpClient = connection.CreateHttpClient(httpClientFactory, "model-api");
         AnthropicClient? anthropicClient = null;
         try
         {
             anthropicClient = new AnthropicClient
             {
-                ApiKey = secret,
-                BaseUrl = effectiveBaseUrl,
+                ApiKey = null,
+                BaseUrl = connection.Endpoint.AbsoluteUri.TrimEnd('/'),
                 HttpClient = httpClient,
             };
             IChatClient inner = anthropicClient.AsIChatClient(modelId);
-            OwnedChatClient wrapped = new(inner, anthropicClient);
+            OwnedChatClient wrapped = new(inner, anthropicClient, httpClient);
             anthropicClient = null;
+            httpClient = null;
             return wrapped;
         }
         finally
         {
             anthropicClient?.Dispose();
+            httpClient?.Dispose();
         }
     }
 

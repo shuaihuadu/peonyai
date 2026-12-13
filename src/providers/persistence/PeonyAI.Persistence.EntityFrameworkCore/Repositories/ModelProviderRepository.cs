@@ -22,8 +22,8 @@ internal sealed class ModelProviderRepository(IPeonyAIDbContextFactory dbContext
         ModelProviderEntity? existing = await context.Set<ModelProviderEntity>().AsTracking().SingleOrDefaultAsync(row => row.Id == config.Id, cancellationToken).ConfigureAwait(false);
         ModelProviderEntity entity = new()
         {
-            Id = config.Id, Name = config.Name, ProviderKind = config.Type, BaseUrl = config.BaseUrl, DefaultModel = config.DefaultModel,
-            Enabled = config.Enabled, UpdatedAt = DateTimeOffset.UtcNow, AuthenticationKind = config.AuthenticationMethod,
+            Id = config.Id, Name = config.Name, ApiFormat = config.ApiFormat, BaseUrl = config.BaseUrl, DefaultModel = config.DefaultModel,
+            Enabled = config.Enabled, UpdatedAt = DateTimeOffset.UtcNow, AuthenticationMethod = config.AuthenticationMethod, EndpointType = config.EndpointType,
             TenantId = config.TenantId, SubscriptionId = config.SubscriptionId, ClientId = config.ClientId,
         };
         if (existing is null)
@@ -47,9 +47,9 @@ internal sealed class ModelProviderRepository(IPeonyAIDbContextFactory dbContext
     }
 
     private static ModelProviderConfig ToModel(ModelProviderEntity entity) =>
-        new(entity.Id, entity.Name, entity.ProviderKind, entity.BaseUrl, entity.DefaultModel, entity.Enabled, entity.UpdatedAt)
+        new(entity.Id, entity.Name, entity.ApiFormat, entity.BaseUrl, entity.DefaultModel, entity.Enabled, entity.UpdatedAt)
         {
-            AuthenticationMethod = entity.AuthenticationKind, TenantId = entity.TenantId,
+            EndpointType = entity.EndpointType, AuthenticationMethod = entity.AuthenticationMethod, TenantId = entity.TenantId,
             SubscriptionId = entity.SubscriptionId, ClientId = entity.ClientId,
         };
 }

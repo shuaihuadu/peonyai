@@ -8,7 +8,7 @@ authors:
     role: agent
 reviewers: []
 created: 2026-12-05
-updated: 2026-12-11
+updated: 2026-12-14
 ---
 
 <!-- markdownlint-disable MD025 -->
@@ -36,7 +36,9 @@ src/core/PeonyAI.Abstractions/
 │   ├── CustomAgentDefinition.cs
 │   └── ExecutionMode.cs
 ├── Models/
-│   ├── ModelProviderType.cs        # 四类 Provider 与三种显式认证枚举
+│   ├── ModelApiFormat.cs           # 四种 API 格式
+│   ├── ModelEndpointType.cs        # 自定义、OpenAI、Anthropic、Google、Azure
+│   ├── ModelAuthenticationMethod.cs # 四种显式认证方式
 │   └── ModelProviderConfig.cs
 ├── Tools/
 │   ├── IBuiltInToolProvider.cs     # 系统内置 Tools 扩展契约
@@ -108,9 +110,14 @@ src/core/PeonyAI/
 │   ├── PeonyMafAgentAdapter.cs     # 基于 Microsoft.Agents.AI 的 Peony Agent 与自定义 Agent 执行器
 │   └── AgentRegistry.cs            # 汇总内置、自定义与外部 Agent 运行时适配器
 ├── Models/
-│   ├── ChatClientFactory.cs        # 按 ModelProviderType 创建 IChatClient
-│   ├── OpenAIChatClientProvider.cs # OpenAI Chat Completion & OpenAI 兼容接口
-│   └── ClaudeMessagesClient.cs     # Anthropic Claude Messages API
+│   ├── ChatClientFactory.cs        # 从 DI 策略按 ApiFormat 创建 IChatClient
+│   ├── ModelConnectionResolver.cs  # 端点规则与独立认证组合
+│   ├── IModelAuthenticationStrategy.cs # 显式认证策略契约
+│   ├── IChatClientProvider.cs      # 核心内部使用的 SDK 适配契约
+│   ├── OpenAIChatClientProvider.cs # Chat Completions
+│   ├── OpenAIResponsesChatClientProvider.cs # Responses
+│   ├── ClaudeMessagesChatClientProvider.cs # Anthropic Messages
+│   └── GeminiGenerateContentChatClientProvider.cs # Gemini GenerateContent
 ├── Tools/
 │   ├── BuiltInToolRegistry.cs      # 系统内置 Tools 注册与开关管理（保留扩展位）
 │   ├── FileGuardService.cs         # 路径越界校验 + 修改前哈希备份 + 一键恢复原样
@@ -194,6 +201,7 @@ erDiagram
         TEXT id PK
         TEXT name
         TEXT provider_kind
+        INTEGER endpoint_kind
         TEXT authentication_kind
         TEXT tenant_id
         TEXT subscription_id
@@ -305,7 +313,9 @@ erDiagram
 
 另设 `app_settings` 表（`key TEXT PRIMARY KEY, value_json TEXT`）保存界面语言、主题、技能与常用工具开关、外部连接状态；模型元数据保存在 `model_providers`，所有 API Key、客户端密钥值与连接 Token 仅经 Electron `safeStorage` 加密持久化。
 
-`authentication_kind` 为 `ApiKey`、`AzureCli` 或 `ClientSecret`，默认 `ApiKey`；`tenant_id`、`subscription_id` 与 `client_id` 可为空。已有模型表通过检查列并幂等补列升级，不重建或归档模型数据。Azure CLI 可指定租户 ID 和订阅 ID；客户端密钥认证必须指定租户 ID、客户端 ID，并提交密钥值，不接受订阅 ID。其他 Provider 仅支持 API Key。
+`provider_kind` 保留原列名，以字符串保存四种 `ModelApiFormat`；新增整数列 `endpoint_kind` 保存 `ModelEndpointType`。`authentication_kind` 为 `ApiKey`、`AzureCli`、`ClientSecret` 或 `None`，默认 `ApiKey`；`tenant_id`、`subscription_id` 与 `client_id` 可为空。Azure CLI 可指定租户 ID 和订阅 ID；客户端密钥认证必须指定租户 ID、客户端 ID，并提交密钥值，不接受订阅 ID。Entra 认证仅用于 Azure，None 仅用于自定义非 Gemini 服务；其他支持组合使用 API Key。
+
+三种数据库分别使用 CLI 生成的增量 EF 迁移，旧字符串及旧数字字符串按迁移版本转换：OpenAI 官方及 Azure 旧配置变为 Responses，Claude 变为 Messages，兼容接口变为 Chat Completions，并赋予对应端点类型。保留 ID、地址、模型、认证元数据与任务关联，不读取安全存储中的秘密。回滚先拒绝 Gemini、None 或其他旧版本无法无损表示的组合，再恢复旧格式与删除新列；不重建用户库。
 
 秘密沿用 `model:{providerId}` 安全存储键，通过 `PUT /api/models/providers/{id}/secret` 的 `{ "secret": "..." }` 请求写入宿主进程内存，空值清除；响应只返回 `providerId` 与 `hasSecret`，不回显秘密。桌面端启动时恢复加密秘密并同步宿主；切换 Provider 类型、认证方式或 Entra 身份时清除旧凭据并失效 Azure 客户端缓存。Azure CLI 不需要保存秘密。安全存储不可用或 Linux 使用 `basic_text` 后端时拒绝保存，不使用明文降级。
 
@@ -369,7 +379,7 @@ sequenceDiagram
 - **定时任务**（左侧二级菜单 210px + 右侧全页）：
   - `全部计划` / `运行中` / `已暂停` / `执行记录`（支持内联新建定时任务、立即运行、启停与删除）
 - **设置**（左侧二级菜单 210px + 右侧全页）：
-  - `个人资料`（本地用户信息与多身份切换）/ `智能体`（卡片管理 + 双栏自定义 Agent 设计工坊与实时预览）/ `模型与密钥`（OpenAI Chat Completion / Claude Messages / 兼容接口）/ `文件安全`
+    包含 `个人资料`（本地用户信息与多身份切换）、`智能体`（卡片管理 + 双栏自定义 Agent 设计工坊与实时预览）、`模型与密钥`（独立选择 API 格式、服务类型与认证方式）及 `文件安全`。
 
 ## 7. 实施分期
 
@@ -380,6 +390,8 @@ sequenceDiagram
 5. **Phase 5（三平台打包与验收）**：完成 Windows（x64 `.exe`）、Linux（x64 `.AppImage` / `.deb` / `.rpm`）、macOS（arm64 / x64 `.dmg` / `.zip`）自包含打包、核心单元测试与端到端冒烟验证。
 
 ## 8. 决策更新
+
+- **2026-12-14，模型格式与认证独立组合**：以 `ModelApiFormat` 与 `ModelEndpointType` 替代模型配置的旧 `ModelProviderType`，HTTP 字段为 `apiFormat`、`endpointType`、`authenticationMethod`，输出字符串并兼容数字输入，不保留旧 `type` 别名；其他业务的 `type` 字段不变。四种协议策略通过官方 SDK 返回 IChatClient，独立认证策略在每次请求及重试时获取令牌或应用密钥，连接解析器组合端点规则，不按 Claude、DeepSeek 等模型名分派。Azure 支持 Chat Completions、Responses、Messages 的配置组合，不表示所有部署均支持。连接测试及安全错误映射归 ModelProviderService。协议、端点或地址变更保留密钥；认证方式或身份元数据变更清除旧秘密并使认证缓存失效。旧数据库通过增量迁移明确转换，无法无损回退时拒绝回滚。该决策取代下方历史记录中的模型字段和 Azure 专用协议策略设计；验证证据与真实服务缺口见 [实施范围](../04-implementation/model-api-formats/scope.md#7-决策更新)。
 
 - **2026-12-10，领域仓储直接注入**：移除聚合存储层，应用服务只依赖所需仓储，Provider 直接注册公共 CRUD 实现与迁移器。启动初始化由 `DatabaseMigrator` 和官方种子回调负责；健康信息中的数据库位置由 API 配置装配提供，不读取仓储或暴露连接凭据。保留 Upsert 存在性判断和必要原子批量保存；目录规范化、内置技能保护、身份激活与任务初态等业务规则由现有服务负责。
 - **2026-12-10，EF 工作区持久化**：CRUD 统一在 `PeonyAI.Persistence.EntityFrameworkCore`；三个 Provider 提供 options 注入上下文、表名与原生类型映射、设计时工厂及独立迁移。API 默认 SQLite，可通过宿主配置选择 SQL Server/PostgreSQL，在监听前先迁移再初始化缺失种子。切换数据库不自动搬迁数据；旧业务表无 EF 迁移历史时拒绝接管，保留原数据。SQL Server 使用原生 `json`，应用设置的原始 JSON 文本包装为单元素字符串数组以兼容标量；PostgreSQL 使用 `jsonb`。不引入多租户、通用种子贡献者或额外审批持久化契约。配置与迁移操作见 [应用与开发编排](../../src/app/README.md#工作区数据库)。

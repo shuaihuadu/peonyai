@@ -53,6 +53,16 @@ public static class PeonyAIServiceCollectionExtensions
         services.AddSingleton<IExternalProcessRunner>(ExternalProcessRunner.Shared);
         services.AddSingleton<IStdioJsonRpcClientFactory>(StdioJsonRpcClientFactory.Shared);
         services.AddSingleton<IModelSecretStore, InMemoryModelSecretStore>();
+        services.AddHttpClient("model-api").ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        services.AddSingleton<IModelAuthenticationStrategy, NoneModelAuthenticationStrategy>();
+        services.AddSingleton<IModelAuthenticationStrategy, ApiKeyModelAuthenticationStrategy>();
+        services.AddSingleton<IModelAuthenticationStrategy, AzureCliModelAuthenticationStrategy>();
+        services.AddSingleton<IModelAuthenticationStrategy, ClientSecretModelAuthenticationStrategy>();
+        services.AddSingleton<ModelConnectionResolver>();
+        services.AddSingleton<IChatClientProvider, OpenAIChatClientProvider>();
+        services.AddSingleton<IChatClientProvider, OpenAIResponsesChatClientProvider>();
+        services.AddSingleton<IChatClientProvider, ClaudeMessagesChatClientProvider>();
+        services.AddSingleton<IChatClientProvider, GeminiGenerateContentChatClientProvider>();
         services.AddSingleton<ChatClientFactory>();
         services.AddSingleton<ExternalAgentEnvironmentResolver>();
         services.AddSingleton<AnthropicMessagesBridge>();

@@ -35,7 +35,7 @@ public sealed class ModelProviderService(IModelProviderRepository store, IModelS
         IReadOnlyList<ModelProviderConfig> providers = await store.ListModelProvidersAsync(ct).ConfigureAwait(false);
         ModelProviderConfig? previous = providers.FirstOrDefault(provider => string.Equals(provider.Id, id, StringComparison.OrdinalIgnoreCase));
         ModelProviderConfig saved = await store.UpsertModelProviderAsync(config with { Id = id }, ct).ConfigureAwait(false);
-        if (previous is not null && (previous.Type != config.Type || previous.AuthenticationMethod != config.AuthenticationMethod
+        if (previous is not null && (previous.AuthenticationMethod != config.AuthenticationMethod
             || previous.TenantId != config.TenantId || previous.ClientId != config.ClientId || previous.SubscriptionId != config.SubscriptionId))
         {
             secrets.SetSecret(id, null);
@@ -83,6 +83,36 @@ public sealed class ModelProviderService(IModelProviderRepository store, IModelS
     {
         IReadOnlyList<ModelProviderConfig> providers = await store.ListModelProvidersAsync(ct).ConfigureAwait(false);
         ModelProviderConfig? config = providers.FirstOrDefault(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase));
-        return config is null ? null : await factory.TestConnectionAsync(config, ct).ConfigureAwait(false);
+        if (config is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            using IChatClient client = factory.CreateClient(config);
+            ChatResponse response = await client.GetResponseAsync(
+                [new ChatMessage(ChatRole.User, "Reply with OK.")],
+                new ChatOptions { MaxOutputTokens = 16 }, ct).ConfigureAwait(false);
+            return new ModelConnectionTestResult(true, response.Text ?? "OK");
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            string message = ex switch
+            {
+                CredentialUnavailableException => "Azure CLI credentials are unavailable. Sign in with az login.",
+                AuthenticationFailedException => "Authentication failed. Check the configured identity and permissions.",
+                ClientResultException { Status: 401 } => "Authentication was rejected. Check the configured credentials.",
+                ClientResultException { Status: 403 } => "Access was denied. Check permissions and network restrictions.",
+                ClientResultException { Status: 404 } => "Endpoint or model deployment was not found.",
+                InvalidOperationException => "A required model setting or credential is missing.",
+                _ => "Model connection failed. Check the endpoint, model and authentication settings.",
+            };
+            return new ModelConnectionTestResult(false, message);
+        }
     }
 }

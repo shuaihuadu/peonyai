@@ -26,9 +26,9 @@ public sealed class ClaudeCodeEnvironmentStrategy(
         ArgumentNullException.ThrowIfNull(request);
 
         Dictionary<string, string> resolved = new(StringComparer.Ordinal);
-        switch (provider.Type)
+        switch (provider.ApiFormat)
         {
-            case ModelProviderType.ClaudeMessages:
+            case ModelApiFormat.AnthropicMessages when provider.EndpointType != ModelEndpointType.Azure:
             {
                 resolved["ANTHROPIC_BASE_URL"] = ClaudeMessagesChatClientProvider.NormalizeAnthropicBaseUrl(provider.BaseUrl);
                 string? apiKey = secretStore.GetSecret(provider.Id);
@@ -40,9 +40,10 @@ public sealed class ClaudeCodeEnvironmentStrategy(
                 break;
             }
 
-            case ModelProviderType.OpenAIChatCompletion:
-            case ModelProviderType.OpenAICompatible:
-            case ModelProviderType.AzureOpenAI:
+            case ModelApiFormat.OpenAIChatCompletions:
+            case ModelApiFormat.OpenAIResponses:
+            case ModelApiFormat.AnthropicMessages:
+            case ModelApiFormat.GeminiGenerateContent:
             {
                 string hostBase = hostEndpoint.BaseUrl.Trim().TrimEnd('/');
                 resolved["ANTHROPIC_BASE_URL"] = $"{hostBase}/compat/anthropic/{Uri.EscapeDataString(provider.Id)}";
