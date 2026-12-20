@@ -16,6 +16,15 @@ internal sealed class TaskRepository(IPeonyAIDbContextFactory dbContextFactory) 
     }
 
     /// <inheritdoc />
+    public async Task<PagedResult<TaskRecord>> ListTaskPageAsync(int pageNumber, int pageSize, CancellationToken cancellationToken = default)
+    {
+        await using PeonyAIDbContext context = dbContextFactory.Build();
+        return await context.Set<TaskEntity>().AsNoTracking()
+            .OrderByDescending(row => row.UpdatedAt).ThenByDescending(row => row.Id)
+            .GetPagedResultAsync(pageNumber, pageSize, ToModel, cancellationToken: cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
     public async Task<TaskRecord?> GetTaskAsync(Guid taskId, CancellationToken cancellationToken = default)
     {
         await using PeonyAIDbContext context = dbContextFactory.Build();

@@ -15,6 +15,10 @@ public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders
     /// <inheritdoc cref="ITaskRepository.ListTasksAsync" />
     public Task<IReadOnlyList<TaskRecord>> ListAsync(CancellationToken ct) => tasks.ListTasksAsync(ct);
 
+    /// <inheritdoc cref="ITaskRepository.ListTaskPageAsync" />
+    public Task<PagedResult<TaskRecord>> ListPageAsync(int pageNumber, int pageSize, CancellationToken cancellationToken) =>
+        tasks.ListTaskPageAsync(pageNumber, pageSize, cancellationToken);
+
     /// <inheritdoc cref="ITaskRepository.GetTaskAsync" />
     public Task<TaskRecord?> GetAsync(Guid id, CancellationToken ct) => tasks.GetTaskAsync(id, ct);
 

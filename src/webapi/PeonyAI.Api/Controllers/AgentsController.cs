@@ -35,15 +35,8 @@ public sealed class AgentsController(AgentService service) : ControllerBase
     /// <param name="ct">取消令牌。</param>
     /// <returns>保存后的智能体或请求错误。</returns>
     [HttpPost("custom")]
-    public async Task<IActionResult> CreateUserDefinedAsync([FromBody] UserDefinedAgent agent, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(agent.Name))
-        {
-            return this.ErrorResponse(PeonyErrors.AgentNameRequired);
-        }
-
-        return this.Ok(await service.CreateUserDefinedAsync(agent, ct).ConfigureAwait(false));
-    }
+    public Task<IActionResult> CreateUserDefinedAsync([FromBody] UserDefinedAgent agent, CancellationToken ct) =>
+        this.SaveUserDefinedAsync(agent, id: null, ct);
 
     /// <summary>更新用户自定义智能体。</summary>
     /// <param name="id">智能体标识。</param>
@@ -51,8 +44,8 @@ public sealed class AgentsController(AgentService service) : ControllerBase
     /// <param name="ct">取消令牌。</param>
     /// <returns>保存后的智能体。</returns>
     [HttpPut("custom/{id}")]
-    public async Task<IActionResult> UpdateUserDefinedAsync(string id, [FromBody] UserDefinedAgent agent, CancellationToken ct) =>
-        this.Ok(await service.UpdateUserDefinedAsync(id, agent, ct).ConfigureAwait(false));
+    public Task<IActionResult> UpdateUserDefinedAsync(string id, [FromBody] UserDefinedAgent agent, CancellationToken ct) =>
+        this.SaveUserDefinedAsync(agent, id, ct);
 
     /// <summary>删除用户自定义智能体。</summary>
     /// <param name="id">智能体标识。</param>
@@ -61,4 +54,19 @@ public sealed class AgentsController(AgentService service) : ControllerBase
     [HttpDelete("custom/{id}")]
     public async Task<IActionResult> DeleteUserDefinedAsync(string id, CancellationToken ct) =>
         await service.DeleteUserDefinedAsync(id, ct).ConfigureAwait(false) ? this.NoContent() : this.NotFound();
+
+    private async Task<IActionResult> SaveUserDefinedAsync(UserDefinedAgent agent, string? id, CancellationToken ct)
+    {
+        try
+        {
+            UserDefinedAgent saved = await (id is null
+                ? service.CreateUserDefinedAsync(agent, ct)
+                : service.UpdateUserDefinedAsync(id, agent, ct)).ConfigureAwait(false);
+            return this.Ok(saved);
+        }
+        catch (OperationValidationException exception)
+        {
+            return this.ErrorResponse(exception.Error);
+        }
+    }
 }

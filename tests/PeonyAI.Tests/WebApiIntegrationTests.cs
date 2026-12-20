@@ -28,7 +28,9 @@ public sealed class WebApiIntegrationTests
     private HttpClient _client = null!;
 
     [TestInitialize]
-    public async Task InitializeAsync()
+    public Task InitializeAsync() => this.StartHostAsync("Production");
+
+    private async Task StartHostAsync(string environment)
     {
         this._directory = Path.Combine(Path.GetTempPath(), $"peonyai-http-{Guid.NewGuid():N}");
         Directory.CreateDirectory(this._directory);
@@ -46,8 +48,8 @@ public sealed class WebApiIntegrationTests
         startInfo.Environment["PEONYAI_DATA_DIR"] = this._directory;
         startInfo.Environment["PEONYAI_DATABASE_PROVIDER"] = "Sqlite";
         startInfo.Environment["PEONYAI_HOST_TOKEN"] = this._token;
-        startInfo.Environment["DOTNET_ENVIRONMENT"] = "Production";
-        startInfo.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
+        startInfo.Environment["DOTNET_ENVIRONMENT"] = environment;
+        startInfo.Environment["ASPNETCORE_ENVIRONMENT"] = environment;
         startInfo.Environment["Logging__LogLevel__Microsoft.Hosting.Lifetime"] = "Information";
         TaskCompletionSource<Uri> listening = new(TaskCreationOptions.RunContinuationsAsynchronously);
         this._host = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
@@ -114,6 +116,72 @@ public sealed class WebApiIntegrationTests
     }
 
     [TestMethod]
+    public async Task OpenApi_IsAuthenticatedAndDevelopmentOnlyAsync()
+    {
+        // Arrange
+        const string DocumentPath = "/openapi/legacy.json";
+
+        // Act
+        using HttpResponseMessage production = await this._client.GetAsync(DocumentPath).ConfigureAwait(false);
+        await this.CleanupAsync().ConfigureAwait(false);
+        await this.StartHostAsync("Development").ConfigureAwait(false);
+        using HttpClient anonymous = new() { BaseAddress = this._client.BaseAddress };
+        using HttpResponseMessage unauthorized = await anonymous.GetAsync(DocumentPath).ConfigureAwait(false);
+        using HttpResponseMessage development = await this._client.GetAsync(DocumentPath).ConfigureAwait(false);
+        using HttpResponseMessage versioned = await this._client.GetAsync("/openapi/2026-12-20.json").ConfigureAwait(false);
+
+        // Assert
+        Assert.AreEqual(HttpStatusCode.NotFound, production.StatusCode);
+        Assert.AreEqual(HttpStatusCode.Unauthorized, unauthorized.StatusCode);
+        Assert.AreEqual(HttpStatusCode.OK, development.StatusCode);
+        using JsonDocument document = JsonDocument.Parse(await development.Content.ReadAsStringAsync().ConfigureAwait(false));
+        Assert.IsTrue(document.RootElement.GetProperty("paths").TryGetProperty("/api/tasks", out _));
+        Assert.AreEqual(HttpStatusCode.OK, versioned.StatusCode);
+        using JsonDocument versionDocument = JsonDocument.Parse(await versioned.Content.ReadAsStringAsync().ConfigureAwait(false));
+        JsonElement paths = versionDocument.RootElement.GetProperty("paths");
+        JsonElement parameters = paths.GetProperty("/api/tasks").GetProperty("get").GetProperty("parameters");
+        Assert.IsTrue(parameters.EnumerateArray().Any(parameter => parameter.GetProperty("name").GetString() == "api-version"
+            && parameter.GetProperty("required").GetBoolean()));
+        Assert.IsFalse(paths.TryGetProperty("/api/tasks/{id}/events", out _));
+    }
+
+    [TestMethod]
+    public async Task VersionedErrors_ReplaceOnlyEmptyRestErrorsAsync()
+    {
+        // Arrange
+        this._client.DefaultRequestHeaders.Add("api-version", "2026-12-20");
+        this._client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en-US");
+        using StringContent malformedBody = new("{", Encoding.UTF8, "application/json");
+        using StringContent unsupportedBody = new("{}", Encoding.UTF8, "text/plain");
+
+        // Act
+        using HttpResponseMessage invalid = await this._client.PostAsync("/api/tasks", malformedBody).ConfigureAwait(false);
+        using HttpResponseMessage unsupported = await this._client.PostAsync("/api/tasks", unsupportedBody).ConfigureAwait(false);
+        using HttpResponseMessage missing = await this._client.GetAsync($"/api/tasks/{Guid.NewGuid():D}").ConfigureAwait(false);
+        using HttpResponseMessage blankPrompt = await this._client.PostAsJsonAsync("/api/tasks", new { prompt = " " }).ConfigureAwait(false);
+        this._client.DefaultRequestHeaders.Remove("api-version");
+        this._client.DefaultRequestHeaders.Add("api-version", "2026-01-01");
+        using HttpResponseMessage unknownVersion = await this._client.GetAsync("/api/tasks").ConfigureAwait(false);
+
+        // Assert
+        await AssertProblemAsync(invalid, HttpStatusCode.BadRequest, "request.invalid", "Invalid request").ConfigureAwait(false);
+        await AssertProblemAsync(unsupported, HttpStatusCode.UnsupportedMediaType, "request.unsupported_media_type", "Unsupported media type").ConfigureAwait(false);
+        await AssertProblemAsync(missing, HttpStatusCode.NotFound, "resource.not_found", "Resource not found").ConfigureAwait(false);
+        await AssertProblemAsync(blankPrompt, HttpStatusCode.BadRequest, "task.prompt_required", "Missing prompt").ConfigureAwait(false);
+        await AssertProblemAsync(unknownVersion, HttpStatusCode.BadRequest, "api.unsupported_version", "Unsupported API version").ConfigureAwait(false);
+
+        static async Task AssertProblemAsync(HttpResponseMessage response, HttpStatusCode status, string code, string title)
+        {
+            Assert.AreEqual(status, response.StatusCode);
+            Assert.AreEqual("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+            using JsonDocument document = JsonDocument.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
+            Assert.AreEqual((int)status, document.RootElement.GetProperty("status").GetInt32());
+            Assert.AreEqual(code, document.RootElement.GetProperty("code").GetString());
+            Assert.AreEqual(title, document.RootElement.GetProperty("title").GetString());
+        }
+    }
+
+    [TestMethod]
     public async Task Routes_PreserveAuthenticationValidationAndEmptyNotFoundAsync()
     {
         // Arrange
@@ -153,6 +221,8 @@ public sealed class WebApiIntegrationTests
         Assert.AreEqual("application/problem+json", englishPrompt.Content.Headers.ContentType?.MediaType);
         using JsonDocument chineseProblem = JsonDocument.Parse(await blankPrompt.Content.ReadAsStringAsync().ConfigureAwait(false));
         using JsonDocument englishProblem = JsonDocument.Parse(await englishPrompt.Content.ReadAsStringAsync().ConfigureAwait(false));
+        Assert.AreEqual(chineseProblem.RootElement.GetProperty("requestId").GetString(), blankPrompt.Headers.GetValues("X-Request-Id").Single());
+        Assert.AreEqual(chineseProblem.RootElement.GetProperty("traceId").GetString(), blankPrompt.Headers.GetValues("X-Trace-Id").Single());
         Assert.AreEqual("task.prompt_required", chineseProblem.RootElement.GetProperty("code").GetString());
         Assert.AreEqual("task.prompt_required", englishProblem.RootElement.GetProperty("code").GetString());
         Assert.AreEqual("缺少提示词", chineseProblem.RootElement.GetProperty("title").GetString());
@@ -173,6 +243,7 @@ public sealed class WebApiIntegrationTests
         {
             using HttpResponseMessage response = await this._client.GetAsync(route).ConfigureAwait(false);
             Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, route);
+            Assert.IsFalse(string.IsNullOrWhiteSpace(response.Headers.GetValues("X-Request-Id").Single()), route);
             using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
             Assert.AreEqual(JsonValueKind.Array, body.RootElement.ValueKind, route);
         }
@@ -483,6 +554,79 @@ public sealed class WebApiIntegrationTests
         Assert.AreEqual(providerType.ToString(), providers.RootElement[0].GetProperty("apiFormat").GetString());
         Assert.AreEqual(authenticationMethod.ToString(), providers.RootElement[0].GetProperty("authenticationMethod").GetString());
         Assert.AreEqual(saved.SubscriptionId, providers.RootElement[0].GetProperty("subscriptionId").GetString());
+    }
+
+    [TestMethod]
+    public async Task CustomAgent_CreateAndUpdateRejectBlankNamesWithoutChangingStoredAgentAsync()
+    {
+        // Arrange
+        UserDefinedAgent valid = new() { Name = "Custom agent" };
+        UserDefinedAgent invalid = valid with { Name = " " };
+        const string AgentsPath = "/api/agents/custom";
+        using HttpResponseMessage created = await this._client.PostAsJsonAsync(AgentsPath, valid).ConfigureAwait(false);
+        created.EnsureSuccessStatusCode();
+        UserDefinedAgent? saved = await created.Content.ReadFromJsonAsync<UserDefinedAgent>().ConfigureAwait(false);
+        Assert.IsNotNull(saved);
+
+        // Act
+        using HttpResponseMessage invalidCreate = await this._client.PostAsJsonAsync(AgentsPath, invalid).ConfigureAwait(false);
+        using HttpResponseMessage invalidUpdate = await this._client.PutAsJsonAsync($"{AgentsPath}/{saved.Id}", invalid).ConfigureAwait(false);
+        ServiceCollection services = new();
+        services.AddPeonyAISqliteStorage(Path.Combine(this._directory, "peonyai.db"));
+        using ServiceProvider provider = services.BuildServiceProvider();
+        IReadOnlyList<UserDefinedAgent> agents = await provider.GetRequiredService<IUserDefinedAgentRepository>().ListUserDefinedAgentsAsync().ConfigureAwait(false);
+
+        // Assert
+        Assert.HasCount(1, agents.Where(agent => agent.Id.StartsWith("custom-", StringComparison.Ordinal)));
+        Assert.AreEqual(valid.Name, agents.Single(agent => agent.Id == saved.Id).Name);
+        foreach (HttpResponseMessage response in new[] { invalidCreate, invalidUpdate })
+        {
+            Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.AreEqual("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+            using JsonDocument problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
+            Assert.AreEqual("agent.name_required", problem.RootElement.GetProperty("code").GetString());
+        }
+    }
+
+    [TestMethod]
+    public async Task TaskPage_IsBoundedAndDeterministicWithoutChangingLegacyListAsync()
+    {
+        // Arrange
+        string databasePath = Path.Combine(this._directory, "peonyai.db");
+        ServiceCollection services = new();
+        services.AddPeonyAISqliteStorage(databasePath);
+        using ServiceProvider provider = services.BuildServiceProvider();
+        FolderInfo folder = await provider.GetRequiredService<IFolderRepository>().UpsertFolderAsync(this._directory, "Page").ConfigureAwait(false);
+        ITaskRepository repository = provider.GetRequiredService<ITaskRepository>();
+        TaskRecord firstTask = await repository.CreateTaskAsync(folder.Id, "First task", "peony", AgentExecutionMode.PlanOnly, "queued").ConfigureAwait(false);
+        TaskRecord secondTask = await repository.CreateTaskAsync(folder.Id, "Second task", "peony", AgentExecutionMode.PlanOnly, "queued").ConfigureAwait(false);
+        using (SqliteConnection connection = new(new SqliteConnectionStringBuilder { DataSource = databasePath }.ConnectionString))
+        {
+            await connection.OpenAsync().ConfigureAwait(false);
+            using SqliteCommand command = connection.CreateCommand();
+            command.CommandText = "UPDATE tasks SET updated_at = (SELECT MAX(updated_at) FROM tasks)";
+            await command.ExecuteNonQueryAsync().ConfigureAwait(false);
+        }
+
+        // Act
+        PagedResult<TaskRecord>? first = await this._client.GetFromJsonAsync<PagedResult<TaskRecord>>("/api/tasks/page?pageSize=1", serializerOptions).ConfigureAwait(false);
+        PagedResult<TaskRecord>? second = await this._client.GetFromJsonAsync<PagedResult<TaskRecord>>("/api/tasks/page?pageNumber=2&pageSize=1", serializerOptions).ConfigureAwait(false);
+        PagedResult<TaskRecord>? beyond = await this._client.GetFromJsonAsync<PagedResult<TaskRecord>>("/api/tasks/page?pageNumber=2147483647", serializerOptions).ConfigureAwait(false);
+        TaskRecord[]? legacy = await this._client.GetFromJsonAsync<TaskRecord[]>("/api/tasks", serializerOptions).ConfigureAwait(false);
+        using HttpResponseMessage invalid = await this._client.GetAsync("/api/tasks/page?pageSize=101").ConfigureAwait(false);
+
+        // Assert
+        Assert.IsNotNull(first);
+        Assert.IsNotNull(second);
+        Assert.IsNotNull(beyond);
+        Assert.IsNotNull(legacy);
+        Assert.AreEqual(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.AreEqual(2, first.TotalCount);
+        Assert.IsTrue(first.HasNextPage);
+        Assert.IsFalse(second.HasNextPage);
+        CollectionAssert.AreEqual(new[] { firstTask.Id, secondTask.Id }.OrderDescending().ToArray(), new[] { first.Items.Single().Id, second.Items.Single().Id });
+        Assert.HasCount(0, beyond.Items);
+        Assert.HasCount(2, legacy);
     }
 
     [TestMethod]

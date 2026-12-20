@@ -1,5 +1,7 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
+using System.ComponentModel.DataAnnotations;
+
 namespace PeonyAI.Controllers;
 
 /// <summary>任务管理与事件流接口。</summary>
@@ -13,6 +15,20 @@ public sealed class TasksController(TaskService service) : ControllerBase
     /// <returns>任务列表。</returns>
     [HttpGet]
     public async Task<IActionResult> ListAsync(CancellationToken ct) => this.Ok(await service.ListAsync(ct).ConfigureAwait(false));
+
+    /// <summary>按页列出任务。</summary>
+    /// <param name="pageNumber">从 1 开始的页码。</param>
+    /// <param name="pageSize">每页记录数，最多 100 条。</param>
+    /// <param name="ct">取消令牌。</param>
+    /// <returns>任务及分页信息。</returns>
+    [HttpGet("page")]
+    [ProducesResponseType<PagedResult<TaskRecord>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<PagedResult<TaskRecord>>> ListPageAsync(
+        [FromQuery, Range(1, int.MaxValue)] int pageNumber = 1,
+        [FromQuery, Range(1, 100)] int pageSize = 20,
+        CancellationToken ct = default) =>
+        this.Ok(await service.ListPageAsync(pageNumber, pageSize, ct).ConfigureAwait(false));
 
     /// <summary>获取任务。</summary>
     /// <param name="id">任务标识。</param>

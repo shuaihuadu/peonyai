@@ -36,4 +36,8 @@
   <data name="fallback.invalid_request.detail" xml:space="preserve"><value>Check the request and try again.</value></data>
   <data name="fallback.not_found.title" xml:space="preserve"><value>Resource not found</value></data>
   <data name="fallback.not_found.detail" xml:space="preserve"><value>The requested resource could not be found.</value></data>
+  <data name="api.unsupported_version.title" xml:space="preserve"><value>Unsupported API version</value></data>
+  <data name="api.unsupported_version.detail" xml:space="preserve"><value>Use a supported version or omit the api-version header.</value></data>
+  <data name="request.unsupported_media_type.title" xml:space="preserve"><value>Unsupported media type</value></data>
+  <data name="request.unsupported_media_type.detail" xml:space="preserve"><value>Check the Content-Type header and try again.</value></data>
 </root>

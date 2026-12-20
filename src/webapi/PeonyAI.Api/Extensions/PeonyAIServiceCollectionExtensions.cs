@@ -1,5 +1,7 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
+using Microsoft.OpenApi;
+
 namespace PeonyAI.Api.Extensions;
 
 /// <summary>
@@ -7,6 +9,32 @@ namespace PeonyAI.Api.Extensions;
 /// </summary>
 public static class PeonyAIServiceCollectionExtensions
 {
+    internal const string RestApiVersion = "2026-12-20";
+    internal const string RestApiVersionHeader = "api-version";
+
+    internal static void AddPeonyAIApiDocuments(this IServiceCollection services)
+    {
+        services.AddOpenApi("legacy");
+        services.AddOpenApi(RestApiVersion, options =>
+        {
+            options.ShouldInclude = static description => description.RelativePath?.StartsWith("api/", StringComparison.Ordinal) == true
+                && !description.ActionDescriptor.EndpointMetadata.OfType<SkipRestErrorHandlingAttribute>().Any();
+            options.AddOperationTransformer(static (operation, _, _) =>
+            {
+                operation.Parameters ??= [];
+                operation.Parameters.Add(new OpenApiParameter
+                {
+                    Name = RestApiVersionHeader,
+                    In = ParameterLocation.Header,
+                    Required = true,
+                    Description = $"Send {RestApiVersion} to opt in to this contract.",
+                    Schema = new OpenApiSchema { Type = JsonSchemaType.String },
+                });
+                return Task.CompletedTask;
+            });
+        });
+    }
+
     /// <summary>
     /// 按配置选择 SQLite、SQL Server 或 PostgreSQL 并注册公共 EF 仓储。
     /// </summary>
@@ -33,7 +61,7 @@ public static class PeonyAIServiceCollectionExtensions
     }
 
     /// <summary>
-    /// 注册 Peony AI 核心引擎、模型工厂、执行协调器、文件保护、扩展管理与应用服务。
+    /// 注册 Peony AI 核心服务与本地宿主的 HTTP 协议桥接。
     /// </summary>
     /// <param name="services">服务集合。</param>
     /// <param name="hostEndpoint">本地宿主监听地址与认证令牌。</param>
@@ -42,55 +70,8 @@ public static class PeonyAIServiceCollectionExtensions
     public static IServiceCollection AddPeonyAICore(
         this IServiceCollection services,
         HostRuntimeEndpoint hostEndpoint,
-        string checkpointsRoot)
-    {
-        ArgumentNullException.ThrowIfNull(services);
-        ArgumentNullException.ThrowIfNull(hostEndpoint);
-
-        services.AddSingleton(hostEndpoint);
-        services.AddSingleton(TimeProvider.System);
-        services.AddSingleton<IExecutableLocator>(DefaultExecutableLocator.Shared);
-        services.AddSingleton<IExternalProcessRunner>(ExternalProcessRunner.Shared);
-        services.AddSingleton<IStdioJsonRpcClientFactory>(StdioJsonRpcClientFactory.Shared);
-        services.AddSingleton<IModelSecretStore, InMemoryModelSecretStore>();
-        services.AddHttpClient("model-api").ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
-        services.AddSingleton<IModelAuthenticationStrategy, NoneModelAuthenticationStrategy>();
-        services.AddSingleton<IModelAuthenticationStrategy, ApiKeyModelAuthenticationStrategy>();
-        services.AddSingleton<IModelAuthenticationStrategy, AzureCliModelAuthenticationStrategy>();
-        services.AddSingleton<IModelAuthenticationStrategy, ClientSecretModelAuthenticationStrategy>();
-        services.AddSingleton<ModelConnectionResolver>();
-        services.AddSingleton<IChatClientProvider, OpenAIChatClientProvider>();
-        services.AddSingleton<IChatClientProvider, OpenAIResponsesChatClientProvider>();
-        services.AddSingleton<IChatClientProvider, ClaudeMessagesChatClientProvider>();
-        services.AddSingleton<IChatClientProvider, GeminiGenerateContentChatClientProvider>();
-        services.AddSingleton<ChatClientFactory>();
-        services.AddSingleton<ExternalAgentEnvironmentResolver>();
-        services.AddSingleton<AnthropicMessagesBridge>();
-        services.AddSingleton<FileGuardService>(sp => new FileGuardService(sp.GetRequiredService<IFileChangeRepository>(), checkpointsRoot));
-        services.AddSingleton<IWorkspaceFileGuard>(sp => sp.GetRequiredService<FileGuardService>());
-        services.AddSingleton<IApprovalBroker, InMemoryApprovalBroker>();
-        services.AddSingleton<IApprovalPolicy, DefaultApprovalPolicy>();
-        services.AddSingleton<BuiltInToolRegistry>();
-        services.AddSingleton<SkillDirectoryScanner>();
-        services.AddSingleton<RuntimeEnvironmentService>();
-        services.AddSingleton<McpClientManager>();
-        services.AddSingleton<AgentRegistry>();
-        services.AddSingleton<PeonyAgentFactory>();
-        services.AddSingleton<AgentResolver>();
-        services.AddSingleton<AgentRuntimeInstaller>();
-        services.AddSingleton<TaskExecutionCoordinator>();
-        services.AddSingleton<ScheduleExecutor>();
-        services.AddHostedService<ScheduleRunnerService>();
-
-        services.AddSingleton<AgentService>();
-        services.AddSingleton<ModelProviderService>();
-        services.AddSingleton<WorkspaceService>();
-        services.AddSingleton<TaskService>();
-        services.AddSingleton<SkillService>();
-        services.AddSingleton<McpService>();
-        services.AddSingleton<ScheduleService>();
-        return services;
-    }
+        string checkpointsRoot) => services.AddPeonyAICoreServices(hostEndpoint, checkpointsRoot)
+            .AddSingleton<AnthropicMessagesBridge>();
 
     /// <summary>
     /// 注册内置 Peony Agent 及全部外部运行时适配器。
@@ -153,7 +134,8 @@ public static class PeonyAIServiceCollectionExtensions
             options.AddPolicy("local-electron", policy => policy
                 .WithOrigins("http://localhost:6888", "http://127.0.0.1:6888", "http://127.0.0.1:6800")
                 .AllowAnyHeader()
-                .AllowAnyMethod());
+                .AllowAnyMethod()
+                .WithExposedHeaders("X-Request-Id", "X-Trace-Id"));
         });
 
         return services;

@@ -6,6 +6,10 @@ internal static class ApiProblemDetailsFactory
 {
     private const string ProblemContentType = "application/problem+json";
     private static readonly ResourceManager resources = new("PeonyAI.Api.Resources.ErrorMessages", typeof(ApiProblemDetailsFactory).Assembly);
+    private static readonly ErrorDescriptor invalidRequest = new("request.invalid", ErrorKind.InvalidRequest);
+    private static readonly ErrorDescriptor resourceNotFound = new("resource.not_found", ErrorKind.NotFound);
+    private static readonly ErrorDescriptor unsupportedMediaType = new("request.unsupported_media_type", ErrorKind.InvalidRequest);
+    private static readonly ErrorDescriptor unsupportedVersion = new("api.unsupported_version", ErrorKind.InvalidRequest);
 
     internal static ProblemDetails Create(HttpContext context, ErrorDescriptor error)
     {
@@ -67,10 +71,23 @@ internal static class ApiProblemDetailsFactory
         };
     }
 
-    internal static Task WriteInternalErrorAsync(HttpContext context)
+    internal static Task WriteInternalErrorAsync(HttpContext context) => WriteAsync(context, PeonyErrors.InternalError);
+
+    internal static Task WriteUnsupportedVersionAsync(HttpContext context) => WriteAsync(context, unsupportedVersion);
+
+    internal static Task WriteEmptyRestErrorAsync(HttpContext context) => context.Response.StatusCode switch
     {
-        ProblemDetails problem = Create(context, PeonyErrors.InternalError);
-        context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        StatusCodes.Status400BadRequest => WriteAsync(context, invalidRequest),
+        StatusCodes.Status404NotFound => WriteAsync(context, resourceNotFound),
+        StatusCodes.Status415UnsupportedMediaType => WriteAsync(context, unsupportedMediaType, StatusCodes.Status415UnsupportedMediaType),
+        _ => Task.CompletedTask,
+    };
+
+    private static Task WriteAsync(HttpContext context, ErrorDescriptor error, int? statusCode = null)
+    {
+        ProblemDetails problem = Create(context, error);
+        problem.Status = statusCode ?? problem.Status;
+        context.Response.StatusCode = problem.Status!.Value;
         return context.Response.WriteAsJsonAsync(problem, options: null, contentType: ProblemContentType, cancellationToken: context.RequestAborted);
     }
 }

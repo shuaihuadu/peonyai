@@ -65,7 +65,7 @@ public sealed class AgentService(IUserDefinedAgentRepository store, AgentRegistr
         UserDefinedAgent normalized = string.IsNullOrWhiteSpace(agent.Id)
             ? agent with { Id = $"custom-{Guid.CreateVersion7():N}" }
             : agent;
-        return store.UpsertUserDefinedAgentAsync(normalized, ct);
+        return this.SaveUserDefinedAsync(normalized, ct);
     }
 
     /// <summary>更新用户自定义智能体。</summary>
@@ -74,7 +74,7 @@ public sealed class AgentService(IUserDefinedAgentRepository store, AgentRegistr
     /// <param name="ct">取消令牌。</param>
     /// <returns>保存后的智能体。</returns>
     public Task<UserDefinedAgent> UpdateUserDefinedAsync(string id, UserDefinedAgent agent, CancellationToken ct) =>
-        store.UpsertUserDefinedAgentAsync(agent with { Id = id }, ct);
+        this.SaveUserDefinedAsync(agent with { Id = id }, ct);
 
     /// <summary>删除用户自定义智能体。</summary>
     /// <param name="id">智能体标识。</param>
@@ -82,4 +82,14 @@ public sealed class AgentService(IUserDefinedAgentRepository store, AgentRegistr
     /// <returns>是否已删除。</returns>
     public Task<bool> DeleteUserDefinedAsync(string id, CancellationToken ct) =>
         string.Equals(id, "peony-agent", StringComparison.OrdinalIgnoreCase) ? Task.FromResult(false) : store.DeleteUserDefinedAgentAsync(id, ct);
+
+    private Task<UserDefinedAgent> SaveUserDefinedAsync(UserDefinedAgent agent, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(agent.Name))
+        {
+            throw new OperationValidationException(PeonyErrors.AgentNameRequired, "The agent name is required.", nameof(agent));
+        }
+
+        return store.UpsertUserDefinedAgentAsync(agent, ct);
+    }
 }

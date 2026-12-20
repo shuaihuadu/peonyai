@@ -10,6 +10,13 @@ public interface ITaskRepository
     /// <returns>任务列表。</returns>
     Task<IReadOnlyList<TaskRecord>> ListTasksAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>按更新时间和标识降序读取指定页的任务记录。</summary>
+    /// <param name="pageNumber">从 1 开始的页码。</param>
+    /// <param name="pageSize">每页记录数。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>分页结果。</returns>
+    Task<PagedResult<TaskRecord>> ListTaskPageAsync(int pageNumber, int pageSize, CancellationToken cancellationToken = default);
+
     /// <summary>按标识查询单个任务记录。</summary>
     /// <param name="taskId">任务标识。</param>
     /// <param name="cancellationToken">取消令牌。</param>

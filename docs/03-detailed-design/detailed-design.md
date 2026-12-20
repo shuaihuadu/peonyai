@@ -340,6 +340,11 @@ erDiagram
 | 定时任务       | `GET /api/schedules` / `POST /api/schedules` / `PATCH /api/schedules/{id}` / `DELETE /api/schedules/{id}` / `POST /api/schedules/{id}/run` / `GET /api/schedules/runs` | 定时计划 CRUD、立即运行与历史执行记录                   |
 | 个人资料与设置 | `GET /api/profiles` / `PUT /api/profiles/{id}` / `GET /api/settings` / `PUT /api/settings`                                                                             | 个人资料多身份切换、模型配置与文件安全设置              |
 
+- 自有 REST 响应提供 `X-Request-Id`，有链路活动时也提供 `X-Trace-Id`，与 `ProblemDetails` 正文中的标识一致。SSE 和 Anthropic 兼容协议不参与此约定。
+- 自有 REST 不带 `api-version` 请求头时保留原有响应契约；发送 `api-version: 2026-12-20` 后，原本无正文的 `400`、`404`、`415` 转为本地化 `application/problem+json`，已有业务错误码不变。不支持的版本返回 `400` 和 `api.unsupported_version`。开发环境可在同一宿主令牌保护下读取 `/openapi/legacy.json` 和 `/openapi/2026-12-20.json`。
+- `GET /api/tasks/page` 接受 `pageNumber`（从 1 开始，默认 1）和 `pageSize`（1 至 100，默认 20），按更新时间及任务 ID 降序返回 `items`、`totalCount`、页码和页大小等分页信息。`GET /api/tasks` 仍返回数组。
+- 自定义智能体创建和更新均要求名称非空白；失败时返回 `400` 和 `agent.name_required`，不写入数据。原请求及成功响应字段不变。
+
 ## 5. Electron 进程边界与启动时序
 
 ```mermaid

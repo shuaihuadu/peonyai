@@ -36,4 +36,8 @@
   <data name="fallback.invalid_request.detail" xml:space="preserve"><value>请检查请求内容后重试。</value></data>
   <data name="fallback.not_found.title" xml:space="preserve"><value>未找到资源</value></data>
   <data name="fallback.not_found.detail" xml:space="preserve"><value>找不到请求的资源。</value></data>
+  <data name="api.unsupported_version.title" xml:space="preserve"><value>不支持的 API 版本</value></data>
+  <data name="api.unsupported_version.detail" xml:space="preserve"><value>请使用受支持的版本，或省略 api-version 请求头。</value></data>
+  <data name="request.unsupported_media_type.title" xml:space="preserve"><value>不支持的请求格式</value></data>
+  <data name="request.unsupported_media_type.detail" xml:space="preserve"><value>请检查请求的 Content-Type 后重试。</value></data>
 </root>
