@@ -3,7 +3,131 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ScheduleDefinition } from "../src/shared/network/host-client";
+import type { ScheduleDefinition, ScheduleRunRecord, TaskRecord } from "../src/shared/network/host-client";
+
+test("schedule activity shows actual runs and history opens the full task", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "peonyai-schedule-review-"));
+    const environment = Object.fromEntries(Object.entries(process.env).filter(([key, value]) =>
+        value !== undefined && !["ELECTRON_RUN_AS_NODE", "ELECTRON_RENDERER_URL"].includes(key),
+    )) as Record<string, string>;
+    const hostUrl = "https://peonyai-schedule-review.example";
+    let application: Awaited<ReturnType<typeof _electron.launch>> | undefined;
+    try {
+        application = await _electron.launch({
+            args: [fileURLToPath(new URL("../out/main/index.js", import.meta.url))],
+            env: { ...environment, PEONYAI_HOST_URL: hostUrl, PEONYAI_HOST_TOKEN: "test-token", PEONYAI_DESKTOP_DATA_DIR: directory },
+        });
+        const page = await application.firstWindow();
+        const pageErrors: string[] = [];
+        page.on("pageerror", (error) => pageErrors.push(error.message));
+        const timestamp = new Date().toISOString();
+        const schedule: ScheduleDefinition = {
+            id: "daily-report", name: "Daily report", trigger: { kind: "Daily", time: "08:15:00" }, agentId: "peony-agent",
+            folderId: "folder", prompt: "Prepare the report", enabled: true, lastRunSummary: null, updatedAt: timestamp, timeZoneId: "UTC",
+        };
+        const task: TaskRecord = {
+            id: "d7f0d07a-ec47-4447-869d-7574a461a5bd", folderId: "folder", title: "Daily report task", agentId: "peony-agent",
+            executionMode: "AutoHandle", status: "completed", externalSessionId: null, createdAt: timestamp, updatedAt: timestamp,
+        };
+        const run: ScheduleRunRecord = { id: "run", scheduleId: schedule.id, taskId: task.id, status: "running", summary: "", executedAt: timestamp };
+        const artifact = { id: "report", label: "Report document", relativePath: "report.md", type: "Markdown" };
+        const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "X-PeonyAI-Token, Content-Type" };
+        let phase: "idle" | "running" | "completed" = "idle";
+        let failFolders = true;
+        await page.route(`${hostUrl}/**`, async (route) => {
+            const { pathname } = new URL(route.request().url());
+            if (pathname === "/api/folders" && failFolders) {
+                await route.fulfill({ status: 500, headers, json: { detail: "Test folder failure" } });
+                return;
+            }
+            let body: unknown = [];
+            if (pathname === "/health") body = { status: "ok" };
+            if (pathname === "/api/agents") body = { adapters: [], userDefinedAgents: [] };
+            if (pathname === "/api/folders") body = [{ id: "folder", name: "Workspace", path: directory }];
+            if (pathname === "/api/schedules") body = [schedule];
+            if (pathname === "/api/schedules/runs/active") body = phase === "running" ? [run] : [];
+            if (pathname === "/api/schedules/runs" && phase === "completed") {
+                body = [
+                    { ...run, status: "success", summary: "Report summary" },
+                    { ...run, id: "failed-run", taskId: null, status: "failed", summary: "Target folder does not exist." },
+                ];
+            }
+            if (pathname === "/api/tasks") body = phase === "completed" ? [task] : [];
+            if (pathname === `/api/tasks/${task.id}/artifacts`) body = [artifact];
+            if (pathname === `/api/tasks/${task.id}/artifacts/${artifact.id}`) body = { path: "report.md", text: "# Scheduled report contents", rows: null };
+            if (pathname === `/api/tasks/${task.id}/events`) {
+                const events = [
+                    { type: "UserMessageEvent", payload: { content: schedule.prompt } },
+                    { type: "TextDeltaEvent", payload: { delta: "Complete scheduled response" } },
+                    { type: "ArtifactProducedEvent", payload: { artifact } },
+                    { type: "RunCompletedEvent", payload: {} },
+                ];
+                await route.fulfill({ headers, contentType: "text/event-stream", body: events.map(({ type, payload }, index) =>
+                    `id: ${index + 1}\nevent: ${type}\ndata: ${JSON.stringify(payload)}\n\n`,
+                ).join("") });
+                return;
+            }
+            await route.fulfill({ headers, json: body });
+        });
+
+        const failedFolders = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/folders" && response.status() === 500);
+        const healthyService = page.waitForResponse((response) => new URL(response.url()).pathname === "/health" && response.ok());
+        await page.reload();
+        await Promise.all([failedFolders, healthyService]);
+        await expect(page.locator(".notice-bar")).toHaveCount(0);
+        failFolders = false;
+        await page.getByRole("button", { name: "定时任务", exact: true }).click();
+        await expect(page.getByRole("heading", { name: schedule.name })).toBeVisible();
+        await page.getByRole("button", { name: "运行中", exact: true }).click();
+        await expect(page.getByText("没有正在执行的定时任务。")).toBeVisible();
+        await expect(page.getByRole("heading", { name: schedule.name })).toHaveCount(0);
+
+        phase = "running";
+        await expect(page.getByRole("heading", { name: schedule.name })).toBeVisible();
+        await expect(page.getByRole("button", { name: "查看任务" })).toBeVisible();
+        phase = "completed";
+        await expect(page.getByText("没有正在执行的定时任务。")).toBeVisible();
+
+        await page.reload();
+        await page.getByRole("button", { name: "定时任务", exact: true }).click();
+        await page.getByRole("button", { name: "执行记录", exact: true }).click();
+        await expect(page.getByText(/Report summary/)).toBeVisible();
+        await expect(page.getByText(/Target folder does not exist/)).toBeVisible();
+        await expect(page.getByRole("button", { name: "查看任务" })).toHaveCount(1);
+        await page.getByRole("button", { name: "查看任务" }).click();
+        await expect(page.getByText("Complete scheduled response", { exact: true })).toBeVisible();
+        await expect(page.getByText(schedule.prompt, { exact: true })).toBeVisible();
+        await page.locator(".drawer-toggle-btn").click();
+        await page.getByRole("button", { name: "预览: Report document" }).click();
+        await expect(page.getByText("Scheduled report contents", { exact: true })).toBeVisible();
+
+        await page.locator(".rail-lang").click();
+        await page.getByRole("button", { name: "Scheduled Tasks", exact: true }).click();
+        await page.getByRole("button", { name: "Running", exact: true }).click();
+        await expect(page.getByText("No scheduled tasks are running.")).toBeVisible();
+        const minimumWidth = await application.evaluate(({ BrowserWindow }) => {
+            const window = BrowserWindow.getAllWindows()[0];
+            const [width, height] = window.getMinimumSize();
+            window.setSize(width, height);
+            return width;
+        });
+        await expect.poll(() => page.evaluate(() => window.innerWidth)).toBeLessThanOrEqual(minimumWidth);
+        await page.getByRole("button", { name: "Toggle theme", exact: true }).click();
+        await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+        await page.getByRole("button", { name: "Run History", exact: true }).click();
+        const viewTask = page.getByRole("button", { name: "View task", exact: true });
+        await expect(viewTask).toBeVisible();
+        expect(await viewTask.evaluate((button) => {
+            const buttonBounds = button.getBoundingClientRect();
+            const rowBounds = button.closest(".pref-row")!.getBoundingClientRect();
+            return buttonBounds.left >= rowBounds.left && buttonBounds.right <= rowBounds.right;
+        })).toBe(true);
+        expect(pageErrors).toEqual([]);
+    } finally {
+        await application?.close();
+        await rm(directory, { recursive: true, force: true });
+    }
+});
 
 test("editing a schedule keeps its identity and execution history", async () => {
     const directory = await mkdtemp(join(tmpdir(), "peonyai-schedules-"));
@@ -127,13 +251,33 @@ test("editing a schedule keeps its identity and execution history", async () => 
         expect(writes[2]).toMatchObject({ id: "new-schedule", trigger: { kind: "Monthly", dayOfMonth: 31, time: "14:25:00" } });
         await expect(newSchedule.getByText("每月 · 31 日 · 14:25", { exact: true })).toBeVisible();
 
-        await test.step("save a one-time rule and anchored intervals in minutes and hours", async () => {
+        await test.step("save a one-time rule and anchored intervals in minutes, hours, and days", async () => {
             const existing = page.locator(".schedule-card").filter({ hasText: "Updated weekly summary" });
             const edit = existing.getByRole("button", { name: "编辑", exact: true });
             const save = page.getByRole("button", { name: "保存", exact: true });
             await edit.click();
             await frequency.selectOption("Once");
-            await page.getByLabel("执行日期").fill("2027-01-08");
+            const executionDate = page.getByLabel("执行日期");
+            for (const input of [executionDate, executionTime]) {
+                await input.evaluate((element: HTMLInputElement) => {
+                    const showPicker = element.showPicker.bind(element);
+                    element.showPicker = () => {
+                        showPicker();
+                        element.dataset.pickerOpened = "true";
+                    };
+                });
+            }
+            await frequency.focus();
+            await page.keyboard.press("Tab");
+            await expect(page.locator("#schedule-time-zone")).toBeFocused();
+            await page.keyboard.press("Tab");
+            await expect(executionDate).toBeFocused();
+            await expect(executionDate).toHaveAttribute("data-picker-opened", "true");
+            await page.keyboard.press("Escape");
+            await executionDate.fill("2027-01-08");
+            await executionTime.click({ position: { x: 12, y: 12 } });
+            await expect(executionTime).toHaveAttribute("data-picker-opened", "true");
+            await page.keyboard.press("Escape");
             await executionTime.fill("08:20");
             await save.click();
             await expect(existing.getByText("仅一次 · 2027-01-08 · 08:20", { exact: true })).toBeVisible();
@@ -168,6 +312,18 @@ test("editing a schedule keeps its identity and execution history", async () => 
             await save.click();
             await expect(existing.getByText(/每 45 分钟/)).toBeVisible();
             expect(writes[5].trigger).toEqual({ kind: "Interval", startAt: "2027-01-08T13:20:00Z", intervalMinutes: 45 });
+
+            await edit.click();
+            await unit.selectOption({ label: "天" });
+            await amount.fill("2");
+            await save.click();
+            await expect(existing.getByText(/每 2 天/)).toBeVisible();
+            expect(writes[6].trigger).toEqual({ kind: "Interval", startAt: "2027-01-08T13:20:00Z", intervalMinutes: 2880 });
+
+            await edit.click();
+            await expect(amount).toHaveValue("2");
+            await expect(unit).toHaveValue("days");
+            await page.getByRole("button", { name: "取消", exact: true }).click();
         });
 
         await test.step("switch between Chinese and English at the narrow window size", async () => {
@@ -175,6 +331,7 @@ test("editing a schedule keeps its identity and execution history", async () => 
             await page.getByRole("button", { name: "+ 添加定时任务", exact: true }).click();
             await page.getByRole("button", { name: "切换为英语" }).click();
             await expect(page.locator("html")).toHaveAttribute("lang", "en-US");
+            await expect(page.getByText(/Every 2 days/)).toBeVisible();
             await expect(page.getByLabel("Task name", { exact: true })).toBeVisible();
             const recurrence = page.getByLabel("Repeat", { exact: true });
             await expect(recurrence).toHaveValue("Daily");
@@ -191,14 +348,43 @@ test("editing a schedule keeps its identity and execution history", async () => 
             await expect(newSchedule.getByText("Monthly · Day 31 · 14:25", { exact: true })).toBeVisible();
             await recurrence.selectOption("Monthly");
             await page.getByLabel("Day of month", { exact: true }).selectOption({ label: "Day 31" });
+            await recurrence.selectOption("Once");
 
             const layout = page.locator(".page-scroll");
             const pageFits = () => layout.evaluate((element) => element.scrollWidth <= element.clientWidth + 1);
+            const form = page.locator(".schedule-form");
+            const fields = await form.evaluate((element) => {
+                const bounds = (id: string) => {
+                    const { x, right, y, bottom } = element.querySelector(`#${id}`)!.closest(".form-field")!.getBoundingClientRect();
+                    return { x, right, y, bottom };
+                };
+                return {
+                    name: bounds("schedule-name"), agent: bounds("schedule-agent"), folder: bounds("schedule-folder"),
+                    prompt: bounds("schedule-prompt"), trigger: bounds("schedule-trigger"), timeZone: bounds("schedule-time-zone"),
+                };
+            });
+            expect(fields.name.y).toBeCloseTo(fields.agent.y);
+            expect(fields.name.right).toBeLessThan(fields.agent.x);
+            expect(fields.folder.y).toBeGreaterThan(fields.agent.bottom);
+            expect(fields.prompt.y).toBeGreaterThan(fields.folder.bottom);
+            expect(fields.trigger.y).toBeGreaterThan(fields.prompt.bottom);
+            expect(fields.trigger.y).toBeCloseTo(fields.timeZone.y);
+            expect(fields.trigger.right).toBeLessThan(fields.timeZone.x);
+            for (const field of [fields.folder, fields.prompt]) {
+                expect(field.x).toBeCloseTo(fields.name.x);
+                expect(field.right).toBeCloseTo(fields.agent.right);
+            }
+            const saveBounds = (await page.getByRole("button", { name: "Save", exact: true }).boundingBox())!;
+            expect(saveBounds.x + saveBounds.width).toBeCloseTo(fields.agent.right);
             const timeZone = page.locator("#schedule-time-zone");
             const themeToggle = page.getByRole("button", { name: "Toggle theme" });
             for (const [theme, background] of [["light", "rgb(255, 255, 255)"], ["dark", "rgb(33, 33, 38)"]]) {
                 await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
                 expect(await pageFits()).toBe(true);
+                for (const picker of [page.locator("#schedule-date"), page.locator("#schedule-time")]) {
+                    await expect(picker).toHaveCSS("color-scheme", theme === "dark" ? "dark" : "normal");
+                }
+                await form.screenshot({ path: test.info().outputPath(`schedule-form-${theme}.png`), animations: "disabled" });
                 await timeZone.click();
                 await expect(page.locator("#schedule-time-zone:open")).toHaveCount(1);
                 const picker = await timeZone.evaluate((select) => {

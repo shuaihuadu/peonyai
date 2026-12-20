@@ -12,8 +12,8 @@ using PeonyAI.Persistence.EntityFrameworkCore.PostgreSql;
 namespace PeonyAI.Persistence.EntityFrameworkCore.PostgreSql.Migrations;
 
 [DbContext(typeof(PostgreSqlWorkspaceContext))]
-[Migration("20261220110049_InitialWorkspace")]
-partial class _20261220110049_InitialWorkspace
+[Migration("20261220140904_InitialWorkspace")]
+partial class _20261220140904_InitialWorkspace
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -440,6 +440,11 @@ partial class _20261220110049_InitialWorkspace
                     .HasColumnType("text")
                     .HasColumnName("summary")
                     .HasComment("结果摘要");
+
+                b.Property<Guid?>("TaskId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("task_id")
+                    .HasComment("关联任务标识");
 
                 b.HasKey("Id")
                     .HasName("pk_schedule_runs");

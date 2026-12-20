@@ -10,15 +10,22 @@ namespace PeonyAI;
 /// <param name="profileRepository">用户身份仓储。</param>
 /// <param name="tasks">任务仓储。</param>
 /// <param name="schedules">定时计划仓储。</param>
-/// <param name="environmentResolver">可选的外部运行时环境变量解析器。</param>
+/// <param name="coordinator">任务执行与事件持久化协调器。</param>
 public sealed class ScheduleExecutor(
     IFolderRepository folders,
     AgentResolver agentResolver,
     IProfileRepository profileRepository,
     ITaskRepository tasks,
     IScheduleRepository schedules,
-    ExternalAgentEnvironmentResolver? environmentResolver = null)
+    TaskExecutionCoordinator coordinator)
 {
+    private readonly ConcurrentDictionary<Guid, ScheduleRunRecord> _activeRuns = new();
+
+    /// <summary>列出当前宿主实际执行中的定时任务。</summary>
+    /// <returns>按开始时间倒序排序的执行记录。</returns>
+    public IReadOnlyList<ScheduleRunRecord> ListActiveRuns() =>
+        [.. this._activeRuns.Values.OrderByDescending(static run => run.ExecutedAt)];
+
     /// <summary>
     /// 立即执行指定定时任务计划。
     /// </summary>
@@ -74,57 +81,31 @@ public sealed class ScheduleExecutor(
             defaultModelId,
             profileContext);
 
-        StringBuilder output = new();
-        string status = "success";
-        string? errorMessage = null;
-
+        ScheduleRunRecord run = new(NewRunId(), schedule.Id, "running", string.Empty, DateTimeOffset.UtcNow, task.Id);
+        this._activeRuns[task.Id] = run;
         try
         {
-            AgentRunRequest effectiveRequest = request;
-            if (environmentResolver is not null)
-            {
-                IReadOnlyDictionary<string, string>? envVars = await environmentResolver
-                    .ResolveAsync(adapter.Descriptor.Id, request, cancellationToken)
-                    .ConfigureAwait(false);
-                if (envVars is not null)
-                {
-                    effectiveRequest = request with { EnvironmentVariables = envVars };
-                }
-            }
-
-            await foreach (AgentRunEvent evt in adapter.RunAsync(effectiveRequest, cancellationToken).ConfigureAwait(false))
-            {
-                if (evt is TextDeltaEvent delta)
-                {
-                    output.Append(delta.Delta);
-                }
-                else if (evt is RunFailedEvent failed)
-                {
-                    status = "failed";
-                    errorMessage = failed.Message;
-                }
-            }
+            StringBuilder output = new();
+            (string taskStatus, string? errorMessage) = await coordinator.RunAsync(
+                request, adapter, schedule.AgentId, delta => output.Append(delta), cancellationToken).ConfigureAwait(false);
+            string status = taskStatus == "completed" ? "success" : taskStatus;
+            string summary = status == "success" ? BuildSummary(output.ToString()) : errorMessage ?? "Execution failed.";
+            ScheduleRunRecord completed = run with { Status = status, Summary = summary, ExecutedAt = DateTimeOffset.UtcNow };
+            return await schedules.RecordScheduleRunAsync(completed, summary, completed.ExecutedAt, CancellationToken.None).ConfigureAwait(false);
         }
-        catch (Exception ex)
+        finally
         {
-            status = "failed";
-            errorMessage = ex.Message;
+            this._activeRuns.TryRemove(task.Id, out _);
         }
-
-        await tasks.UpdateTaskStateAsync(task.Id, status == "success" ? "completed" : "failed", null, CancellationToken.None).ConfigureAwait(false);
-
-        string summary = status == "success"
-            ? BuildSummary(output.ToString())
-            : errorMessage ?? "Execution failed.";
-
-        return await this.RecordResultAsync(schedule.Id, status, summary, CancellationToken.None).ConfigureAwait(false);
     }
 
     private Task<ScheduleRunRecord> RecordResultAsync(string scheduleId, string status, string summary, CancellationToken ct)
     {
-        ScheduleRunRecord run = new($"run-{Guid.CreateVersion7():N}", scheduleId, status, summary, DateTimeOffset.UtcNow);
+        ScheduleRunRecord run = new(NewRunId(), scheduleId, status, summary, DateTimeOffset.UtcNow);
         return schedules.RecordScheduleRunAsync(run, summary, run.ExecutedAt, ct);
     }
+
+    private static string NewRunId() => $"run-{Guid.CreateVersion7():N}";
 
     private static string BuildSummary(string text)
     {

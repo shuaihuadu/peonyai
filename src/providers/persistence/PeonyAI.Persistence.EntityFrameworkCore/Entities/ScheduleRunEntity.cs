@@ -14,6 +14,10 @@ internal sealed class ScheduleRunEntity
     [Required, Comment("计划标识")]
     public required string ScheduleId { get; set; }
 
+    /// <summary>获取或设置关联任务的标识。</summary>
+    [Comment("关联任务标识")]
+    public Guid? TaskId { get; set; }
+
     /// <summary>获取或设置本次执行的结果状态。</summary>
     [Required, Comment("执行状态")]
     public required string Status { get; set; }

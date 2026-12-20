@@ -115,6 +115,12 @@ export interface UiDictionary {
         editTitle: string;
         runNow: string;
         paused: string;
+        emptyActiveRuns: string;
+        runListLoading: string;
+        runListFailed: string;
+        runCancelled: string;
+        openRunTask: string;
+        missingRunTask: string;
         trigger: {
             repeatLabel: string;
             weekdaysLabel: string;
@@ -130,6 +136,7 @@ export interface UiDictionary {
             unitLabel: string;
             minutes: string;
             hours: string;
+            days: string;
             intervalRequired: string;
             invalidStart: string;
             types: Record<"Once" | "Daily" | "Weekly" | "Monthly" | "Interval", string>;
@@ -137,6 +144,7 @@ export interface UiDictionary {
             monthDay: (day: number) => string;
             everyMinutes: (minutes: number) => string;
             everyHours: (hours: number) => string;
+            everyDays: (days: number) => string;
         };
         timeZoneLabel: string;
         systemTimeZone: string;
@@ -327,6 +335,12 @@ export const resources: Record<AppLocale, UiDictionary> = {
             editTitle: "编辑定时任务",
             runNow: "立即运行",
             paused: "已暂停",
+            emptyActiveRuns: "没有正在执行的定时任务。",
+            runListLoading: "正在加载执行记录…",
+            runListFailed: "无法加载执行记录。",
+            runCancelled: "已取消",
+            openRunTask: "查看任务",
+            missingRunTask: "关联的任务已不可用。",
             trigger: {
                 repeatLabel: "重复方式",
                 weekdaysLabel: "执行星期",
@@ -342,6 +356,7 @@ export const resources: Record<AppLocale, UiDictionary> = {
                 unitLabel: "间隔单位",
                 minutes: "分钟",
                 hours: "小时",
+                days: "天",
                 intervalRequired: "请输入有效的正整数间隔。",
                 invalidStart: "所选时区在该日期没有这个时间，请重新选择。",
                 types: { Once: "仅一次", Daily: "每天", Weekly: "每周", Monthly: "每月", Interval: "按间隔" },
@@ -349,6 +364,7 @@ export const resources: Record<AppLocale, UiDictionary> = {
                 monthDay: (day) => `${day} 日`,
                 everyMinutes: (minutes) => `每 ${minutes} 分钟`,
                 everyHours: (hours) => `每 ${hours} 小时`,
+                everyDays: (days) => `每 ${days} 天`,
             },
             timeZoneLabel: "执行时区",
             systemTimeZone: "当前系统时区",
@@ -529,7 +545,7 @@ export const resources: Record<AppLocale, UiDictionary> = {
         schedules: {
             title: "Scheduled Tasks",
             navAll: "All Schedules",
-            navActive: "Active",
+            navActive: "Running",
             navPaused: "Paused",
             navHistory: "Run History",
             addSchedule: "+ Add schedule",
@@ -540,6 +556,12 @@ export const resources: Record<AppLocale, UiDictionary> = {
             systemTimeZone: "System default",
             runNow: "Run now",
             paused: "Paused",
+            emptyActiveRuns: "No scheduled tasks are running.",
+            runListLoading: "Loading runs…",
+            runListFailed: "Could not load runs.",
+            runCancelled: "Cancelled",
+            openRunTask: "View task",
+            missingRunTask: "The linked task is no longer available.",
             trigger: {
                 repeatLabel: "Repeat",
                 weekdaysLabel: "Days of week",
@@ -555,6 +577,7 @@ export const resources: Record<AppLocale, UiDictionary> = {
                 unitLabel: "Interval unit",
                 minutes: "Minutes",
                 hours: "Hours",
+                days: "Days",
                 intervalRequired: "Enter a valid positive whole number for the interval.",
                 invalidStart: "This time does not exist on the selected date in this time zone. Choose another time.",
                 types: { Once: "Once", Daily: "Daily", Weekly: "Weekly", Monthly: "Monthly", Interval: "At intervals" },
@@ -562,6 +585,7 @@ export const resources: Record<AppLocale, UiDictionary> = {
                 monthDay: (day) => `Day ${day}`,
                 everyMinutes: (minutes) => `Every ${minutes} ${minutes === 1 ? "minute" : "minutes"}`,
                 everyHours: (hours) => `Every ${hours} ${hours === 1 ? "hour" : "hours"}`,
+                everyDays: (days) => `Every ${days} ${days === 1 ? "day" : "days"}`,
             },
         },
         settings: {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type FocusEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Temporal } from "@js-temporal/polyfill";
 import { resources } from "../shared/i18n/resources";
@@ -15,7 +15,8 @@ const triggerKinds = ["Once", "Daily", "Weekly", "Monthly", "Interval"] as const
 const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
 const monthDays = Array.from({ length: 31 }, (_, index) => index + 1);
 const maxIntervalMinutes = 2_147_483_647;
-type IntervalUnit = "minutes" | "hours";
+const minutesPerIntervalUnit = { minutes: 1, hours: 60, days: 24 * 60 };
+type IntervalUnit = keyof typeof minutesPerIntervalUnit;
 type TriggerDraft = {
   kind: ScheduleTrigger["kind"];
   time: string;
@@ -27,15 +28,26 @@ type TriggerDraft = {
 };
 const emptyTrigger: TriggerDraft = { kind: "Daily", time: "", date: "", weekdays: [], dayOfMonth: 1, intervalAmount: "", intervalUnit: "minutes" };
 
+function showPickerOnFocus({ currentTarget }: FocusEvent<HTMLInputElement>) {
+  if (navigator.userActivation?.isActive) {
+    currentTarget.showPicker?.();
+  }
+}
+
+function getIntervalUnit(minutes: number): IntervalUnit {
+  if (minutes % minutesPerIntervalUnit.days === 0) return "days";
+  return minutes % minutesPerIntervalUnit.hours === 0 ? "hours" : "minutes";
+}
+
 function toTriggerDraft(trigger: ScheduleTrigger, zone: string): TriggerDraft {
   if (trigger.kind === "Interval") {
     const start = Temporal.Instant.from(trigger.startAt).toZonedDateTimeISO(zone);
-    const hours = trigger.intervalMinutes % 60 === 0;
+    const intervalUnit = getIntervalUnit(trigger.intervalMinutes);
     return {
       ...emptyTrigger, kind: trigger.kind,
       date: start.toPlainDate().toString(), time: start.toPlainTime().toString({ smallestUnit: "minute" }),
-      intervalAmount: String(hours ? trigger.intervalMinutes / 60 : trigger.intervalMinutes),
-      intervalUnit: hours ? "hours" : "minutes",
+      intervalAmount: String(trigger.intervalMinutes / minutesPerIntervalUnit[intervalUnit]),
+      intervalUnit,
     };
   }
   return {
@@ -48,14 +60,16 @@ function toTriggerDraft(trigger: ScheduleTrigger, zone: string): TriggerDraft {
 
 export function SchedulesView() {
   const queryClient = useQueryClient();
-  const { locale, schedulesSection, setSchedulesSection, showToast } = useAppStore();
+  const { locale, schedulesSection, setSchedulesSection, setActiveView, setSelectedTaskId, showToast } = useAppStore();
   const t = resources[locale];
   const copy = viewCopy[locale];
   const triggerCopy = t.schedules.trigger;
   const triggerLabel = ({ trigger, timeZoneId }: ScheduleDefinition) => {
     if (trigger.kind === "Interval") {
       const minutes = trigger.intervalMinutes;
-      const interval = minutes % 60 === 0 ? triggerCopy.everyHours(minutes / 60) : triggerCopy.everyMinutes(minutes);
+      const unit = getIntervalUnit(minutes);
+      const formatInterval = { minutes: triggerCopy.everyMinutes, hours: triggerCopy.everyHours, days: triggerCopy.everyDays }[unit];
+      const interval = formatInterval(minutes / minutesPerIntervalUnit[unit]);
       return `${interval} · ${formatDateTime(trigger.startAt, locale, timeZoneId)}`;
     }
     const day = trigger.kind === "Once" ? trigger.date
@@ -63,9 +77,8 @@ export function SchedulesView() {
       : trigger.kind === "Monthly" ? triggerCopy.monthDay(trigger.dayOfMonth) : "";
     return [triggerCopy.types[trigger.kind], day, trigger.time.slice(0, 5)].filter(Boolean).join(" · ");
   };
-  const statusLabel = (status: string) => Object.hasOwn(copy.schedules.status, status)
-    ? copy.schedules.status[status as keyof typeof copy.schedules.status]
-    : status;
+  const statusLabel = (status: string) => status === "cancelled" ? t.schedules.runCancelled
+    : Object.hasOwn(copy.schedules.status, status) ? copy.schedules.status[status as keyof typeof copy.schedules.status] : status;
   const systemTimeZone = getSystemTimeZone();
   const timeZoneOptions = getTimeZoneOptions(t.schedules.systemTimeZone);
 
@@ -79,11 +92,20 @@ export function SchedulesView() {
   const [saving, setSaving] = useState(false);
 
   const schedulesQuery = useQuery({ queryKey: ["schedules"], queryFn: hostClient.listSchedules });
-  const runsQuery = useQuery({ queryKey: ["schedule-runs"], queryFn: hostClient.listScheduleRuns });
+  const historyQuery = useQuery({
+    queryKey: ["schedule-runs"], queryFn: hostClient.listScheduleRuns,
+    enabled: schedulesSection === "history", refetchInterval: 2000,
+  });
+  const activeRunsQuery = useQuery({
+    queryKey: ["schedule-runs", "active"], queryFn: hostClient.listActiveScheduleRuns,
+    enabled: schedulesSection === "active", refetchInterval: 2000,
+  });
   const foldersQuery = useQuery({ queryKey: ["folders"], queryFn: hostClient.listFolders });
   const agentsQuery = useQuery({ queryKey: ["agents"], queryFn: hostClient.listAgents });
 
   const schedules = schedulesQuery.data ?? [];
+  const showActiveRuns = schedulesSection === "active";
+  const runsQuery = showActiveRuns ? activeRunsQuery : historyQuery;
   const runs = runsQuery.data ?? [];
   const folders = foldersQuery.data ?? [];
   const availableAgents = [
@@ -95,12 +117,22 @@ export function SchedulesView() {
       .map((a) => ({ id: a.id, name: a.name })),
   ];
 
-  const filtered =
-    schedulesSection === "active"
-      ? schedules.filter((s) => s.enabled)
-      : schedulesSection === "paused"
-        ? schedules.filter((s) => !s.enabled)
-        : schedules;
+  const filtered = schedulesSection === "paused" ? schedules.filter((s) => !s.enabled) : schedules;
+
+  const openRunTask = async (taskId: string) => {
+    try {
+      const tasks = await queryClient.fetchQuery({ queryKey: ["tasks"], queryFn: hostClient.listTasks });
+      if (!tasks.some((task) => task.id === taskId)) {
+        showToast(t.schedules.missingRunTask);
+        return;
+      }
+
+      setSelectedTaskId(taskId);
+      setActiveView("home");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : String(error));
+    }
+  };
 
   const navItems: Array<{ id: SchedulesSection; label: string }> = [
     { id: "all", label: t.schedules.navAll },
@@ -165,7 +197,7 @@ export function SchedulesView() {
       case "Daily": trigger = { kind: draft.kind, time }; break;
       case "Interval": {
         const amount = Number(draft.intervalAmount);
-        const intervalMinutes = amount * (draft.intervalUnit === "hours" ? 60 : 1);
+        const intervalMinutes = amount * minutesPerIntervalUnit[draft.intervalUnit];
         if (!Number.isInteger(amount) || amount < 1 || intervalMinutes > maxIntervalMinutes) {
           showToast(triggerCopy.intervalRequired);
           return;
@@ -233,28 +265,41 @@ export function SchedulesView() {
 
       <div className="page-scroll">
         <div className="page-container">
-          {schedulesSection === "history" ? (
+          {showActiveRuns || schedulesSection === "history" ? (
             <>
               <div className="page-section-head">
                 <div>
-                  <h2>{t.schedules.navHistory}</h2>
-                  <p>{copy.schedules.historyDescription}</p>
+                  <h2>{showActiveRuns ? t.schedules.navActive : t.schedules.navHistory}</h2>
+                  {!showActiveRuns && <p>{copy.schedules.historyDescription}</p>}
                 </div>
               </div>
-              {runs.length === 0 ? (
-                <div className="empty-drawer">{copy.schedules.emptyHistory}</div>
+              {runsQuery.isPending ? (
+                <div className="empty-drawer" role="status">{t.schedules.runListLoading}</div>
+              ) : runsQuery.isError && runs.length === 0 ? (
+                <div className="empty-drawer" role="alert">{t.schedules.runListFailed}</div>
+              ) : runs.length === 0 ? (
+                <div className="empty-drawer">{showActiveRuns ? t.schedules.emptyActiveRuns : copy.schedules.emptyHistory}</div>
               ) : (
-                runs.map((run) => (
-                  <div key={run.id} className="pref-row">
-                    <div>
-                      <h4>{run.scheduleId}</h4>
-                      <p>
-                        {formatDateTime(run.executedAt, locale)} · {run.summary}
-                      </p>
+                runs.map((run) => {
+                  const schedule = schedules.find((item) => item.id === run.scheduleId);
+                  const taskId = run.taskId;
+                  return (
+                    <div key={run.id} className="pref-row">
+                      <div>
+                        <h4>{schedule?.name ?? run.scheduleId}</h4>
+                        <p>{formatDateTime(run.executedAt, locale, schedule?.timeZoneId)}{run.summary && ` · ${run.summary}`}</p>
+                      </div>
+                      <div className="row-actions">
+                        <span className={`badge ${run.status === "failed" || run.status === "cancelled" ? "badge-restored" : "badge-added"}`}>{statusLabel(run.status)}</span>
+                        {taskId && (
+                          <button className="btn-secondary" type="button" onClick={() => void openRunTask(taskId)}>
+                            {t.schedules.openRunTask}
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <span className="badge badge-added">{statusLabel(run.status)}</span>
-                  </div>
-                ))
+                  );
+                })
               )}
             </>
           ) : (
@@ -279,7 +324,7 @@ export function SchedulesView() {
                       {t.common.cancel}
                     </button>
                   </div>
-                  <div className="form-grid">
+                  <div className="form-grid schedule-form">
                     <div className="form-field">
                       <label htmlFor="schedule-name">{copy.schedules.name}</label>
                       <input
@@ -291,6 +336,58 @@ export function SchedulesView() {
                       />
                     </div>
                     <div className="form-field">
+                      <label htmlFor="schedule-agent">{copy.schedules.agent}</label>
+                      <select
+                        id="schedule-agent"
+                        className="form-select"
+                        value={agentId}
+                        onChange={(e) => setAgentId(e.target.value)}
+                      >
+                        {!availableAgents.some((agent) => agent.id === agentId) && <option value={agentId}>{agentId}</option>}
+                        {availableAgents.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="form-field schedule-field-wide">
+                      <label htmlFor="schedule-folder">{copy.schedules.folder}</label>
+                      <div className="path-add-bar">
+                        <select
+                          id="schedule-folder"
+                          className="form-select"
+                          value={folderId || folders[0]?.id || ""}
+                          onChange={(e) => setFolderId(e.target.value)}
+                        >
+                          {folderId && !folders.some((folder) => folder.id === folderId) && <option value={folderId}>{folderId}</option>}
+                          {!folderId && folders.length === 0 && <option value="">{copy.schedules.noFolder}</option>}
+                          {folders.map((f) => (
+                            <option key={f.id} value={f.id}>
+                              {f.name}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          className="btn-secondary"
+                          type="button"
+                          onClick={() => void handleAddScheduleFolder()}
+                        >
+                          {copy.common.chooseDirectory}
+                        </button>
+                      </div>
+                    </div>
+                    <div className="form-field schedule-field-wide">
+                      <label htmlFor="schedule-prompt">{copy.schedules.prompt}</label>
+                      <textarea
+                        id="schedule-prompt"
+                        className="form-textarea"
+                        value={prompt}
+                        placeholder={copy.schedules.promptPlaceholder}
+                        onChange={(e) => setPrompt(e.target.value)}
+                      />
+                    </div>
+                    <div className="form-field">
                       <label htmlFor="schedule-trigger">{triggerCopy.repeatLabel}</label>
                       <select
                         id="schedule-trigger"
@@ -299,6 +396,22 @@ export function SchedulesView() {
                         onChange={(e) => setDraft({ ...draft, kind: e.target.value as ScheduleTrigger["kind"] })}
                       >
                         {triggerKinds.map((kind) => <option key={kind} value={kind}>{triggerCopy.types[kind]}</option>)}
+                      </select>
+                    </div>
+                    <div className="form-field">
+                      <label htmlFor="schedule-time-zone">{t.schedules.timeZoneLabel}</label>
+                      <select
+                        id="schedule-time-zone"
+                        className="form-select"
+                        value={timeZoneId}
+                        onChange={(e) => setTimeZoneId(e.target.value)}
+                      >
+                        {!timeZoneOptions.some((zone) => zone.id === timeZoneId) && <option value={timeZoneId}>{timeZoneId}</option>}
+                        {timeZoneOptions.map((tz) => (
+                          <option key={tz.id} value={tz.id}>
+                            {tz.label}
+                          </option>
+                        ))}
                       </select>
                     </div>
                     {draft.kind === "Weekly" && (
@@ -337,7 +450,7 @@ export function SchedulesView() {
                       <div className="form-field">
                         <label htmlFor="schedule-date">{draft.kind === "Interval" ? triggerCopy.startDateLabel : triggerCopy.dateLabel}</label>
                         <input id="schedule-date" className="form-input" type="date" required value={draft.date}
-                          onChange={(e) => setDraft({ ...draft, date: e.target.value })} />
+                          onFocus={showPickerOnFocus} onChange={(e) => setDraft({ ...draft, date: e.target.value })} />
                       </div>
                     )}
                     <div className="form-field">
@@ -348,6 +461,7 @@ export function SchedulesView() {
                         type="time"
                         required
                         value={draft.time}
+                        onFocus={showPickerOnFocus}
                         onChange={(e) => setDraft({ ...draft, time: e.target.value })}
                       />
                     </div>
@@ -356,7 +470,7 @@ export function SchedulesView() {
                         <div className="form-field">
                           <label htmlFor="schedule-interval">{triggerCopy.intervalLabel}</label>
                           <input id="schedule-interval" className="form-input" type="number" min={1} step={1} required
-                            max={draft.intervalUnit === "hours" ? Math.floor(maxIntervalMinutes / 60) : maxIntervalMinutes}
+                            max={Math.floor(maxIntervalMinutes / minutesPerIntervalUnit[draft.intervalUnit])}
                             value={draft.intervalAmount} onChange={(e) => setDraft({ ...draft, intervalAmount: e.target.value })} />
                         </div>
                         <div className="form-field">
@@ -365,81 +479,14 @@ export function SchedulesView() {
                             onChange={(e) => setDraft({ ...draft, intervalUnit: e.target.value as IntervalUnit })}>
                             <option value="minutes">{triggerCopy.minutes}</option>
                             <option value="hours">{triggerCopy.hours}</option>
+                            <option value="days">{triggerCopy.days}</option>
                           </select>
                         </div>
                       </>
                     )}
-                    <div className="form-field">
-                      <label htmlFor="schedule-time-zone">{t.schedules.timeZoneLabel}</label>
-                      <select
-                        id="schedule-time-zone"
-                        className="form-select"
-                        value={timeZoneId}
-                        onChange={(e) => setTimeZoneId(e.target.value)}
-                      >
-                        {!timeZoneOptions.some((zone) => zone.id === timeZoneId) && <option value={timeZoneId}>{timeZoneId}</option>}
-                        {timeZoneOptions.map((tz) => (
-                          <option key={tz.id} value={tz.id}>
-                            {tz.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="form-field">
-                      <label htmlFor="schedule-agent">{copy.schedules.agent}</label>
-                      <select
-                        id="schedule-agent"
-                        className="form-select"
-                        value={agentId}
-                        onChange={(e) => setAgentId(e.target.value)}
-                      >
-                        {!availableAgents.some((agent) => agent.id === agentId) && <option value={agentId}>{agentId}</option>}
-                        {availableAgents.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="form-field">
-                      <label htmlFor="schedule-folder">{copy.schedules.folder}</label>
-                      <div className="path-add-bar">
-                        <select
-                          id="schedule-folder"
-                          className="form-select"
-                          value={folderId || folders[0]?.id || ""}
-                          onChange={(e) => setFolderId(e.target.value)}
-                        >
-                          {folderId && !folders.some((folder) => folder.id === folderId) && <option value={folderId}>{folderId}</option>}
-                          {!folderId && folders.length === 0 && <option value="">{copy.schedules.noFolder}</option>}
-                          {folders.map((f) => (
-                            <option key={f.id} value={f.id}>
-                              {f.name}
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          className="btn-secondary"
-                          type="button"
-                          onClick={() => void handleAddScheduleFolder()}
-                        >
-                          {copy.common.chooseDirectory}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="form-field">
-                    <label htmlFor="schedule-prompt">{copy.schedules.prompt}</label>
-                    <textarea
-                      id="schedule-prompt"
-                      className="form-textarea"
-                      value={prompt}
-                      placeholder={copy.schedules.promptPlaceholder}
-                      onChange={(e) => setPrompt(e.target.value)}
-                    />
                   </div>
                   <div className="profile-actions">
-                    <button className="btn-primary" type="button" disabled={saving} onClick={() => void handleSave()}>
+                    <button className="btn-primary ms-auto" type="button" disabled={saving} onClick={() => void handleSave()}>
                       {t.common.save}
                     </button>
                   </div>

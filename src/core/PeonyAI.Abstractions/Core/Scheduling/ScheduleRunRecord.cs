@@ -10,9 +10,11 @@ namespace PeonyAI;
 /// <param name="Status">获取执行状态。</param>
 /// <param name="Summary">获取产出与结果摘要。</param>
 /// <param name="ExecutedAt">获取执行时间。</param>
+/// <param name="TaskId">获取关联任务标识；执行未创建任务时为空。</param>
 public sealed record ScheduleRunRecord(
     string Id,
     string ScheduleId,
     string Status,
     string Summary,
-    DateTimeOffset ExecutedAt);
+    DateTimeOffset ExecutedAt,
+    Guid? TaskId = null);

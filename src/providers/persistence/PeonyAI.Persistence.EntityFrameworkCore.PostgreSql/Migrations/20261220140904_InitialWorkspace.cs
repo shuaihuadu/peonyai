@@ -7,7 +7,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace PeonyAI.Persistence.EntityFrameworkCore.PostgreSql.Migrations;
 
 /// <inheritdoc />
-public partial class _20261220110049_InitialWorkspace : Migration
+public partial class _20261220140904_InitialWorkspace : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -194,6 +194,7 @@ public partial class _20261220110049_InitialWorkspace : Migration
             {
                 id = table.Column<string>(type: "text", nullable: false, comment: "执行记录标识"),
                 schedule_id = table.Column<string>(type: "text", nullable: false, comment: "计划标识"),
+                task_id = table.Column<Guid>(type: "uuid", nullable: true, comment: "关联任务标识"),
                 status = table.Column<string>(type: "text", nullable: false, comment: "执行状态"),
                 summary = table.Column<string>(type: "text", nullable: false, comment: "结果摘要"),
                 executed_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false, comment: "执行时间")

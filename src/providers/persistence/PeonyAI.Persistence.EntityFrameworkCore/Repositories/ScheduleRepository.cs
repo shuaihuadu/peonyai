@@ -58,7 +58,7 @@ internal sealed class ScheduleRepository(IPeonyAIDbContextFactory dbContextFacto
     {
         await using PeonyAIDbContext context = dbContextFactory.Build();
         await using IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        ScheduleRunEntity entity = new() { Id = run.Id, ScheduleId = run.ScheduleId, Status = run.Status, Summary = run.Summary, ExecutedAt = run.ExecutedAt };
+        ScheduleRunEntity entity = new() { Id = run.Id, ScheduleId = run.ScheduleId, TaskId = run.TaskId, Status = run.Status, Summary = run.Summary, ExecutedAt = run.ExecutedAt };
         await context.Set<ScheduleEntity>().Where(row => row.Id == run.ScheduleId).ExecuteUpdateAsync(update => update.SetProperty(row => row.LastRunSummary, lastRunSummary)
             .SetProperty(row => row.UpdatedAt, updatedAt), cancellationToken).ConfigureAwait(false);
         context.Add(entity);
@@ -86,5 +86,5 @@ internal sealed class ScheduleRepository(IPeonyAIDbContextFactory dbContextFacto
         return new(entity.Id, entity.Name, trigger, entity.AgentId, entity.FolderId, entity.Prompt, entity.Enabled, entity.LastRunSummary, entity.UpdatedAt, entity.TimeZoneId);
     }
 
-    private static ScheduleRunRecord ToModel(ScheduleRunEntity entity) => new(entity.Id, entity.ScheduleId, entity.Status, entity.Summary, entity.ExecutedAt);
+    private static ScheduleRunRecord ToModel(ScheduleRunEntity entity) => new(entity.Id, entity.ScheduleId, entity.Status, entity.Summary, entity.ExecutedAt, entity.TaskId);
 }

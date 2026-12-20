@@ -22,20 +22,31 @@ public sealed class TaskExecutionCoordinator(
     /// <param name="request">任务执行请求。</param>
     /// <param name="adapter">业务层选定的执行实例；为空时记录未注册错误。</param>
     /// <param name="agentId">目标智能体标识。</param>
-    public void StartRun(AgentRunRequest request, IAgentAdapter? adapter, string agentId)
+    public void StartRun(AgentRunRequest request, IAgentAdapter? adapter, string agentId) =>
+        _ = this.RunAsync(request, adapter, agentId);
+
+    /// <summary>执行任务，记录事件并等待终态。</summary>
+    /// <param name="request">任务执行请求。</param>
+    /// <param name="adapter">业务层选定的执行实例。</param>
+    /// <param name="agentId">目标智能体标识。</param>
+    /// <param name="onTextDelta">可选的正文增量观察器。</param>
+    /// <param name="cancellationToken">调用方的取消令牌。</param>
+    /// <returns>任务终态与失败原因。</returns>
+    internal Task<(string Status, string? Error)> RunAsync(
+        AgentRunRequest request, IAgentAdapter? adapter, string agentId,
+        Action<string>? onTextDelta = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(agentId);
 
-        CancellationTokenSource cts = new();
-        if (this._runningTasks.TryGetValue(request.TaskId, out CancellationTokenSource? previous))
+        CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        CancellationToken executionToken = cts.Token;
+        while (!this._runningTasks.TryAdd(request.TaskId, cts))
         {
-            previous.Cancel();
-            previous.Dispose();
+            this.Cancel(request.TaskId);
         }
 
-        this._runningTasks[request.TaskId] = cts;
-        _ = Task.Run(() => this.ExecuteCoreAsync(request, adapter, agentId, cts), CancellationToken.None);
+        return Task.Run(() => this.ExecuteCoreAsync(request, adapter, agentId, cts, executionToken, onTextDelta), CancellationToken.None);
     }
 
     /// <summary>
@@ -50,8 +61,11 @@ public sealed class TaskExecutionCoordinator(
             return false;
         }
 
-        cts.Cancel();
-        cts.Dispose();
+        using (cts)
+        {
+            cts.Cancel();
+        }
+
         return true;
     }
 
@@ -101,7 +115,9 @@ public sealed class TaskExecutionCoordinator(
         }
     }
 
-    private async Task ExecuteCoreAsync(AgentRunRequest request, IAgentAdapter? adapter, string agentId, CancellationTokenSource cts)
+    private async Task<(string Status, string? Error)> ExecuteCoreAsync(
+        AgentRunRequest request, IAgentAdapter? adapter, string agentId, CancellationTokenSource cts,
+        CancellationToken executionToken, Action<string>? onTextDelta)
     {
         try
         {
@@ -113,9 +129,10 @@ public sealed class TaskExecutionCoordinator(
             await this.PublishEventAsync(request.TaskId, "UserMessageEvent", userMessage, CancellationToken.None).ConfigureAwait(false);
             if (adapter is null)
             {
-                await this.PublishEventAsync(request.TaskId, new RunFailedEvent("agent_not_found", $"Agent '{agentId}' is not registered."), CancellationToken.None).ConfigureAwait(false);
+                string error = $"Agent '{agentId}' is not registered.";
+                await this.PublishEventAsync(request.TaskId, new RunFailedEvent("agent_not_found", error), CancellationToken.None).ConfigureAwait(false);
                 await tasks.UpdateTaskStateAsync(request.TaskId, "failed", null, CancellationToken.None).ConfigureAwait(false);
-                return;
+                return ("failed", error);
             }
 
             await tasks.UpdateTaskStateAsync(request.TaskId, "running", null, CancellationToken.None).ConfigureAwait(false);
@@ -124,7 +141,7 @@ public sealed class TaskExecutionCoordinator(
             if (environmentResolver is not null)
             {
                 IReadOnlyDictionary<string, string>? envVars = await environmentResolver
-                    .ResolveAsync(adapter.Descriptor.Id, request, cts.Token)
+                    .ResolveAsync(adapter.Descriptor.Id, request, executionToken)
                     .ConfigureAwait(false);
                 if (envVars is not null)
                 {
@@ -133,9 +150,10 @@ public sealed class TaskExecutionCoordinator(
             }
 
             string finalStatus = "completed";
+            string? runError = null;
             string? boundSessionId = null;
 
-            await foreach (AgentRunEvent runEvent in adapter.RunAsync(effectiveRequest, cts.Token).ConfigureAwait(false))
+            await foreach (AgentRunEvent runEvent in adapter.RunAsync(effectiveRequest, executionToken).ConfigureAwait(false))
             {
                 if (runEvent is SessionBoundEvent sessionBound)
                 {
@@ -145,30 +163,42 @@ public sealed class TaskExecutionCoordinator(
                 {
                     await tasks.UpdateTaskStateAsync(request.TaskId, "approval", boundSessionId, CancellationToken.None).ConfigureAwait(false);
                 }
-                else if (runEvent is RunFailedEvent)
+                else if (runEvent is RunFailedEvent failure)
                 {
                     finalStatus = "failed";
+                    runError = failure.Message;
                 }
 
                 await this.PublishEventAsync(request.TaskId, runEvent, CancellationToken.None).ConfigureAwait(false);
+                if (runEvent is TextDeltaEvent delta)
+                {
+                    onTextDelta?.Invoke(delta.Delta);
+                }
             }
 
+            executionToken.ThrowIfCancellationRequested();
             await tasks.UpdateTaskStateAsync(request.TaskId, finalStatus, boundSessionId, CancellationToken.None).ConfigureAwait(false);
+            return (finalStatus, runError);
         }
         catch (OperationCanceledException)
         {
-            await this.PublishEventAsync(request.TaskId, new RunFailedEvent("cancelled", "Task execution was cancelled."), CancellationToken.None).ConfigureAwait(false);
+            const string Error = "Task execution was cancelled.";
+            await this.PublishEventAsync(request.TaskId, new RunFailedEvent("cancelled", Error), CancellationToken.None).ConfigureAwait(false);
             await tasks.UpdateTaskStateAsync(request.TaskId, "cancelled", null, CancellationToken.None).ConfigureAwait(false);
+            return ("cancelled", Error);
         }
         catch (Exception ex)
         {
             await this.PublishEventAsync(request.TaskId, new RunFailedEvent("unexpected_error", ex.Message), CancellationToken.None).ConfigureAwait(false);
             await tasks.UpdateTaskStateAsync(request.TaskId, "failed", null, CancellationToken.None).ConfigureAwait(false);
+            return ("failed", ex.Message);
         }
         finally
         {
-            this._runningTasks.TryRemove(request.TaskId, out _);
-            cts.Dispose();
+            if (this._runningTasks.TryRemove(new KeyValuePair<Guid, CancellationTokenSource>(request.TaskId, cts)))
+            {
+                cts.Dispose();
+            }
         }
     }
 

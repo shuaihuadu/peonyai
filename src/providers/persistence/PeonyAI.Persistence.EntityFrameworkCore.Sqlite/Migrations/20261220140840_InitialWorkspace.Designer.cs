@@ -11,8 +11,8 @@ using PeonyAI.Persistence.EntityFrameworkCore.Sqlite;
 namespace PeonyAI.Persistence.EntityFrameworkCore.Sqlite.Migrations;
 
 [DbContext(typeof(SqliteWorkspaceContext))]
-[Migration("20261220110046_InitialWorkspace")]
-partial class _20261220110046_InitialWorkspace
+[Migration("20261220140840_InitialWorkspace")]
+partial class _20261220140840_InitialWorkspace
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -446,6 +446,11 @@ partial class _20261220110046_InitialWorkspace
                     .HasColumnType("TEXT")
                     .HasColumnName("summary")
                     .HasComment("结果摘要");
+
+                b.Property<string>("TaskId")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("task_id")
+                    .HasComment("关联任务标识");
 
                 b.HasKey("Id")
                     .HasName("pk_schedule_runs");

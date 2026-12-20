@@ -12,8 +12,8 @@ using PeonyAI.Persistence.EntityFrameworkCore.SqlServer;
 namespace PeonyAI.Persistence.EntityFrameworkCore.SqlServer.Migrations;
 
 [DbContext(typeof(SqlServerWorkspaceContext))]
-[Migration("20261220110052_InitialWorkspace")]
-partial class _20261220110052_InitialWorkspace
+[Migration("20261220140906_InitialWorkspace")]
+partial class _20261220140906_InitialWorkspace
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -440,6 +440,11 @@ partial class _20261220110052_InitialWorkspace
                     .HasColumnType("nvarchar(max)")
                     .HasColumnName("summary")
                     .HasComment("结果摘要");
+
+                b.Property<Guid?>("TaskId")
+                    .HasColumnType("uniqueidentifier")
+                    .HasColumnName("task_id")
+                    .HasComment("关联任务标识");
 
                 b.HasKey("Id")
                     .HasName("pk_schedule_runs");

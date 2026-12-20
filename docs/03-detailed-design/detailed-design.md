@@ -312,6 +312,7 @@ erDiagram
     schedule_runs {
         TEXT id PK
         TEXT schedule_id FK
+        TEXT task_id "可空，关联任务"
         TEXT status
         TEXT summary
         TEXT executed_at
@@ -344,7 +345,7 @@ erDiagram
 | 技能与目录     | `GET /api/skills` / `POST /api/skills/rescan` / `POST /api/skills/paths` / `PATCH /api/skills/paths/{id}` / `DELETE /api/skills/paths/{id}`                            | 多路径 Skill 目录管理、重新扫描与技能开关               |
 | 工具与连接     | `GET /api/tools` / `PATCH /api/tools/{id}` / `GET /api/connectors` / `PATCH /api/connectors/{id}`                                                                      | 常用工具与外部连接开关                                  |
 | MCP 服务       | `GET /api/mcp` / `POST /api/mcp` / `POST /api/mcp/{id}/test` / `PATCH /api/mcp/{id}` / `DELETE /api/mcp/{id}`                                                          | MCP 服务增删改查、连通性测试与工具探测                  |
-| 定时任务       | `GET /api/schedules` / `POST /api/schedules` / `PATCH /api/schedules/{id}` / `DELETE /api/schedules/{id}` / `POST /api/schedules/{id}/run` / `GET /api/schedules/runs` | 定时计划 CRUD、立即运行与历史执行记录                   |
+| 定时任务       | `GET /api/schedules` / `POST /api/schedules` / `DELETE /api/schedules/{id}` / `POST /api/schedules/{id}/run` / `GET /api/schedules/runs` / `GET /api/schedules/runs/active` | 定时计划 CRUD、立即运行、历史记录与活动执行 |
 | 个人资料与设置 | `GET /api/profiles` / `PUT /api/profiles/{id}` / `GET /api/settings` / `PUT /api/settings`                                                                             | 个人资料多身份切换、模型配置与文件安全设置              |
 
 - 自有 REST 响应提供 `X-Request-Id`，有链路活动时也提供 `X-Trace-Id`，与 `ProblemDetails` 正文中的标识一致。SSE 和 Anthropic 兼容协议不参与此约定。
@@ -394,7 +395,7 @@ sequenceDiagram
 - **技能和工具**（左侧二级菜单 210px + 右侧全页）：
   - `技能列表` / `技能目录`（多路径增删与启停）/ `常用工具`（系统内置 Tools）/ `MCP 服务`（添加 Stdio 或 HTTP、测试、启停、移除）/ `外部连接`
 - **定时任务**（左侧二级菜单 210px + 右侧全页）：
-  - `全部计划` / `运行中` / `已暂停` / `执行记录`（支持内联新建定时任务、立即运行、启停与删除）
+    - `全部计划` / `运行中` / `已暂停` / `执行记录`。计划可新建、立即运行、启停与删除；「运行中」只显示当前宿主正在执行的计划任务，有任务关联的记录可打开主页查看完整回复与成果。
 - **设置**（左侧二级菜单 210px + 右侧全页）：
     包含 `个人资料`（本地用户信息与多身份切换）、`智能体`（卡片管理 + 双栏自定义 Agent 设计工坊与实时预览）、`模型与密钥`（独立选择 API 格式、服务类型与认证方式）、`文件安全`和 `后端服务`（只读状态、诊断和检测连接）。
 

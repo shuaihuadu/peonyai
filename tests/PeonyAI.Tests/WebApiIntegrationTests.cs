@@ -188,7 +188,7 @@ public sealed class WebApiIntegrationTests
         // Arrange
         using HttpClient anonymous = new() { BaseAddress = this._client.BaseAddress };
         string missingTask = $"/api/tasks/{Guid.NewGuid():D}";
-        string[] listRoutes = ["/api/models/providers", "/api/profiles", "/api/folders", "/api/tasks", "/api/tools", "/api/skills/paths", "/api/mcp", "/api/schedules", "/api/schedules/runs"];
+        string[] listRoutes = ["/api/models/providers", "/api/profiles", "/api/folders", "/api/tasks", "/api/tools", "/api/skills/paths", "/api/mcp", "/api/schedules", "/api/schedules/runs", "/api/schedules/runs/active"];
 
         // Act
         using HttpResponseMessage health = await anonymous.GetAsync("/health").ConfigureAwait(false);

@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace PeonyAI.Persistence.EntityFrameworkCore.SqlServer.Migrations;
 
 /// <inheritdoc />
-public partial class _20261220110052_InitialWorkspace : Migration
+public partial class _20261220140906_InitialWorkspace : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -193,6 +193,7 @@ public partial class _20261220110052_InitialWorkspace : Migration
             {
                 id = table.Column<string>(type: "nvarchar(450)", nullable: false, comment: "执行记录标识"),
                 schedule_id = table.Column<string>(type: "nvarchar(450)", nullable: false, comment: "计划标识"),
+                task_id = table.Column<Guid>(type: "uniqueidentifier", nullable: true, comment: "关联任务标识"),
                 status = table.Column<string>(type: "nvarchar(max)", nullable: false, comment: "执行状态"),
                 summary = table.Column<string>(type: "nvarchar(max)", nullable: false, comment: "结果摘要"),
                 executed_at = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false, comment: "执行时间")

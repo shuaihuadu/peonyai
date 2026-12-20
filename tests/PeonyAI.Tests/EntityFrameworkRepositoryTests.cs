@@ -1,6 +1,7 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -711,6 +712,109 @@ public sealed class EntityFrameworkRepositoryTests
         Assert.HasCount(0, await this._provider.GetRequiredService<IMcpServerRepository>().ListMcpServersAsync().ConfigureAwait(false));
         Assert.AreEqual("peony-agent", (await this._provider.GetRequiredService<IUserDefinedAgentRepository>().ListUserDefinedAgentsAsync().ConfigureAwait(false)).Single().Id);
         Assert.HasCount(0, await this._provider.GetRequiredService<IModelProviderRepository>().ListModelProvidersAsync().ConfigureAwait(false));
+    }
+
+    [TestMethod]
+    [DataRow(false, "success")]
+    [DataRow(true, "success")]
+    [DataRow(false, "failed")]
+    [DataRow(false, "cancelled")]
+    public async Task ScheduleRun_TracksActivityAndPersistsTaskEventsAsync(bool timed, string expectedStatus)
+    {
+        // Arrange
+        using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
+        ServiceCollection services = new();
+        services.AddPeonyAISqliteStorage(this._databasePath);
+        services.AddPeonyAICoreServices(new HostRuntimeEndpoint("http://localhost", null), Path.Combine(this._directory, "checkpoints"));
+        GatedScheduleAgent adapter = new(expectedStatus == "failed");
+        services.AddSingleton<IAgentAdapter>(adapter);
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        ScheduleService service = provider.GetRequiredService<ScheduleService>();
+        IScheduleRepository schedules = provider.GetRequiredService<IScheduleRepository>();
+        FolderInfo folder = await provider.GetRequiredService<IFolderRepository>().UpsertFolderAsync(this._directory, "Schedule workspace").ConfigureAwait(false);
+        DateTimeOffset due = new(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
+        ScheduleDefinition schedule = await service.SaveAsync(new("review", "Review", new(ScheduleTriggerKind.Daily, new TimeOnly(12, 0)),
+            adapter.Descriptor.Id, folder.Id, "Create the report", timed, null, due, "UTC"), deadline.Token).ConfigureAwait(false);
+
+        // Act
+        Task<ScheduleRunRecord?>? manual = null;
+        if (timed)
+        {
+            using ScheduleRunnerService runner = new(schedules, provider.GetRequiredService<ScheduleExecutor>());
+            IReadOnlyList<string> triggered = await runner.TickAsync(due, deadline.Token).ConfigureAwait(false);
+            CollectionAssert.AreEqual(new[] { schedule.Id }, triggered.ToArray());
+        }
+        else
+        {
+            manual = service.RunAsync(schedule.Id, deadline.Token);
+        }
+
+        AgentRunRequest request = await adapter.Started.Task.WaitAsync(deadline.Token).ConfigureAwait(false);
+        ScheduleRunRecord active = service.ListActiveRuns().Single();
+        if (expectedStatus == "cancelled")
+        {
+            Assert.IsTrue(provider.GetRequiredService<TaskService>().Cancel(request.TaskId));
+        }
+
+        adapter.Finish.TrySetResult();
+        if (manual is not null)
+        {
+            Assert.IsNotNull(await manual.WaitAsync(deadline.Token).ConfigureAwait(false));
+        }
+
+        IScheduleRepository reopenedSchedules = this._provider.GetRequiredService<IScheduleRepository>();
+        IReadOnlyList<ScheduleRunRecord> history;
+        while ((history = await reopenedSchedules.ListScheduleRunsAsync(cancellationToken: deadline.Token).ConfigureAwait(false)).Count == 0
+            || service.ListActiveRuns().Count != 0)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(20), deadline.Token).ConfigureAwait(false);
+        }
+
+        // Assert
+        Assert.AreEqual("running", active.Status);
+        Assert.AreEqual(schedule.Id, active.ScheduleId);
+        Assert.AreEqual(request.TaskId, active.TaskId);
+        Assert.AreEqual(AgentExecutionMode.AutoHandle, request.ExecutionMode);
+        Assert.IsFalse(request.CanApproveMcpCalls);
+        ScheduleRunRecord completed = history.Single();
+        Assert.AreEqual(active.Id, completed.Id);
+        Assert.AreEqual(request.TaskId, completed.TaskId);
+        Assert.AreEqual(expectedStatus, completed.Status);
+        Assert.AreEqual(expectedStatus switch
+        {
+            "success" => "Full scheduled response",
+            "failed" => "Report failed.",
+            _ => "Task execution was cancelled.",
+        }, completed.Summary);
+        IReadOnlyList<TaskEventRecord> events = await this._provider.GetRequiredService<ITaskEventStore>().ListTaskEventsAsync(request.TaskId).ConfigureAwait(false);
+        StringAssert.Contains(events.Single(item => item.EventType == "UserMessageEvent").PayloadJson, schedule.Prompt);
+        StringAssert.Contains(events.Single(item => item.EventType == nameof(TextDeltaEvent)).PayloadJson, "Full scheduled response");
+        IReadOnlyList<ArtifactInfo>? artifacts = await provider.GetRequiredService<TaskService>().ListArtifactsAsync(request.TaskId, deadline.Token).ConfigureAwait(false);
+        Assert.AreEqual("report.md", artifacts?.Single().RelativePath);
+        TaskRecord? task = await this._provider.GetRequiredService<ITaskRepository>().GetTaskAsync(request.TaskId).ConfigureAwait(false);
+        Assert.AreEqual(expectedStatus == "success" ? "completed" : expectedStatus, task?.Status);
+    }
+
+    private sealed class GatedScheduleAgent(bool fail) : IAgentAdapter
+    {
+        public AgentDescriptor Descriptor { get; } = new("schedule-test", "Schedule test", "", AgentOrigin.External, "#000000", new(true, false, false, false));
+        public TaskCompletionSource<AgentRunRequest> Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Finish { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<AgentAvailability> CheckAvailabilityAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new AgentAvailability(true));
+
+        public async IAsyncEnumerable<AgentRunEvent> RunAsync(AgentRunRequest request, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            yield return new TextDeltaEvent("Full scheduled response");
+            yield return new ArtifactProducedEvent(new("report", "Report", "report.md", ArtifactType.Markdown));
+            this.Started.TrySetResult(request);
+            await this.Finish.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            if (fail)
+            {
+                yield return new RunFailedEvent("report_failed", "Report failed.");
+            }
+        }
     }
 
     [TestMethod]

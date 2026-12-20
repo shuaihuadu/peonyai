@@ -130,7 +130,7 @@ Azure CLI 复用用户已完成的 `az login`，Peony AI 不代登录、不修�
 
 ### 3.5 定时任务调度引擎
 
-- `PeonyAI.Api` 宿主注册并运行核心类库中的 `BackgroundService`（`ScheduleRunnerService`），按计划周期触发目标 Agent 与文件夹任务，并将结果摘要落库到 `schedule_runs`。
+- `PeonyAI.Api` 宿主注册并运行核心类库中的 `BackgroundService`（`ScheduleRunnerService`），按计划周期触发目标 Agent 与文件夹任务。到点执行和立即运行共享任务事件记录；`schedule_runs` 保存结果摘要和用于回看正文、步骤与成果的可空任务 ID。活动执行由当前宿主提供，不从计划启用状态或历史记录推断。
 
 ## 4. 本地数据存储与用户信息（无登录）
 

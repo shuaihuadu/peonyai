@@ -63,6 +63,9 @@ public sealed class ScheduleService(IScheduleRepository store, ScheduleExecutor 
     /// <returns>执行记录列表。</returns>
     public Task<IReadOnlyList<ScheduleRunRecord>> ListRunsAsync(CancellationToken ct) => store.ListScheduleRunsAsync(50, ct);
 
+    /// <inheritdoc cref="ScheduleExecutor.ListActiveRuns" />
+    public IReadOnlyList<ScheduleRunRecord> ListActiveRuns() => executor.ListActiveRuns();
+
     private static bool IsValidTrigger(ScheduleTrigger? trigger)
     {
         if (trigger is null)

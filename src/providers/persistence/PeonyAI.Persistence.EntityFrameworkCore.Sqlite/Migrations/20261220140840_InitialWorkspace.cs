@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace PeonyAI.Persistence.EntityFrameworkCore.Sqlite.Migrations;
 
 /// <inheritdoc />
-public partial class _20261220110046_InitialWorkspace : Migration
+public partial class _20261220140840_InitialWorkspace : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -193,6 +193,7 @@ public partial class _20261220110046_InitialWorkspace : Migration
             {
                 id = table.Column<string>(type: "TEXT", nullable: false, comment: "执行记录标识"),
                 schedule_id = table.Column<string>(type: "TEXT", nullable: false, comment: "计划标识"),
+                task_id = table.Column<string>(type: "TEXT", nullable: true, comment: "关联任务标识"),
                 status = table.Column<string>(type: "TEXT", nullable: false, comment: "执行状态"),
                 summary = table.Column<string>(type: "TEXT", nullable: false, comment: "结果摘要"),
                 executed_at = table.Column<string>(type: "TEXT", nullable: false, comment: "执行时间")

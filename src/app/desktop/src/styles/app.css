@@ -1202,8 +1202,14 @@ textarea {
     font-weight: 550;
     color: var(--text-secondary);
 }
+.schedule-field-wide,
 .schedule-weekdays {
     grid-column: 1 / -1;
+}
+html[data-theme="dark"] .schedule-form input:is([type="date"], [type="time"]) {
+    color-scheme: dark;
+}
+.schedule-weekdays {
     min-inline-size: 0;
     margin: 0;
     padding: 0;

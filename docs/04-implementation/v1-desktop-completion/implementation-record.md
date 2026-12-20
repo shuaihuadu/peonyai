@@ -59,3 +59,10 @@ updated: 2026-12-20
 
 - Release 解决方案构建和 131 项 .NET 测试通过，覆盖到期匹配、时区与夏令时边界、间隔锚点、保存校验和 SQLite HTTP 往返。三个 Provider 均通过 EF `has-pending-model-changes`；未连接真实 PostgreSQL 或 SQL Server 实例。
 - 桌面构建、源码 lint、15 项 Vitest 与聚焦 Electron 用例通过。Electron 验证了双语、每周多选、一次性、分钟／小时、夏令时无效起算时间及保存回填；该用例模拟 HTTP，不验证真实模型执行。全量 Electron 仍为 5 项通过、1 项已知 Markdown 流式布局失败。
+
+## 决策更新：定时执行回看
+
+- 到点执行和立即运行共享 `TaskExecutionCoordinator`，保留用户提示、回复、步骤和成果事件。执行记录新增可空任务 ID，继续保存摘要；任务创建前失败时仅有失败摘要。「运行中」通过 `GET /api/schedules/runs/active` 读取当前宿主的活动执行，结束后从列表移除。未改动触发判断、错过不补跑和无人值守 MCP 限制。
+- `dotnet test` 针对 `WebApiIntegrationTests`、`EntityFrameworkRepositoryTests`、`ExtensionsAndSchedulingTests`、`PeonyMafAndModelsTests` 共 112 项通过。新增行为验证使用受控 Agent 和真实 SQLite，覆盖立即运行、到点执行、失败和取消，独立仓储实例可回读历史及事件。
+- `dotnet build PeonyAI.slnx --configuration Release --no-restore` 通过。三个 Provider 通过 EF `has-pending-model-changes`，重新生成的 `InitialWorkspace` 仅用于新库。未连接真实 PostgreSQL 或 SQL Server，未操作现有开发数据库。
+- 桌面构建、源码 lint、网络层 15 项 Vitest 通过。`settings-workflows.spec.ts` 两项 Electron 用例通过；其中回看用例用模拟 HTTP 验证活动切换、重新加载后跳转、完整回复、成果预览，以及中英和最小窗口的浅深色状态。未重跑完整 Electron 套件，未做真实模型或跨平台实机验收。

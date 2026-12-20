@@ -242,6 +242,7 @@ export interface ScheduleDefinition {
 export interface ScheduleRunRecord {
     id: string;
     scheduleId: string;
+    taskId?: string | null;
     status: string;
     summary: string;
     executedAt: string;
@@ -555,6 +556,8 @@ export const hostClient = {
         ),
     listScheduleRuns: () =>
         requestJson<ScheduleRunRecord[]>("/api/schedules/runs"),
+    listActiveScheduleRuns: () =>
+        requestJson<ScheduleRunRecord[]>("/api/schedules/runs/active"),
 
     async streamTaskEvents(
         taskId: string,

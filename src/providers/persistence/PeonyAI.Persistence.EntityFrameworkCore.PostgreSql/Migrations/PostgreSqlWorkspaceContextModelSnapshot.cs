@@ -16,7 +16,7 @@ partial class PostgreSqlWorkspaceContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220110049_InitialWorkspace";
+    public override string LastMigrationId => "20261220140904_InitialWorkspace";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -442,6 +442,11 @@ partial class PostgreSqlWorkspaceContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text")
                     .HasColumnName("summary")
                     .HasComment("结果摘要");
+
+                b.Property<Guid?>("TaskId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("task_id")
+                    .HasComment("关联任务标识");
 
                 b.HasKey("Id")
                     .HasName("pk_schedule_runs");
