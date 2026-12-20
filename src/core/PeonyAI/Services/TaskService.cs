@@ -10,7 +10,8 @@ namespace PeonyAI;
 /// <param name="changes">文件变更仓储。</param>
 /// <param name="coordinator">任务执行协调器。</param>
 /// <param name="fileGuard">文件恢复服务。</param>
-public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders, IProfileRepository profileRepository, AgentResolver agentResolver, IFileChangeRepository changes, TaskExecutionCoordinator coordinator, IWorkspaceFileGuard fileGuard)
+/// <param name="events">任务事件存储。</param>
+public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders, IProfileRepository profileRepository, AgentResolver agentResolver, IFileChangeRepository changes, TaskExecutionCoordinator coordinator, IWorkspaceFileGuard fileGuard, ITaskEventStore events)
 {
     /// <inheritdoc cref="ITaskRepository.ListTasksAsync" />
     public Task<IReadOnlyList<TaskRecord>> ListAsync(CancellationToken ct) => tasks.ListTasksAsync(ct);
@@ -54,7 +55,10 @@ public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders
         AgentRunRequest runRequest = new(
             task.Id, folder.Path, prompt, executionMode,
             modelProviderId ?? defaultProviderId, modelId ?? defaultModelId,
-            profileContext, null, contextFiles);
+            profileContext, null, contextFiles)
+        {
+            CanApproveMcpCalls = true,
+        };
         coordinator.StartRun(runRequest, adapter, selectedAgentId);
         return new(task);
     }
@@ -82,7 +86,10 @@ public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders
         (IAgentAdapter? adapter, string? defaultProviderId, string? defaultModelId) = await agentResolver.ResolveAsync(task.AgentId, ct).ConfigureAwait(false);
         AgentRunRequest runRequest = new(task.Id, folder.Path, prompt, task.ExecutionMode,
             ModelProviderId: defaultProviderId, ModelId: defaultModelId,
-            ExternalSessionId: task.ExternalSessionId, ContextFiles: contextFiles);
+            ExternalSessionId: task.ExternalSessionId, ContextFiles: contextFiles)
+        {
+            CanApproveMcpCalls = true,
+        };
         coordinator.StartRun(runRequest, adapter, task.AgentId);
         return new(task);
     }
@@ -97,6 +104,107 @@ public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders
 
     /// <inheritdoc cref="IFileChangeRepository.ListFileChangesAsync" />
     public Task<IReadOnlyList<FileChangeRecord>> ListChangesAsync(Guid id, CancellationToken ct) => changes.ListFileChangesAsync(id, ct);
+
+    /// <summary>从已保存的任务事件中列出成果。</summary>
+    /// <param name="id">任务标识。</param>
+    /// <param name="ct">取消令牌。</param>
+    /// <returns>成果列表；任务不存在时返回空引用。</returns>
+    public async Task<IReadOnlyList<ArtifactInfo>?> ListArtifactsAsync(Guid id, CancellationToken ct)
+    {
+        if (await tasks.GetTaskAsync(id, ct).ConfigureAwait(false) is null)
+        {
+            return null;
+        }
+
+        IReadOnlyList<TaskEventRecord> history = await events.ListTaskEventsAsync(id, cancellationToken: ct).ConfigureAwait(false);
+        return history
+            .Where(record => record.EventType == nameof(ArtifactProducedEvent))
+            .Select(record => JsonSerializer.Deserialize<AgentRunEvent>(record.PayloadJson, JsonDefaults.Web))
+            .OfType<ArtifactProducedEvent>()
+            .Select(record => record.Artifact)
+            .ToArray();
+    }
+
+    /// <summary>在任务绑定的文件夹中解析成果并按需读取预览。</summary>
+    /// <param name="id">任务标识。</param>
+    /// <param name="artifactId">已记录的成果标识。</param>
+    /// <param name="preview">是否读取预览内容。</param>
+    /// <param name="ct">取消令牌。</param>
+    /// <returns>可用文件及预览，或空引用。</returns>
+    public async Task<TaskArtifactContent?> GetArtifactContentAsync(Guid id, string artifactId, bool preview, CancellationToken ct)
+    {
+        ArtifactInfo? artifact = (await this.ListArtifactsAsync(id, ct).ConfigureAwait(false))?.LastOrDefault(item => item.Id == artifactId);
+        TaskRecord? task = artifact is null ? null : await tasks.GetTaskAsync(id, ct).ConfigureAwait(false);
+        FolderInfo? folder = task is null ? null : await folders.GetFolderAsync(task.FolderId, ct).ConfigureAwait(false);
+        if (artifact is null || folder is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            string path = fileGuard.ResolveSafePath(folder.Path, artifact.RelativePath);
+            FileInfo file = new(path);
+            if (!file.Exists)
+            {
+                return null;
+            }
+
+            string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder.Path));
+            for (FileSystemInfo? entry = file; entry is not null && entry.FullName != root;
+                 entry = entry is FileInfo currentFile ? currentFile.Directory : ((DirectoryInfo)entry).Parent)
+            {
+                if ((entry.Attributes & FileAttributes.ReparsePoint) != 0)
+                {
+                    return null;
+                }
+            }
+
+            const int MaxPreviewBytes = 128 * 1024;
+            string extension = file.Extension.ToLowerInvariant();
+            if (!preview || file.Length > MaxPreviewBytes || extension is not (".md" or ".markdown" or ".txt" or ".csv"))
+            {
+                return new(path);
+            }
+
+            byte[] buffer = new byte[MaxPreviewBytes + 1];
+            await using FileStream stream = File.OpenRead(path);
+            int length = await stream.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, ct).ConfigureAwait(false);
+            if (length > MaxPreviewBytes)
+            {
+                return new(path);
+            }
+
+            string text = Encoding.UTF8.GetString(buffer, 0, length).TrimStart('\uFEFF');
+            if (extension != ".csv")
+            {
+                return new(path, text);
+            }
+
+            using StringReader reader = new(text);
+            using Microsoft.VisualBasic.FileIO.TextFieldParser parser = new(reader);
+            parser.SetDelimiters(",");
+            List<string[]> rows = [];
+            try
+            {
+                while (!parser.EndOfData && rows.Count < 100)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    rows.Add(parser.ReadFields() ?? []);
+                }
+            }
+            catch (Microsoft.VisualBasic.FileIO.MalformedLineException)
+            {
+                return new(path, text);
+            }
+
+            return new(path, Rows: rows);
+        }
+        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>恢复任务产生的文件变更。</summary>
     /// <param name="id">任务标识。</param>

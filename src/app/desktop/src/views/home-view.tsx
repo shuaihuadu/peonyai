@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, ThumbsDown, ThumbsUp, RotateCcw } from "lucide-react";
+import { Copy, Eye, ExternalLink, ThumbsDown, ThumbsUp, RotateCcw } from "lucide-react";
 import { ResponseMarkdown } from "../components/response-markdown";
 import { resources } from "../shared/i18n/resources";
+import { viewCopy } from "../shared/i18n/view-copy";
 import {
     hostClient,
     type ApprovalAction,
@@ -18,6 +19,7 @@ interface TimelineEntry {
     body: string;
     detail?: string;
     approvalId?: string;
+    singleUseApproval?: boolean;
     preview?: string;
     resolved?: boolean;
 }
@@ -54,11 +56,13 @@ export function HomeView() {
     } = useAppStore();
 
     const t = resources[locale];
+    const copy = viewCopy[locale];
     const [draftFolderId, setDraftFolderId] = useState<string>("");
     const [draftAgentId, setDraftAgentId] = useState<string>("peony-agent");
     const [draftMode, setDraftMode] = useState<ExecutionMode>("AskBeforeEdit");
     const [prompt, setPrompt] = useState("");
     const [attachedFiles, setAttachedFiles] = useState<string[]>([]);
+    const [previewSelection, setPreviewSelection] = useState<{ taskId: string; artifactId: string } | null>(null);
     const [openPopover, setOpenPopover] = useState<
         "folder" | "file" | "agent" | "mode" | null
     >(null);
@@ -118,6 +122,19 @@ export function HomeView() {
         refetchInterval: activeTask?.status === "running" ? 3000 : false,
     });
 
+    const artifactQuery = useQuery({
+        queryKey: ["task-artifacts", activeTask?.id],
+        queryFn: () => hostClient.listTaskArtifacts(activeTask!.id),
+        enabled: Boolean(activeTask?.id && drawerOpen && drawerTab === "artifacts"),
+    });
+    const selectedArtifactId = previewSelection?.taskId === activeTask?.id ? previewSelection?.artifactId : undefined;
+    const previewQuery = useQuery({
+        queryKey: ["task-artifact-preview", activeTask?.id, selectedArtifactId],
+        queryFn: () => hostClient.getTaskArtifactContent(activeTask!.id, selectedArtifactId!, true),
+        enabled: Boolean(activeTask?.id && selectedArtifactId && drawerOpen && drawerTab === "artifacts"),
+        retry: false,
+    });
+
     const activeProfile = useMemo(() => {
         const list = profilesQuery.data ?? [];
         return list.find((p) => p.isActive) ?? list[0] ?? null;
@@ -173,6 +190,10 @@ export function HomeView() {
                             return prev;
                         return { ...prev, [taskId]: [...current, evt] };
                     });
+                    if (evt.eventType === "ArtifactProducedEvent") {
+                        void queryClient.invalidateQueries({ queryKey: ["task-artifacts", taskId] });
+                        void queryClient.invalidateQueries({ queryKey: ["task-artifact-preview", taskId] });
+                    }
                     if (
                         evt.eventType === "RunCompletedEvent" ||
                         evt.eventType === "RunFailedEvent"
@@ -280,6 +301,7 @@ export function HomeView() {
                     body: String(evt.payload.description ?? ""),
                     preview: String(evt.payload.preview ?? ""),
                     approvalId: String(evt.payload.approvalId ?? ""),
+                    singleUseApproval: evt.payload.singleUse === true,
                 });
             } else if (evt.eventType === "RunFailedEvent") {
                 turn.completed = true;
@@ -312,7 +334,7 @@ export function HomeView() {
         try {
             const selected = window.peonyai?.selectDirectory
                 ? await window.peonyai.selectDirectory()
-                : window.prompt("请输入本地文件夹绝对路径");
+                : window.prompt(copy.common.folderPath);
             if (!selected) return;
             const saved = await hostClient.addFolder(selected);
             await queryClient.invalidateQueries({ queryKey: ["folders"] });
@@ -378,7 +400,7 @@ export function HomeView() {
     ) => {
         try {
             await hostClient.submitApproval(approvalId, action);
-            showToast(action === "Deny" ? "已取消执行" : "已确认执行");
+            showToast(action === "Deny" ? copy.home.denied : copy.home.approved);
         } catch (err) {
             showToast(err instanceof Error ? err.message : String(err));
         }
@@ -394,13 +416,15 @@ export function HomeView() {
             await queryClient.invalidateQueries({
                 queryKey: ["task-changes", activeTask.id],
             });
-            showToast(`已恢复 ${res.restored} 项文件改动`);
+            showToast(copy.home.restoredCount(res.restored));
         } catch (err) {
             showToast(err instanceof Error ? err.message : String(err));
         }
     };
 
     const changes = changesQuery.data ?? [];
+    const artifacts = artifactQuery.data ?? [];
+    const preview = previewQuery.data;
     const activeChangesCount = changes.filter((c) => !c.restored).length;
     const hostOffline = foldersQuery.isError || tasksQuery.isError;
 
@@ -460,7 +484,6 @@ export function HomeView() {
                             </svg>
                             <span>{t.home.newTask}</span>
                         </span>
-                        <kbd className="shortcut">⌘N</kbd>
                     </button>
                 </div>
 
@@ -692,20 +715,22 @@ export function HomeView() {
                                                                         )
                                                                     }
                                                                 >
-                                                                    允许执行
+                                                                    {copy.home.allowOnce}
                                                                 </button>
-                                                                <button
-                                                                    className="btn-secondary"
-                                                                    type="button"
-                                                                    onClick={() =>
-                                                                        void handleApproval(
-                                                                            entry.approvalId!,
-                                                                            "AllowSession",
-                                                                        )
-                                                                    }
-                                                                >
-                                                                    本次任务都允许
-                                                                </button>
+                                                                {!entry.singleUseApproval && (
+                                                                    <button
+                                                                        className="btn-secondary"
+                                                                        type="button"
+                                                                        onClick={() =>
+                                                                            void handleApproval(
+                                                                                entry.approvalId!,
+                                                                                "AllowSession",
+                                                                            )
+                                                                        }
+                                                                    >
+                                                                        {copy.home.allowSession}
+                                                                    </button>
+                                                                )}
                                                                 <button
                                                                     className="btn-ghost-danger"
                                                                     type="button"
@@ -716,7 +741,7 @@ export function HomeView() {
                                                                         )
                                                                     }
                                                                 >
-                                                                    先不执行
+                                                                    {copy.home.deny}
                                                                 </button>
                                                             </div>
                                                         </div>
@@ -1008,7 +1033,7 @@ export function HomeView() {
                                                     }}
                                                 >
                                                     {activeFolder
-                                                        ? "文件夹为空"
+                                                        ? copy.home.emptyFolder
                                                         : t.home.selectFolder}
                                                 </div>
                                             ) : (
@@ -1110,7 +1135,7 @@ export function HomeView() {
                                                 }}
                                             >
                                                 <span className="popover-item-title">
-                                                    + 设计新智能体
+                                                    {copy.common.newAgent}
                                                 </span>
                                             </button>
                                         </div>
@@ -1226,9 +1251,51 @@ export function HomeView() {
 
                 <div className="drawer-body">
                     {drawerTab === "artifacts" ? (
-                        <div className="empty-drawer">
-                            {t.home.emptyArtifacts}
-                        </div>
+                        artifactQuery.isLoading || artifactQuery.isError || artifacts.length === 0 ? (
+                            <div className="empty-drawer" role="status">
+                                {artifactQuery.isLoading ? t.home.artifactLoading : artifactQuery.isError ? t.home.artifactUnavailable : t.home.emptyArtifacts}
+                            </div>
+                        ) : artifacts.map((artifact) => (
+                            <section className="change-card" key={artifact.id}>
+                                <div className="change-head">
+                                    <span className="change-name" title={artifact.relativePath}>{artifact.label}</span>
+                                    <div className="row-actions">
+                                        <button className="btn-secondary" type="button" aria-pressed={selectedArtifactId === artifact.id}
+                                            aria-label={`${t.home.previewArtifact}: ${artifact.label}`} title={t.home.previewArtifact}
+                                            onClick={() => setPreviewSelection(selectedArtifactId === artifact.id ? null : { taskId: activeTask!.id, artifactId: artifact.id })}>
+                                            <Eye size={16} />
+                                        </button>
+                                        <button className="btn-secondary" type="button" aria-label={`${t.home.openArtifact}: ${artifact.label}`} title={t.home.openArtifact}
+                                            onClick={async () => {
+                                                try {
+                                                    if (!await window.peonyai?.openTaskArtifact(activeTask!.id, artifact.id)) showToast(t.home.artifactUnavailable);
+                                                } catch {
+                                                    showToast(t.home.artifactUnavailable);
+                                                }
+                                            }}>
+                                            <ExternalLink size={16} />
+                                        </button>
+                                    </div>
+                                </div>
+                                {selectedArtifactId === artifact.id && (
+                                    preview?.rows ? (
+                                        <div className="response-markdown" style={{ overflow: "auto" }}>
+                                            <table><tbody>{preview.rows.map((row, rowIndex) => (
+                                                <tr key={rowIndex}>{row.map((cell, cellIndex) => rowIndex === 0
+                                                    ? <th scope="col" key={cellIndex}>{cell}</th>
+                                                    : <td key={cellIndex}>{cell}</td>)}</tr>
+                                            ))}</tbody></table>
+                                        </div>
+                                    ) : preview?.text != null ? (
+                                        /\.(md|markdown)$/i.test(artifact.relativePath)
+                                            ? <ResponseMarkdown content={preview.text} localPreview />
+                                            : <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{preview.text}</pre>
+                                    ) : (
+                                        <div role="status">{previewQuery.isLoading ? t.home.artifactLoading : previewQuery.isError ? t.home.artifactUnavailable : t.home.artifactNoPreview}</div>
+                                    )
+                                )}
+                            </section>
+                        ))
                     ) : changes.length === 0 ? (
                         <div className="empty-drawer">
                             {t.home.emptyChanges}
@@ -1249,7 +1316,11 @@ export function HomeView() {
                                     {t.common.restoreAll}
                                 </button>
                             </div>
-                            {changes.map((c) => (
+                            {changes.map((c) => {
+                                const changeType = typeof c.changeType === "number"
+                                    ? (["Added", "Modified", "Deleted"] as const)[c.changeType]
+                                    : c.changeType;
+                                return (
                                 <div key={c.id} className="change-card">
                                     <div className="change-head">
                                         <span className="change-name">
@@ -1260,8 +1331,8 @@ export function HomeView() {
                                                 className={`badge ${c.restored ? "badge-restored" : "badge-modified"}`}
                                             >
                                                 {c.restored
-                                                    ? "已恢复"
-                                                    : String(c.changeType)}
+                                                    ? copy.home.restored
+                                                    : copy.home.changes[changeType] ?? String(c.changeType)}
                                             </span>
                                             {!c.restored && (
                                                 <button
@@ -1275,9 +1346,11 @@ export function HomeView() {
                                                 </button>
                                             )}
                                         </div>
+                                        {c.diffPreview && <p className="change-name">{c.diffPreview}</p>}
                                     </div>
                                 </div>
-                            ))}
+                                );
+                            })}
                         </>
                     )}
                 </div>

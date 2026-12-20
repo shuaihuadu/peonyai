@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AgentIcon } from "../components/agent-icon";
 import { resources } from "../shared/i18n/resources";
+import { viewCopy } from "../shared/i18n/view-copy";
 import {
     hostClient,
     type ModelAuthenticationMethod,
@@ -68,6 +69,7 @@ export function SettingsView() {
     const { locale, settingsSection, setSettingsSection, showToast } =
         useAppStore();
     const t = resources[locale];
+    const copy = viewCopy[locale];
 
     const profilesQuery = useQuery({
         queryKey: ["profiles"],
@@ -195,7 +197,7 @@ export function SettingsView() {
             await hostClient.saveProfile({ ...profileDraft, isActive: true });
             setProfileOverride(null);
             await queryClient.invalidateQueries({ queryKey: ["profiles"] });
-            showToast("已保存个人设置");
+            showToast(copy.settings.profileSaved);
         } catch (err) {
             showToast(err instanceof Error ? err.message : String(err));
         }
@@ -210,7 +212,7 @@ export function SettingsView() {
                 picked =
                     window
                         .prompt(
-                            "请输入默认工作区本地绝对路径：",
+                            copy.settings.workspacePrompt,
                             workspaceQuery.data?.defaultFolderPath ?? "",
                         )
                         ?.trim() || null;
@@ -221,7 +223,7 @@ export function SettingsView() {
                 queryKey: ["workspace-settings"],
             });
             await queryClient.invalidateQueries({ queryKey: ["folders"] });
-            showToast(`已设置默认工作区：${picked}`);
+            showToast(copy.settings.workspaceSet(picked));
         } catch (err) {
             showToast(err instanceof Error ? err.message : String(err));
         }
@@ -233,7 +235,7 @@ export function SettingsView() {
             await queryClient.invalidateQueries({
                 queryKey: ["workspace-settings"],
             });
-            showToast("已清除默认工作区");
+            showToast(copy.settings.workspaceCleared);
         } catch (err) {
             showToast(err instanceof Error ? err.message : String(err));
         }
@@ -242,7 +244,7 @@ export function SettingsView() {
     const handleInstallAgent = async (agentId: string, displayName: string) => {
         if (installingAgentId) return;
         setInstallingAgentId(agentId);
-        showToast(`正在安装 / 更新 ${displayName}，请稍候…`);
+        showToast(copy.settings.installingAgent(displayName));
         try {
             const result = await hostClient.installAgent(agentId);
             await queryClient.invalidateQueries({ queryKey: ["agents"] });
@@ -278,8 +280,8 @@ export function SettingsView() {
             });
             showToast(
                 updated.isAvailable
-                    ? `已保存 ${envName} 路径（${updated.version ?? "可用"}）`
-                    : `已保存 ${envName} 路径，但当前未探测到可执行程序，请检查路径`,
+                    ? copy.settings.envSaved(envName, updated.version)
+                    : copy.settings.envUnavailableAfterSave(envName),
             );
         } catch (err) {
             showToast(err instanceof Error ? err.message : String(err));
@@ -300,8 +302,8 @@ export function SettingsView() {
                     defaultPath: currentPath ?? undefined,
                     title:
                         mode === "file"
-                            ? `选择 ${envName} 可执行文件`
-                            : `选择 ${envName} 所在目录`,
+                            ? copy.settings.chooseEnvFile(envName)
+                            : copy.settings.chooseEnvDirectory(envName),
                 });
             } else if (
                 mode === "directory" &&
@@ -313,7 +315,7 @@ export function SettingsView() {
             } else {
                 picked =
                     window
-                        .prompt(`请输入 ${envName} 路径：`, currentPath ?? "")
+                        .prompt(copy.settings.envPathPrompt(envName), currentPath ?? "")
                         ?.trim() || null;
             }
             if (!picked) return;
@@ -327,7 +329,7 @@ export function SettingsView() {
     const handleInstallEnv = async (envId: string, envName: string) => {
         if (installingEnvId) return;
         setInstallingEnvId(envId);
-        showToast(`正在安装 ${envName}，可能需要 1-3 分钟，请稍候…`);
+        showToast(copy.settings.installingEnv(envName));
         try {
             const result = await hostClient.installEnvironment(envId);
             await queryClient.invalidateQueries({
@@ -344,7 +346,7 @@ export function SettingsView() {
 
     const handleSaveUserDefinedAgent = async () => {
         if (!editingAgent || !editingAgent.name.trim()) {
-            showToast("请填写智能体名称");
+            showToast(copy.settings.agentNameRequired);
             return;
         }
         try {
@@ -502,8 +504,8 @@ export function SettingsView() {
                             <span>
                                 {item.availability.version ??
                                     (item.descriptor.id === "peony"
-                                        ? "默认内置"
-                                        : "外部接入")}
+                                        ? copy.settings.builtIn
+                                        : copy.settings.external)}
                             </span>
                         </div>
                     </div>
@@ -538,19 +540,19 @@ export function SettingsView() {
                     <div className="agent-card-footer">
                         <span className="path-meta">
                             {isUpToDate
-                                ? `已是最新版本 (v${updateInfo?.latestVersion})`
+                                ? copy.settings.latestInstalled(updateInfo?.latestVersion)
                                 : hasUpdate
-                                  ? `发现新版本 v${updateInfo?.latestVersion}`
+                                  ? copy.settings.updateAvailable(updateInfo?.latestVersion)
                                   : updateInfo?.latestVersion
-                                    ? `官方最新 v${updateInfo.latestVersion}`
+                                    ? copy.settings.latestAvailable(updateInfo.latestVersion)
                                     : agentUpdatesQuery.isFetching
-                                      ? "正在检查最新版本…"
+                                      ? copy.settings.checkingUpdate
                                       : isAntigravity
-                                        ? "通过官方安装脚本安装 / 更新 agy CLI"
-                                        : "通过 npm 安装官方最新 CLI"}
+                                        ? copy.settings.agyInstall
+                                        : copy.settings.npmInstall}
                         </span>
                         {isUpToDate ? (
-                            <span className="badge badge-added">已是最新</span>
+                            <span className="badge badge-added">{copy.settings.upToDate}</span>
                         ) : (
                             <button
                                 className={
@@ -568,12 +570,12 @@ export function SettingsView() {
                                 }
                             >
                                 {isInstalling
-                                    ? "安装中…"
+                                    ? copy.settings.installing
                                     : !item.availability.isAvailable
-                                      ? "安装最新"
+                                      ? copy.settings.installLatest
                                       : hasUpdate
-                                        ? `更新至 v${updateInfo?.latestVersion}`
-                                        : "更新至最新"}
+                                        ? copy.settings.updateTo(updateInfo?.latestVersion)
+                                        : copy.settings.updateLatest}
                             </button>
                         )}
                     </div>
@@ -613,7 +615,7 @@ export function SettingsView() {
                                 <div>
                                     <h2>{t.settings.navProfile}</h2>
                                     <p>
-                                        无需登录账号，用户信息保存在本地，让智能体了解你的角色与表达偏好
+                                        {copy.settings.profileDescription}
                                     </p>
                                 </div>
                             </div>
@@ -640,7 +642,7 @@ export function SettingsView() {
                                 </div>
                                 <div className="form-grid">
                                     <div className="form-field">
-                                        <label>怎么称呼你</label>
+                                        <label>{copy.settings.displayName}</label>
                                         <input
                                             className="form-input"
                                             value={profileDraft.name}
@@ -653,7 +655,7 @@ export function SettingsView() {
                                         />
                                     </div>
                                     <div className="form-field">
-                                        <label>身份 / 岗位</label>
+                                        <label>{copy.settings.role}</label>
                                         <input
                                             className="form-input"
                                             value={profileDraft.role}
@@ -667,7 +669,7 @@ export function SettingsView() {
                                     </div>
                                 </div>
                                 <div className="form-field">
-                                    <label>偏好的沟通风格</label>
+                                    <label>{copy.settings.tone}</label>
                                     <select
                                         className="form-select"
                                         value={profileDraft.tone}
@@ -679,18 +681,18 @@ export function SettingsView() {
                                         }
                                     >
                                         <option value="concise">
-                                            简洁直接（先给结论，再给要点）
+                                            {copy.settings.concise}
                                         </option>
                                         <option value="detailed">
-                                            详尽细致（保留完整推理和背景）
+                                            {copy.settings.detailed}
                                         </option>
                                         <option value="formal">
-                                            商务正式（适合汇报和对外发送）
+                                            {copy.settings.professional}
                                         </option>
                                     </select>
                                 </div>
                                 <div className="form-field">
-                                    <label>希望智能体了解的背景</label>
+                                    <label>{copy.settings.background}</label>
                                     <textarea
                                         className="form-textarea"
                                         value={profileDraft.bio}
@@ -704,7 +706,7 @@ export function SettingsView() {
                                 </div>
                                 <div className="profile-actions">
                                     <span className="profile-hint">
-                                        仅保存在本机，随时可修改
+                                        {copy.settings.storedLocally}
                                     </span>
                                     <button
                                         className="btn-primary"
@@ -718,20 +720,20 @@ export function SettingsView() {
 
                             <div className="studio-group">
                                 <h3 className="studio-group-title">
-                                    默认工作区
+                                    {copy.settings.workspace}
                                 </h3>
-                                <p
+                                <div
                                     style={{
                                         margin: 0,
                                         fontSize: 13,
                                         color: "var(--text-secondary)",
                                     }}
                                 >
-                                    设置默认工作区目录后，新建任务会自动绑定该目录，无需每次对话重新添加目录。
+                                    <p>{copy.settings.workspaceDescription}</p>
                                     <div className="studio-group">
                                         <div className="section-bar">
                                             <h3 className="studio-group-title">
-                                                运行环境检测与配置
+                                                {copy.settings.environments}
                                             </h3>
                                             <button
                                                 className="btn-secondary"
@@ -744,8 +746,8 @@ export function SettingsView() {
                                                 }
                                             >
                                                 {environmentsQuery.isFetching
-                                                    ? "检测中…"
-                                                    : "重新检测"}
+                                                    ? copy.settings.checking
+                                                    : copy.settings.detectAgain}
                                             </button>
                                         </div>
                                         <p
@@ -755,9 +757,7 @@ export function SettingsView() {
                                                 color: "var(--text-secondary)",
                                             }}
                                         >
-                                            检测
-                                            Node.js、npm、Python、.NET、Java、Git
-                                            等常用本机运行环境；支持手动指定可执行文件或目录路径，缺失时可一键安装。
+                                            {copy.settings.environmentsDescription}
                                         </p>
 
                                         {(environmentsQuery.data ?? []).map(
@@ -816,7 +816,7 @@ export function SettingsView() {
                                                                             ? t
                                                                                   .common
                                                                                   .available
-                                                                            : "未检测到"}
+                                                                            : copy.settings.undetected}
                                                                     </span>
                                                                     {env.version && (
                                                                         <span className="path-meta">
@@ -827,7 +827,7 @@ export function SettingsView() {
                                                                     )}
                                                                     {env.customPath && (
                                                                         <span className="badge badge-modified">
-                                                                            自定义路径
+                                                                            {copy.settings.customPath}
                                                                         </span>
                                                                     )}
                                                                 </div>
@@ -840,7 +840,7 @@ export function SettingsView() {
                                                                     {env.resolvedPath ??
                                                                         env.customPath ??
                                                                         env.installHint ??
-                                                                        "未在系统 PATH 中找到"}
+                                                                        copy.settings.missingFromPath}
                                                                 </span>
                                                             </div>
                                                             <div className="row-actions">
@@ -874,8 +874,8 @@ export function SettingsView() {
                                                                               .common
                                                                               .cancel
                                                                         : env.isAvailable
-                                                                          ? "更换路径"
-                                                                          : "手动指定"}
+                                                                          ? copy.settings.changePath
+                                                                          : copy.settings.setPath}
                                                                 </button>
                                                                 {!env.isAvailable &&
                                                                     env.canInstall && (
@@ -893,8 +893,8 @@ export function SettingsView() {
                                                                             }
                                                                         >
                                                                             {isInstalling
-                                                                                ? "安装中…"
-                                                                                : "一键安装"}
+                                                                                ? copy.settings.installing
+                                                                                : copy.settings.install}
                                                                         </button>
                                                                     )}
                                                                 {!env.isAvailable &&
@@ -920,7 +920,7 @@ export function SettingsView() {
                                                                                 }
                                                                             }}
                                                                         >
-                                                                            官方下载
+                                                                            {copy.settings.officialDownload}
                                                                         </button>
                                                                     )}
                                                             </div>
@@ -948,7 +948,7 @@ export function SettingsView() {
                                                                         value={
                                                                             envPathDraft
                                                                         }
-                                                                        placeholder={`选择或粘贴 ${env.name} 可执行文件 / bin 目录路径`}
+                                                                        placeholder={copy.settings.pathPlaceholder(env.name)}
                                                                         onChange={(
                                                                             e,
                                                                         ) =>
@@ -972,7 +972,7 @@ export function SettingsView() {
                                                                             )
                                                                         }
                                                                     >
-                                                                        选择文件
+                                                                        {copy.settings.chooseFile}
                                                                     </button>
                                                                     <button
                                                                         className="btn-secondary"
@@ -987,7 +987,7 @@ export function SettingsView() {
                                                                             )
                                                                         }
                                                                     >
-                                                                        选择目录
+                                                                        {copy.common.chooseDirectory}
                                                                     </button>
                                                                 </div>
                                                                 <div
@@ -1009,7 +1009,7 @@ export function SettingsView() {
                                                                                 )
                                                                             }
                                                                         >
-                                                                            恢复自动
+                                                                            {copy.settings.useAutomaticPath}
                                                                         </button>
                                                                     )}
                                                                     <button
@@ -1038,7 +1038,7 @@ export function SettingsView() {
                                             },
                                         )}
                                     </div>
-                                </p>
+                                </div>
                                 <div className="path-row">
                                     <div className="path-row-left">
                                         <span
@@ -1057,8 +1057,8 @@ export function SettingsView() {
                                         <span className="path-meta">
                                             {workspaceQuery.data
                                                 ?.defaultFolderName
-                                                ? `当前默认目录：${workspaceQuery.data.defaultFolderName}`
-                                                : "点击右侧按钮选择一个常用本机文件夹"}
+                                                ? copy.settings.currentDirectory(workspaceQuery.data.defaultFolderName)
+                                                : copy.settings.noDirectory}
                                         </span>
                                     </div>
                                     <div className="row-actions">
@@ -1071,8 +1071,8 @@ export function SettingsView() {
                                         >
                                             {workspaceQuery.data
                                                 ?.defaultFolderPath
-                                                ? "更换目录"
-                                                : "选择目录"}
+                                                ? copy.settings.changeDirectory
+                                                : copy.common.chooseDirectory}
                                         </button>
                                         {workspaceQuery.data
                                             ?.defaultFolderPath && (
@@ -1083,7 +1083,7 @@ export function SettingsView() {
                                                     void handleClearDefaultWorkspace()
                                                 }
                                             >
-                                                清除
+                                                {copy.settings.clear}
                                             </button>
                                         )}
                                     </div>
@@ -1099,11 +1099,11 @@ export function SettingsView() {
                                     <div>
                                         <h2>
                                             {editingAgent.id
-                                                ? `编辑智能体 · ${editingAgent.name}`
-                                                : "设计新智能体"}
+                                                ? copy.settings.editAgent(editingAgent.name)
+                                                : copy.settings.newAgentTitle}
                                         </h2>
                                         <p>
-                                            定制名称、简介、模型与工作要求，右侧实时预览
+                                            {copy.settings.agentEditorDescription}
                                         </p>
                                     </div>
                                     <div className="row-actions">
@@ -1114,7 +1114,7 @@ export function SettingsView() {
                                                 setEditingAgent(null)
                                             }
                                         >
-                                            返回列表
+                                            {copy.settings.backToList}
                                         </button>
                                         <button
                                             className="btn-primary"
@@ -1132,17 +1132,17 @@ export function SettingsView() {
                                     <div className="studio-form">
                                         <div className="studio-group">
                                             <h3 className="studio-group-title">
-                                                基础身份
+                                                {copy.settings.agentIdentity}
                                             </h3>
                                             <div className="form-grid">
                                                 <div className="form-field">
-                                                    <label>名称</label>
+                                                    <label>{copy.settings.agentName}</label>
                                                     <input
                                                         className="form-input"
                                                         value={
                                                             editingAgent.name
                                                         }
-                                                        placeholder="例如：周报与复盘助手"
+                                                        placeholder={copy.settings.agentNamePlaceholder}
                                                         onChange={(e) =>
                                                             setEditingAgent({
                                                                 ...editingAgent,
@@ -1153,7 +1153,7 @@ export function SettingsView() {
                                                     />
                                                 </div>
                                                 <div className="form-field">
-                                                    <label>模型提供方</label>
+                                                    <label>{copy.settings.modelProvider}</label>
                                                     <select
                                                         className="form-select"
                                                         value={
@@ -1171,7 +1171,7 @@ export function SettingsView() {
                                                         }
                                                     >
                                                         <option value="">
-                                                            使用默认启用提供方
+                                                            {copy.settings.defaultProvider}
                                                         </option>
                                                         {providers.map((p) => (
                                                             <option
@@ -1187,7 +1187,7 @@ export function SettingsView() {
                                                 </div>
                                             </div>
                                             <div className="form-field">
-                                                <label>一句话简介</label>
+                                                <label>{copy.settings.shortDescription}</label>
                                                 <input
                                                     className="form-input"
                                                     value={
@@ -1203,7 +1203,7 @@ export function SettingsView() {
                                                 />
                                             </div>
                                             <div className="form-field">
-                                                <label>标识配色</label>
+                                                <label>{copy.settings.agentColor}</label>
                                                 <div className="color-swatches">
                                                     {PALETTE.map((hex) => (
                                                         <button
@@ -1230,7 +1230,7 @@ export function SettingsView() {
 
                                         <div className="studio-group">
                                             <h3 className="studio-group-title">
-                                                工作说明与风格
+                                                {copy.settings.instructions}
                                             </h3>
                                             <textarea
                                                 className="form-textarea"
@@ -1238,7 +1238,7 @@ export function SettingsView() {
                                                 value={
                                                     editingAgent.instructions
                                                 }
-                                                placeholder="描述该智能体的分析步骤、输出格式与表达风格……"
+                                                placeholder={copy.settings.instructionsPlaceholder}
                                                 onChange={(e) =>
                                                     setEditingAgent({
                                                         ...editingAgent,
@@ -1252,7 +1252,7 @@ export function SettingsView() {
 
                                     <aside className="studio-preview">
                                         <span className="preview-label">
-                                            实时预览
+                                            {copy.settings.livePreview}
                                         </span>
                                         <div className="preview-hero">
                                             <span
@@ -1263,7 +1263,7 @@ export function SettingsView() {
                                                 }}
                                             >
                                                 {initialsOf(
-                                                    editingAgent.name || "智",
+                                                    editingAgent.name || copy.settings.unnamedAgent,
                                                 )}
                                             </span>
                                             <div>
@@ -1273,7 +1273,7 @@ export function SettingsView() {
                                                     }}
                                                 >
                                                     {editingAgent.name ||
-                                                        "未命名智能体"}
+                                                        copy.settings.unnamedAgent}
                                                 </h4>
                                                 <span
                                                     style={{
@@ -1287,11 +1287,11 @@ export function SettingsView() {
                                         </div>
                                         <p className="agent-card-desc">
                                             {editingAgent.description ||
-                                                "填写简介后，这里会展示该智能体的工作定位。"}
+                                                copy.settings.noAgentDescription}
                                         </p>
                                         <div className="preview-bubble">
                                             {editingAgent.instructions ||
-                                                "在这里写下工作说明，智能体每次执行任务时都会遵循你的习惯。"}
+                                                copy.settings.noAgentInstructions}
                                         </div>
                                     </aside>
                                 </div>
@@ -1302,8 +1302,7 @@ export function SettingsView() {
                                     <div>
                                         <h2>{t.settings.navAgents}</h2>
                                         <p>
-                                            管理你设计的专属智能体，以及内置
-                                            Peony 与本机外部智能体运行时
+                                            {copy.settings.agentsDescription}
                                         </p>
                                     </div>
                                     <button
@@ -1322,7 +1321,7 @@ export function SettingsView() {
                                             })
                                         }
                                     >
-                                        + 设计新智能体
+                                        {copy.common.newAgent}
                                     </button>
                                 </div>
 
@@ -1330,8 +1329,7 @@ export function SettingsView() {
                                     <>
                                         <div className="section-bar">
                                             <h3>
-                                                自定义智能体（
-                                                {userDefinedAgents.length}）
+                                                {copy.settings.customAgents(userDefinedAgents.length)}
                                             </h3>
                                         </div>
                                         <div className="agent-card-grid">
@@ -1359,12 +1357,12 @@ export function SettingsView() {
                                                                 </h4>
                                                                 <span>
                                                                     {a.modelId ??
-                                                                        "默认模型"}
+                                                                        copy.settings.defaultModel}
                                                                 </span>
                                                             </div>
                                                         </div>
                                                         <span className="badge badge-added">
-                                                            自定义
+                                                            {copy.settings.custom}
                                                         </span>
                                                     </div>
                                                     <p className="agent-card-desc">
@@ -1402,7 +1400,7 @@ export function SettingsView() {
                                                                         },
                                                                     );
                                                                     showToast(
-                                                                        `已删除智能体：${a.name}`,
+                                                                        copy.settings.agentRemoved(a.name),
                                                                     );
                                                                 }}
                                                             >
@@ -1420,7 +1418,7 @@ export function SettingsView() {
                                 )}
 
                                 <div className="section-bar">
-                                    <h3>内置与本机智能体</h3>
+                                    <h3>{copy.settings.localAgents}</h3>
                                 </div>
                                 <div className="agent-card-grid">
                                     {adapters.map(renderAdapterCard)}
@@ -1930,15 +1928,15 @@ export function SettingsView() {
                                 <div>
                                     <h2>{t.settings.navSafety}</h2>
                                     <p>
-                                        保护你的本机文件夹，确保每一次改动都可控、可撤销
+                                        {copy.settings.safetyDescription}
                                     </p>
                                 </div>
                             </div>
                             <div className="pref-row">
                                 <div>
-                                    <h4>仅访问你选择的文件夹</h4>
+                                    <h4>{copy.settings.folderAccess}</h4>
                                     <p>
-                                        智能体默认只在当前任务绑定的文件夹内工作，越界访问会被拦截。
+                                        {copy.settings.folderAccessDescription}
                                     </p>
                                 </div>
                                 <span className="badge badge-added">
@@ -1947,10 +1945,9 @@ export function SettingsView() {
                             </div>
                             <div className="pref-row">
                                 <div>
-                                    <h4>修改前自动备份原文件</h4>
+                                    <h4>{copy.settings.backups}</h4>
                                     <p>
-                                        非 Git
-                                        目录也会在修改或删除前自动留存备份，随时可一键恢复原样。
+                                        {copy.settings.backupsDescription}
                                     </p>
                                 </div>
                                 <span className="badge badge-added">

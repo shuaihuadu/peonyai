@@ -1,19 +1,22 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { resources } from "../shared/i18n/resources";
-import { hostClient, type McpTransportType } from "../shared/network/host-client";
+import { viewCopy } from "../shared/i18n/view-copy";
+import { hostClient, type McpTestResult, type McpTransportType } from "../shared/network/host-client";
 import { useAppStore, type SkillsSection } from "../stores/app-store";
 
 export function SkillsView() {
   const queryClient = useQueryClient();
   const { locale, skillsSection, setSkillsSection, showToast } = useAppStore();
   const t = resources[locale];
+  const copy = viewCopy[locale];
 
   const [newPath, setNewPath] = useState("");
   const [creatingMcp, setCreatingMcp] = useState(false);
   const [mcpName, setMcpName] = useState("");
   const [mcpType, setMcpType] = useState<McpTransportType>("Stdio");
   const [mcpEndpoint, setMcpEndpoint] = useState("");
+  const [mcpResults, setMcpResults] = useState<Record<string, McpTestResult | null>>({});
 
   const skillsQuery = useQuery({ queryKey: ["skills"], queryFn: hostClient.listSkills });
   const pathsQuery = useQuery({ queryKey: ["skill-paths"], queryFn: hostClient.listSkillPaths });
@@ -41,7 +44,7 @@ export function SkillsView() {
       setNewPath("");
       await queryClient.invalidateQueries({ queryKey: ["skill-paths"] });
       await queryClient.invalidateQueries({ queryKey: ["skills"] });
-      showToast(`已添加技能目录：${trimmed}`);
+      showToast(copy.skills.pathAdded(trimmed));
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err));
     }
@@ -53,7 +56,7 @@ export function SkillsView() {
       if (window.peonyai?.selectDirectory) {
         picked = await window.peonyai.selectDirectory();
       } else {
-        picked = window.prompt("请输入本地技能目录绝对路径：", newPath)?.trim() || null;
+        picked = window.prompt(copy.skills.pathPrompt, newPath)?.trim() || null;
       }
       if (!picked) return;
       await handleAddPath(picked);
@@ -64,7 +67,7 @@ export function SkillsView() {
 
   const handleSaveMcp = async () => {
     if (!mcpName.trim() || !mcpEndpoint.trim()) {
-      showToast("请填写 MCP 服务名称与命令/地址");
+      showToast(copy.skills.mcpRequired);
       return;
     }
     try {
@@ -79,7 +82,7 @@ export function SkillsView() {
       setMcpEndpoint("");
       setCreatingMcp(false);
       await queryClient.invalidateQueries({ queryKey: ["mcp"] });
-      showToast("已保存 MCP 服务");
+      showToast(copy.skills.mcpSaved);
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err));
     }
@@ -113,7 +116,7 @@ export function SkillsView() {
                 <div>
                   <h2>{t.skills.navSkills}</h2>
                   <p>
-                    已从 {skillPaths.filter((p) => p.enabled).length} 个技能目录中发现 {skills.length} 项本地技能
+                    {copy.skills.discovered(skillPaths.filter((path) => path.enabled).length, skills.length)}
                   </p>
                 </div>
                 <div className="row-actions">
@@ -122,7 +125,7 @@ export function SkillsView() {
                     type="button"
                     onClick={() => setSkillsSection("paths")}
                   >
-                    管理技能目录
+                    {copy.skills.managePaths}
                   </button>
                   <button
                     className="btn-primary"
@@ -130,7 +133,7 @@ export function SkillsView() {
                     onClick={async () => {
                       const refreshed = await hostClient.rescanSkills();
                       await queryClient.invalidateQueries({ queryKey: ["skills"] });
-                      showToast(`扫描完成，发现 ${refreshed.length} 项技能`);
+                      showToast(copy.skills.scanComplete(refreshed.length));
                     }}
                   >
                     {t.common.rescan}
@@ -139,7 +142,7 @@ export function SkillsView() {
               </div>
               {skills.length === 0 ? (
                 <div className="empty-drawer">
-                  尚未在已启用的技能目录中发现 SKILL.md，可在「技能目录」中添加更多本地路径。
+                  {copy.skills.emptySkills}
                 </div>
               ) : (
                 skills.map((skill) => (
@@ -169,20 +172,20 @@ export function SkillsView() {
               <div className="page-section-head">
                 <div>
                   <h2>{t.skills.navPaths}</h2>
-                  <p>配置一个或多个本地 Skill 目录路径，支持单独启用、停用与移除</p>
+                  <p>{copy.skills.pathsDescription}</p>
                 </div>
               </div>
               <div className="studio-group">
-                <h3 className="studio-group-title">已配置的本地路径</h3>
+                <h3 className="studio-group-title">{copy.skills.configuredPaths}</h3>
                 <div className="path-add-bar" style={{ gridTemplateColumns: "minmax(0, 1fr) auto auto" }}>
                   <input
                     className="form-input"
                     value={newPath}
-                    placeholder="点击右侧「选择目录」，或粘贴本地技能目录路径（如 ~/.agents/skills）"
+                    placeholder={copy.skills.pathPlaceholder}
                     onChange={(e) => setNewPath(e.target.value)}
                   />
                   <button className="btn-secondary" type="button" onClick={() => void handleBrowseSkillPath()}>
-                    选择目录
+                    {copy.common.chooseDirectory}
                   </button>
                   <button className="btn-primary" type="button" onClick={() => void handleAddPath()}>
                     + {t.common.add}
@@ -192,7 +195,7 @@ export function SkillsView() {
                   <div key={sp.id} className="path-row">
                     <div className="path-row-left">
                       <span className="path-code">{sp.path}</span>
-                      <span className="path-meta">{sp.builtIn ? "默认目录" : "自定义目录"}</span>
+                      <span className="path-meta">{sp.builtIn ? copy.skills.builtInPath : copy.skills.customPath}</span>
                     </div>
                     <div className="row-actions">
                       <button
@@ -212,7 +215,7 @@ export function SkillsView() {
                           onClick={async () => {
                             await hostClient.deleteSkillPath(sp.id);
                             await queryClient.invalidateQueries({ queryKey: ["skill-paths"] });
-                            showToast(`已移除路径：${sp.path}`);
+                            showToast(copy.skills.pathRemoved(sp.path));
                           }}
                         >
                           {t.common.remove}
@@ -230,11 +233,11 @@ export function SkillsView() {
               <div className="page-section-head">
                 <div>
                   <h2>{t.skills.navTools}</h2>
-                  <p>管理系统内置 Tools 的注册与开关（具体内置工具将随后续迭代持续扩展）</p>
+                  <p>{copy.skills.toolsDescription}</p>
                 </div>
               </div>
               {tools.length === 0 ? (
-                <div className="empty-drawer">系统内置工具框架已就绪，后续迭代开发的新内置工具将自动出现在这里。</div>
+                <div className="empty-drawer">{copy.skills.emptyTools}</div>
               ) : (
                 tools.map((tool) => (
                   <div key={tool.id} className="pref-row">
@@ -263,11 +266,11 @@ export function SkillsView() {
               <div className="page-section-head">
                 <div>
                   <h2>{t.skills.navMcp}</h2>
-                  <p>接入本地进程（Stdio）或远程地址（HTTP / SSE）MCP 工具服务</p>
+                  <p>{copy.skills.mcpDescription}</p>
                 </div>
                 {!creatingMcp && (
                   <button className="btn-primary" type="button" onClick={() => setCreatingMcp(true)}>
-                    + 添加 MCP
+                    {copy.skills.addMcp}
                   </button>
                 )}
               </div>
@@ -275,44 +278,46 @@ export function SkillsView() {
               {creatingMcp && (
                 <div className="studio-group">
                   <div className="section-bar">
-                    <h3 className="studio-group-title">添加 MCP 服务</h3>
+                    <h3 className="studio-group-title">{copy.skills.mcpFormTitle}</h3>
                     <button className="btn-secondary" type="button" onClick={() => setCreatingMcp(false)}>
                       {t.common.cancel}
                     </button>
                   </div>
                   <div className="form-grid">
                     <div className="form-field">
-                      <label>服务名称</label>
+                      <label htmlFor="mcp-server-name">{copy.skills.mcpName}</label>
                       <input
+                        id="mcp-server-name"
                         className="form-input"
                         value={mcpName}
-                        placeholder="例如：本地文件系统 MCP"
+                        placeholder={copy.skills.mcpNamePlaceholder}
                         onChange={(e) => setMcpName(e.target.value)}
                       />
                     </div>
                     <div className="form-field">
-                      <label>接入方式</label>
+                      <label htmlFor="mcp-transport">{copy.skills.mcpTransport}</label>
                       <select
+                        id="mcp-transport"
                         className="form-select"
                         value={mcpType}
                         onChange={(e) => setMcpType(e.target.value as McpTransportType)}
                       >
-                        <option value="Stdio">本地进程（Stdio）</option>
-                        <option value="Http">远程地址（HTTP / SSE）</option>
+                        <option value="Stdio">{copy.skills.stdio}</option>
+                        <option value="Http">{copy.skills.http}</option>
                       </select>
                     </div>
                   </div>
                   <div className="form-field">
-                    <label>启动命令或服务地址</label>
+                    <label htmlFor="mcp-endpoint">{copy.skills.mcpEndpoint}</label>
                     <input
+                      id="mcp-endpoint"
                       className="form-input"
                       value={mcpEndpoint}
-                      placeholder="例如：npx -y @modelcontextprotocol/server-filesystem ~/Documents"
+                      placeholder={copy.skills.mcpEndpointPlaceholder}
                       onChange={(e) => setMcpEndpoint(e.target.value)}
                     />
                   </div>
                   <div className="profile-actions">
-                    <span className="profile-hint">配置保存在本地 SQLite，不上传云端</span>
                     <button className="btn-primary" type="button" onClick={() => void handleSaveMcp()}>
                       {t.common.save}
                     </button>
@@ -321,34 +326,44 @@ export function SkillsView() {
               )}
 
               {mcpServers.length === 0 ? (
-                <div className="empty-drawer">尚未添加 MCP 服务，点击右上角「+ 添加 MCP」开始。</div>
+                <div className="empty-drawer">{copy.skills.emptyMcp}</div>
               ) : (
-                mcpServers.map((m) => (
+                mcpServers.map((m) => {
+                  const result = mcpResults[m.id];
+                  return (
                   <div key={m.id} className="path-row">
                     <div className="path-row-left">
                       <div className="schedule-title-row">
                         <strong>{m.name}</strong>
-                        <span className="mini-pill">{String(m.transportType)}</span>
+                        <span className="mini-pill">{m.transportType === "Stdio" ? copy.skills.stdio : copy.skills.http}</span>
                         <span className={`badge ${m.enabled ? "badge-added" : "badge-restored"}`}>
                           {m.enabled ? t.common.enabled : t.common.disabled}
                         </span>
                       </div>
                       <span className="path-code">{m.endpoint}</span>
+                      {result?.success && (
+                        <div role="status">
+                          {result.toolNames.length > 0 ? (
+                            <><strong>{t.skills.mcpDiscoveredTools}</strong><ul>{result.toolNames.map((name) => <li key={name}>{name}</li>)}</ul></>
+                          ) : t.skills.mcpNoTools}
+                        </div>
+                      )}
                     </div>
                     <div className="row-actions">
                       <button
                         className="btn-secondary"
                         type="button"
+                        disabled={result === null}
                         onClick={async () => {
-                          const res = await hostClient.testMcpServer(m.id);
-                          showToast(
-                            res.success
-                              ? `${m.name}：${res.message}`
-                              : `${m.name} 连接失败：${res.message}`,
-                          );
+                          setMcpResults((current) => ({ ...current, [m.id]: null }));
+                          const result = await hostClient.testMcpServer(m.id).catch((error: unknown): McpTestResult => ({
+                            success: false, message: String(error), toolNames: [],
+                          }));
+                          setMcpResults((current) => ({ ...current, [m.id]: result }));
+                          showToast(result.success ? `${m.name}: ${t.skills.mcpConnected}` : `${m.name}: ${t.skills.mcpConnectionFailed} ${result.message}`);
                         }}
                       >
-                        {t.common.test}
+                        {result === null ? t.skills.mcpTesting : t.common.test}
                       </button>
                       <button
                         className="btn-secondary"
@@ -366,14 +381,15 @@ export function SkillsView() {
                         onClick={async () => {
                           await hostClient.deleteMcpServer(m.id);
                           await queryClient.invalidateQueries({ queryKey: ["mcp"] });
-                          showToast(`已移除 MCP：${m.name}`);
+                          showToast(copy.skills.removedMcp(m.name));
                         }}
                       >
                         {t.common.remove}
                       </button>
                     </div>
                   </div>
-                ))
+                  );
+                })
               )}
             </>
           )}
@@ -383,10 +399,10 @@ export function SkillsView() {
               <div className="page-section-head">
                 <div>
                   <h2>{t.skills.navConnectors}</h2>
-                  <p>按需扩展飞书文档、Notion、邮箱与日历等办公应用连接</p>
+                  <p>{copy.skills.connectionsDescription}</p>
                 </div>
               </div>
-              <div className="empty-drawer">可通过 MCP 服务提前接入外部办公工具，原生连接器将在后续迭代提供。</div>
+              <div className="empty-drawer">{copy.skills.emptyConnections}</div>
             </>
           )}
         </div>

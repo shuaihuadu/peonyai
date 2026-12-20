@@ -15,7 +15,7 @@ export interface PeonyAIDesktopApi {
     defaultPath?: string;
     title?: string;
   }) => Promise<string | null>;
-  openPath: (targetPath: string) => Promise<string>;
+  openTaskArtifact: (taskId: string, artifactId: string) => Promise<boolean>;
   openExternal: (url: string) => Promise<void>;
   isSecureStorageAvailable: () => Promise<boolean>;
   saveSecret: (key: string, value: string) => Promise<boolean>;

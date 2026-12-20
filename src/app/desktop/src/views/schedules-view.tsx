@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { resources } from "../shared/i18n/resources";
-import { hostClient } from "../shared/network/host-client";
+import { viewCopy } from "../shared/i18n/view-copy";
+import { hostClient, type ScheduleDefinition } from "../shared/network/host-client";
 import {
   formatDateTime,
   getSystemTimeZone,
@@ -9,20 +10,28 @@ import {
 } from "../shared/time/format";
 import { useAppStore, type SchedulesSection } from "../stores/app-store";
 
+const cadenceValues = ["每天 09:00", "每个工作日 09:30", "每周五 17:30", "每月 1 日 10:00"];
+
 export function SchedulesView() {
   const queryClient = useQueryClient();
   const { locale, schedulesSection, setSchedulesSection, showToast } = useAppStore();
   const t = resources[locale];
+  const copy = viewCopy[locale];
+  const cadenceLabel = (value: string) => copy.schedules.cadenceLabels[cadenceValues.indexOf(value)] ?? value;
+  const statusLabel = (status: string) => Object.hasOwn(copy.schedules.status, status)
+    ? copy.schedules.status[status as keyof typeof copy.schedules.status]
+    : status;
   const systemTimeZone = getSystemTimeZone();
   const timeZoneOptions = getTimeZoneOptions(t.schedules.systemTimeZone);
 
-  const [creating, setCreating] = useState(false);
+  const [form, setForm] = useState<ScheduleDefinition | "new" | null>(null);
   const [name, setName] = useState("");
-  const [cadence, setCadence] = useState("每天 09:00");
+  const [cadence, setCadence] = useState(cadenceValues[0]);
   const [timeZoneId, setTimeZoneId] = useState(systemTimeZone);
   const [agentId, setAgentId] = useState("peony-agent");
   const [folderId, setFolderId] = useState("");
   const [prompt, setPrompt] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const schedulesQuery = useQuery({ queryKey: ["schedules"], queryFn: hostClient.listSchedules });
   const runsQuery = useQuery({ queryKey: ["schedule-runs"], queryFn: hostClient.listScheduleRuns });
@@ -55,46 +64,59 @@ export function SchedulesView() {
     { id: "history", label: t.schedules.navHistory },
   ];
 
+  const openForm = (schedule?: ScheduleDefinition) => {
+    setName(schedule?.name ?? "");
+    setCadence(schedule?.cadence ?? cadenceValues[0]);
+    setTimeZoneId(schedule?.timeZoneId || systemTimeZone);
+    setAgentId(schedule?.agentId ?? "peony-agent");
+    setFolderId(schedule?.folderId ?? "");
+    setPrompt(schedule?.prompt ?? "");
+    setForm(schedule ?? "new");
+  };
+
   const handleAddScheduleFolder = async () => {
     try {
       const picked = window.peonyai?.selectDirectory
         ? await window.peonyai.selectDirectory()
-        : window.prompt("请输入本地文件夹绝对路径")?.trim() || null;
+        : window.prompt(copy.common.folderPath)?.trim() || null;
       if (!picked) return;
       const added = await hostClient.addFolder(picked);
       await queryClient.invalidateQueries({ queryKey: ["folders"] });
       setFolderId(added.id);
-      showToast(`已绑定并选中文件夹：${added.name}`);
+      showToast(copy.schedules.folderAdded(added.name));
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err));
     }
   };
 
   const handleSave = async () => {
+    if (!form || saving) return;
     const targetFolderId = folderId || folders[0]?.id;
     if (!name.trim() || !prompt.trim() || !targetFolderId) {
-      showToast("请填写任务名称、执行内容并确保已绑定至少一个文件夹");
+      showToast(copy.schedules.required);
       return;
     }
+    const original = form === "new" ? null : schedules.find((schedule) => schedule.id === form.id) ?? form;
+    setSaving(true);
     try {
       await hostClient.saveSchedule({
-        id: "",
+        id: original?.id ?? "",
         name: name.trim(),
         cadence,
         agentId,
         folderId: targetFolderId,
         prompt: prompt.trim(),
-        enabled: true,
-        lastRunSummary: null,
+        enabled: original?.enabled ?? true,
+        lastRunSummary: original?.lastRunSummary ?? null,
         timeZoneId: timeZoneId || systemTimeZone,
       });
-      setName("");
-      setPrompt("");
-      setCreating(false);
+      setForm(null);
       await queryClient.invalidateQueries({ queryKey: ["schedules"] });
-      showToast("已保存定时任务");
+      showToast(copy.schedules.saved);
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -112,7 +134,7 @@ export function SchedulesView() {
               type="button"
               onClick={() => {
                 setSchedulesSection(item.id);
-                setCreating(false);
+                setForm(null);
               }}
             >
               {item.label}
@@ -128,11 +150,11 @@ export function SchedulesView() {
               <div className="page-section-head">
                 <div>
                   <h2>{t.schedules.navHistory}</h2>
-                  <p>查看最近定时任务的触发时间与执行结果摘要</p>
+                  <p>{copy.schedules.historyDescription}</p>
                 </div>
               </div>
               {runs.length === 0 ? (
-                <div className="empty-drawer">暂无执行记录</div>
+                <div className="empty-drawer">{copy.schedules.emptyHistory}</div>
               ) : (
                 runs.map((run) => (
                   <div key={run.id} className="pref-row">
@@ -142,7 +164,7 @@ export function SchedulesView() {
                         {formatDateTime(run.executedAt, locale)} · {run.summary}
                       </p>
                     </div>
-                    <span className="badge badge-added">{run.status}</span>
+                    <span className="badge badge-added">{statusLabel(run.status)}</span>
                   </div>
                 ))
               )}
@@ -152,53 +174,55 @@ export function SchedulesView() {
               <div className="page-section-head">
                 <div>
                   <h2>{navItems.find((i) => i.id === schedulesSection)?.label}</h2>
-                  <p>按日、工作日、周或月自动执行重复工作并保留执行记录</p>
+                  <p>{copy.schedules.description}</p>
                 </div>
-                {!creating && (
-                  <button className="btn-primary" type="button" onClick={() => setCreating(true)}>
+                {!form && (
+                  <button className="btn-primary" type="button" disabled={saving} onClick={() => openForm()}>
                     {t.schedules.addSchedule}
                   </button>
                 )}
               </div>
 
-              {creating && (
+              {form && (
                 <div className="studio-group">
                   <div className="section-bar">
-                    <h3 className="studio-group-title">新建定时任务</h3>
-                    <button className="btn-secondary" type="button" onClick={() => setCreating(false)}>
+                    <h3 className="studio-group-title">{form === "new" ? t.schedules.createTitle : t.schedules.editTitle}</h3>
+                    <button className="btn-secondary" type="button" disabled={saving} onClick={() => setForm(null)}>
                       {t.common.cancel}
                     </button>
                   </div>
                   <div className="form-grid">
                     <div className="form-field">
-                      <label>任务名称</label>
+                      <label htmlFor="schedule-name">{copy.schedules.name}</label>
                       <input
+                        id="schedule-name"
                         className="form-input"
                         value={name}
-                        placeholder="例如：每周五整理团队周报"
+                        placeholder={copy.schedules.namePlaceholder}
                         onChange={(e) => setName(e.target.value)}
                       />
                     </div>
                     <div className="form-field">
-                      <label>执行频率</label>
+                      <label htmlFor="schedule-cadence">{copy.schedules.cadence}</label>
                       <select
+                        id="schedule-cadence"
                         className="form-select"
                         value={cadence}
                         onChange={(e) => setCadence(e.target.value)}
                       >
-                        <option value="每天 09:00">每天 09:00</option>
-                        <option value="每个工作日 09:30">每个工作日 09:30</option>
-                        <option value="每周五 17:30">每周五 17:30</option>
-                        <option value="每月 1 日 10:00">每月 1 日 10:00</option>
+                        {!cadenceValues.includes(cadence) && <option value={cadence}>{cadence}</option>}
+                        {cadenceValues.map((value) => <option key={value} value={value}>{cadenceLabel(value)}</option>)}
                       </select>
                     </div>
                     <div className="form-field">
-                      <label>{t.schedules.timeZoneLabel}</label>
+                      <label htmlFor="schedule-time-zone">{t.schedules.timeZoneLabel}</label>
                       <select
+                        id="schedule-time-zone"
                         className="form-select"
                         value={timeZoneId}
                         onChange={(e) => setTimeZoneId(e.target.value)}
                       >
+                        {!timeZoneOptions.some((zone) => zone.id === timeZoneId) && <option value={timeZoneId}>{timeZoneId}</option>}
                         {timeZoneOptions.map((tz) => (
                           <option key={tz.id} value={tz.id}>
                             {tz.label}
@@ -207,12 +231,14 @@ export function SchedulesView() {
                       </select>
                     </div>
                     <div className="form-field">
-                      <label>使用的智能体</label>
+                      <label htmlFor="schedule-agent">{copy.schedules.agent}</label>
                       <select
+                        id="schedule-agent"
                         className="form-select"
                         value={agentId}
                         onChange={(e) => setAgentId(e.target.value)}
                       >
+                        {!availableAgents.some((agent) => agent.id === agentId) && <option value={agentId}>{agentId}</option>}
                         {availableAgents.map((a) => (
                           <option key={a.id} value={a.id}>
                             {a.name}
@@ -221,14 +247,16 @@ export function SchedulesView() {
                       </select>
                     </div>
                     <div className="form-field">
-                      <label>目标文件夹</label>
+                      <label htmlFor="schedule-folder">{copy.schedules.folder}</label>
                       <div className="path-add-bar">
                         <select
+                          id="schedule-folder"
                           className="form-select"
                           value={folderId || folders[0]?.id || ""}
                           onChange={(e) => setFolderId(e.target.value)}
                         >
-                          {folders.length === 0 && <option value="">尚未绑定文件夹</option>}
+                          {folderId && !folders.some((folder) => folder.id === folderId) && <option value={folderId}>{folderId}</option>}
+                          {!folderId && folders.length === 0 && <option value="">{copy.schedules.noFolder}</option>}
                           {folders.map((f) => (
                             <option key={f.id} value={f.id}>
                               {f.name}
@@ -240,23 +268,23 @@ export function SchedulesView() {
                           type="button"
                           onClick={() => void handleAddScheduleFolder()}
                         >
-                          选择目录
+                          {copy.common.chooseDirectory}
                         </button>
                       </div>
                     </div>
                   </div>
                   <div className="form-field">
-                    <label>到点自动执行的内容</label>
+                    <label htmlFor="schedule-prompt">{copy.schedules.prompt}</label>
                     <textarea
+                      id="schedule-prompt"
                       className="form-textarea"
                       value={prompt}
-                      placeholder="描述定时触发时要智能体完成的工作……"
+                      placeholder={copy.schedules.promptPlaceholder}
                       onChange={(e) => setPrompt(e.target.value)}
                     />
                   </div>
                   <div className="profile-actions">
-                    <span className="profile-hint">定时计划将保存在本地 SQLite</span>
-                    <button className="btn-primary" type="button" onClick={() => void handleSave()}>
+                    <button className="btn-primary" type="button" disabled={saving} onClick={() => void handleSave()}>
                       {t.common.save}
                     </button>
                   </div>
@@ -264,7 +292,7 @@ export function SchedulesView() {
               )}
 
               {filtered.length === 0 ? (
-                <div className="empty-drawer">当前分类下还没有定时任务</div>
+                <div className="empty-drawer">{copy.schedules.empty}</div>
               ) : (
                 filtered.map((sch) => {
                   const folder = folders.find((f) => f.id === sch.folderId);
@@ -274,13 +302,16 @@ export function SchedulesView() {
                         <div className="schedule-title-row">
                           <h4>{sch.name}</h4>
                           <span className={`badge ${sch.enabled ? "badge-added" : "badge-restored"}`}>
-                            {sch.cadence}
+                            {cadenceLabel(sch.cadence)}
                           </span>
                           <span className="mini-pill">{sch.timeZoneId || systemTimeZone}</span>
                           <span className="mini-pill">{sch.agentId}</span>
                           {folder && <span className="mini-pill">{folder.name}</span>}
                         </div>
                         <div className="row-actions">
+                          <button className="btn-secondary" type="button" disabled={saving} onClick={() => openForm(sch)}>
+                            {t.schedules.editSchedule}
+                          </button>
                           <button
                             className="btn-secondary"
                             type="button"
@@ -289,7 +320,7 @@ export function SchedulesView() {
                                 const run = await hostClient.runScheduleNow(sch.id);
                                 await queryClient.invalidateQueries({ queryKey: ["schedules"] });
                                 await queryClient.invalidateQueries({ queryKey: ["schedule-runs"] });
-                                showToast(`${sch.name}：${run.status}`);
+                                showToast(`${sch.name}: ${statusLabel(run.status)}`);
                               } catch (err) {
                                 showToast(err instanceof Error ? err.message : String(err));
                               }
@@ -313,7 +344,7 @@ export function SchedulesView() {
                             onClick={async () => {
                               await hostClient.deleteSchedule(sch.id);
                               await queryClient.invalidateQueries({ queryKey: ["schedules"] });
-                              showToast(`已删除：${sch.name}`);
+                              showToast(copy.schedules.deleted(sch.name));
                             }}
                           >
                             {t.common.delete}
@@ -322,8 +353,8 @@ export function SchedulesView() {
                       </div>
                       <p className="schedule-prompt">{sch.prompt}</p>
                       <div className="schedule-meta">
-                        <span>上次运行：{sch.lastRunSummary ?? "尚未运行"}</span>
-                        <span>{sch.enabled ? "已开启" : t.schedules.paused}</span>
+                        <span>{copy.schedules.lastRun(sch.lastRunSummary ?? copy.schedules.neverRun)}</span>
+                        <span>{sch.enabled ? t.common.enabled : t.schedules.paused}</span>
                       </div>
                     </article>
                   );

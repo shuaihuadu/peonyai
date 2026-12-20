@@ -11,7 +11,8 @@ const api = {
     title?: string;
   }) =>
         ipcRenderer.invoke("peonyai:select-path", options),
-    openPath: (targetPath: string) => ipcRenderer.invoke("peonyai:open-path", targetPath),
+    openTaskArtifact: (taskId: string, artifactId: string): Promise<boolean> =>
+      ipcRenderer.invoke("peonyai:open-task-artifact", taskId, artifactId),
     openExternal: (url: string) => ipcRenderer.invoke("peonyai:open-external", url),
   isSecureStorageAvailable: () =>
     ipcRenderer.invoke("peonyai:secret-available"),

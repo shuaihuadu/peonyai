@@ -315,7 +315,7 @@ erDiagram
 
 `provider_kind` 保留原列名，以字符串保存四种 `ModelApiFormat`；新增整数列 `endpoint_kind` 保存 `ModelEndpointType`。`authentication_kind` 为 `ApiKey`、`AzureCli`、`ClientSecret` 或 `None`，默认 `ApiKey`；`tenant_id`、`subscription_id` 与 `client_id` 可为空。Azure CLI 可指定租户 ID 和订阅 ID；客户端密钥认证必须指定租户 ID、客户端 ID，并提交密钥值，不接受订阅 ID。Entra 认证仅用于 Azure，None 仅用于自定义非 Gemini 服务；其他支持组合使用 API Key。
 
-三种数据库分别使用 CLI 生成的增量 EF 迁移，旧字符串及旧数字字符串按迁移版本转换：OpenAI 官方及 Azure 旧配置变为 Responses，Claude 变为 Messages，兼容接口变为 Chat Completions，并赋予对应端点类型。保留 ID、地址、模型、认证元数据与任务关联，不读取安全存储中的秘密。回滚先拒绝 Gemini、None 或其他旧版本无法无损表示的组合，再恢复旧格式与删除新列；不重建用户库。
+三种数据库 Provider 分别使用 EF CLI 从当前模型生成 `InitialWorkspace`，模型配置的协议格式、端点类型和认证方式均以字符串存储。当前版本不提供旧开发数据库的原地升级、旧枚举转换或旧格式回滚；需要重建旧开发库时须另行确认，不自动删除本机数据库或安全存储。边界见[模型协议实施范围](../04-implementation/model-api-formats/scope.md#4-当前数据模型与初始迁移)。
 
 秘密沿用 `model:{providerId}` 安全存储键，通过 `PUT /api/models/providers/{id}/secret` 的 `{ "secret": "..." }` 请求写入宿主进程内存，空值清除；响应只返回 `providerId` 与 `hasSecret`，不回显秘密。桌面端启动时恢复加密秘密并同步宿主；切换 Provider 类型、认证方式或 Entra 身份时清除旧凭据并失效 Azure 客户端缓存。Azure CLI 不需要保存秘密。安全存储不可用或 Linux 使用 `basic_text` 后端时拒绝保存，不使用明文降级。
 

@@ -49,8 +49,11 @@ export const useAppStore = create<AppState>((set, get) => ({
   selectedTaskId: null,
   toastMessage: null,
 
-  setLocale: (locale) => set({ locale }),
-  toggleLocale: () => set({ locale: get().locale === "zh-CN" ? "en-US" : "zh-CN" }),
+  setLocale: (locale) => {
+    if (typeof document !== "undefined") document.documentElement.lang = locale;
+    set({ locale });
+  },
+  toggleLocale: () => get().setLocale(get().locale === "zh-CN" ? "en-US" : "zh-CN"),
   toggleTheme: () => {
     const next = get().theme === "light" ? "dark" : "light";
     document.documentElement.setAttribute("data-theme", next);

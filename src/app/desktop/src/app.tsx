@@ -125,7 +125,8 @@ export function App() {
           <button
             className="rail-item rail-lang"
             type="button"
-            title="Language"
+            title={t.rail.toggleLanguage}
+            aria-label={t.rail.toggleLanguage}
             onClick={toggleLocale}
           >
             {locale === "zh-CN" ? "EN" : "中"}

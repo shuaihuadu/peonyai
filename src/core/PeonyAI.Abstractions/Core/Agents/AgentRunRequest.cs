@@ -25,4 +25,8 @@ public sealed record AgentRunRequest(
     string? ProfileContext = null,
     string? ExternalSessionId = null,
     IReadOnlyList<string>? ContextFiles = null,
-    IReadOnlyDictionary<string, string>? EnvironmentVariables = null);
+    IReadOnlyDictionary<string, string>? EnvironmentVariables = null)
+{
+    /// <summary>获取一个值，指示当前请求是否可交互确认 MCP 工具调用。</summary>
+    public bool CanApproveMcpCalls { get; init; }
+}

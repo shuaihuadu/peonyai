@@ -11,7 +11,7 @@ import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { join } from "node:path";
+import { extname, isAbsolute, join } from "node:path";
 
 declare const __PEONYAI_BUILD_NUMBER__: string;
 declare const __PEONYAI_COMMIT_SHA__: string;
@@ -207,10 +207,25 @@ const registerIpcHandlers = (): void => {
     );
 
     ipcMain.handle(
-        "peonyai:open-path",
-        async (_event, targetPath: string): Promise<string> => {
-            if (!targetPath) return "Empty path";
-            return shell.openPath(targetPath);
+        "peonyai:open-task-artifact",
+        async (_event, taskId: string, artifactId: string): Promise<boolean> => {
+            if (typeof taskId !== "string" || typeof artifactId !== "string" || !taskId || !artifactId) return false;
+            try {
+                const response = await fetch(`${localSidecarUrl}/api/tasks/${encodeURIComponent(taskId)}/artifacts/${encodeURIComponent(artifactId)}?preview=false`, {
+                    headers: { "X-PeonyAI-Token": localSidecarToken },
+                    redirect: "error",
+                    signal: AbortSignal.timeout(5_000),
+                });
+                if (!response.ok) return false;
+                const { path } = await response.json() as { path?: unknown };
+                if (typeof path !== "string" || !isAbsolute(path) ||
+                    !/^\.(md|markdown|txt|csv|tsv|pdf|docx?|xlsx?|pptx?|odt|ods|odp|rtf|json|png|jpe?g|gif|webp|bmp|tiff?|mp3|mp4|wav|mov|zip)$/i.test(extname(path))) {
+                    return false;
+                }
+                return (await shell.openPath(path)) === "";
+            } catch {
+                return false;
+            }
         },
     );
 

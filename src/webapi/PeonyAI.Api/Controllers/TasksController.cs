@@ -101,6 +101,30 @@ public sealed class TasksController(TaskService service) : ControllerBase
         }
     }
 
+    /// <summary>列出任务产生的成果。</summary>
+    /// <param name="id">任务标识。</param>
+    /// <param name="ct">取消令牌。</param>
+    /// <returns>成果列表或不存在响应。</returns>
+    [HttpGet("{id:guid}/artifacts")]
+    public async Task<IActionResult> ListArtifactsAsync(Guid id, CancellationToken ct)
+    {
+        IReadOnlyList<ArtifactInfo>? artifacts = await service.ListArtifactsAsync(id, ct).ConfigureAwait(false);
+        return artifacts is null ? this.NotFound() : this.Ok(artifacts);
+    }
+
+    /// <summary>读取已登记的任务成果预览或打开路径。</summary>
+    /// <param name="id">任务标识。</param>
+    /// <param name="artifactId">成果标识。</param>
+    /// <param name="preview">是否读取预览。</param>
+    /// <param name="ct">取消令牌。</param>
+    /// <returns>校验后的文件信息，或不存在响应。</returns>
+    [HttpGet("{id:guid}/artifacts/{artifactId}")]
+    public async Task<IActionResult> GetArtifactContentAsync(Guid id, string artifactId, [FromQuery] bool preview, CancellationToken ct)
+    {
+        TaskArtifactContent? content = await service.GetArtifactContentAsync(id, artifactId, preview, ct).ConfigureAwait(false);
+        return content is null ? this.NotFound() : this.Ok(content);
+    }
+
     /// <summary>列出任务文件变更。</summary>
     /// <param name="id">任务标识。</param>
     /// <param name="ct">取消令牌。</param>

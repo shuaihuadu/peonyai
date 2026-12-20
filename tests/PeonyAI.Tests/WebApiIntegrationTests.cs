@@ -630,6 +630,70 @@ public sealed class WebApiIntegrationTests
     }
 
     [TestMethod]
+    public async Task TaskArtifacts_ReadsOnlyTheRequestedTaskHistoryAsync()
+    {
+        // Arrange
+        ServiceCollection services = new();
+        services.AddPeonyAISqliteStorage(Path.Combine(this._directory, "peonyai.db"));
+        using ServiceProvider provider = services.BuildServiceProvider();
+        FolderInfo folder = await provider.GetRequiredService<IFolderRepository>().UpsertFolderAsync(this._directory, "Artifacts").ConfigureAwait(false);
+        ITaskRepository tasks = provider.GetRequiredService<ITaskRepository>();
+        TaskRecord task = await tasks.CreateTaskAsync(folder.Id, "With output", "peony", AgentExecutionMode.PlanOnly, "completed").ConfigureAwait(false);
+        TaskRecord empty = await tasks.CreateTaskAsync(folder.Id, "Without output", "peony", AgentExecutionMode.PlanOnly, "completed").ConfigureAwait(false);
+        ITaskEventStore events = provider.GetRequiredService<ITaskEventStore>();
+        await File.WriteAllTextAsync(Path.Combine(this._directory, "report.md"), "# Report").ConfigureAwait(false);
+        await File.WriteAllTextAsync(Path.Combine(this._directory, "table.csv"), "Name,Value\n\"One, two\",3").ConfigureAwait(false);
+        string largePath = Path.Combine(this._directory, "large.txt");
+        await File.WriteAllTextAsync(largePath, new string('x', (128 * 1024) + 1)).ConfigureAwait(false);
+        List<ArtifactInfo> recorded = [
+            new("result", "Report", "report.md", ArtifactType.Markdown),
+            new("table", "Table", "table.csv", ArtifactType.Table),
+            new("outside", "Outside", "../outside.txt", ArtifactType.File),
+            new("missing", "Missing", "missing.txt", ArtifactType.File),
+            new("large", "Large", "large.txt", ArtifactType.File),
+        ];
+        if (!OperatingSystem.IsWindows())
+        {
+            File.CreateSymbolicLink(Path.Combine(this._directory, "linked.md"), Path.Combine(this._directory, "report.md"));
+            recorded.Add(new("linked", "Symbolic link", "linked.md", ArtifactType.Markdown));
+        }
+
+        foreach (ArtifactInfo artifact in recorded)
+        {
+            AgentRunEvent artifactEvent = new ArtifactProducedEvent(artifact);
+            await events.AppendTaskEventAsync(task.Id, nameof(ArtifactProducedEvent), JsonSerializer.Serialize(artifactEvent, JsonDefaults.Web)).ConfigureAwait(false);
+        }
+        await events.AppendTaskEventAsync(task.Id, nameof(TextDeltaEvent), """{"delta":"done"}""").ConfigureAwait(false);
+
+        // Act
+        ArtifactInfo[]? artifacts = await this._client.GetFromJsonAsync<ArtifactInfo[]>($"/api/tasks/{task.Id:D}/artifacts", serializerOptions).ConfigureAwait(false);
+        ArtifactInfo[]? emptyArtifacts = await this._client.GetFromJsonAsync<ArtifactInfo[]>($"/api/tasks/{empty.Id:D}/artifacts", serializerOptions).ConfigureAwait(false);
+        using HttpResponseMessage missing = await this._client.GetAsync($"/api/tasks/{Guid.NewGuid():D}/artifacts").ConfigureAwait(false);
+        string route = $"/api/tasks/{task.Id:D}/artifacts";
+        TaskArtifactContent? preview = await this._client.GetFromJsonAsync<TaskArtifactContent>($"{route}/result?preview=true", serializerOptions).ConfigureAwait(false);
+        TaskArtifactContent? table = await this._client.GetFromJsonAsync<TaskArtifactContent>($"{route}/table?preview=true", serializerOptions).ConfigureAwait(false);
+        TaskArtifactContent? large = await this._client.GetFromJsonAsync<TaskArtifactContent>($"{route}/large?preview=true", serializerOptions).ConfigureAwait(false);
+        using HttpResponseMessage outside = await this._client.GetAsync($"{route}/outside?preview=true").ConfigureAwait(false);
+        using HttpResponseMessage missingFile = await this._client.GetAsync($"{route}/missing").ConfigureAwait(false);
+        using HttpResponseMessage linked = await this._client.GetAsync($"{route}/linked").ConfigureAwait(false);
+
+        // Assert
+        Assert.IsNotNull(artifacts);
+        CollectionAssert.AreEqual(recorded.ToArray(), artifacts);
+        Assert.IsNotNull(emptyArtifacts);
+        Assert.HasCount(0, emptyArtifacts);
+        Assert.AreEqual(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.AreEqual("# Report", preview?.Text);
+        CollectionAssert.AreEqual(new[] { "One, two", "3" }, table?.Rows?[1]);
+        Assert.AreEqual(HttpStatusCode.NotFound, outside.StatusCode);
+        Assert.AreEqual(HttpStatusCode.NotFound, missingFile.StatusCode);
+        Assert.AreEqual(HttpStatusCode.NotFound, linked.StatusCode);
+        Assert.AreEqual(largePath, large?.Path);
+        Assert.IsNull(large?.Text);
+        Assert.IsNull(large?.Rows);
+    }
+
+    [TestMethod]
     public async Task EventStream_ReplaysAfterSequenceAndFlushesLiveEventsAsync()
     {
         // Arrange

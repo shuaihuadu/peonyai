@@ -49,6 +49,7 @@ public static class PeonyAIBuilderExtensions
         services.AddSingleton<SkillDirectoryScanner>();
         services.AddSingleton<RuntimeEnvironmentService>();
         services.AddSingleton<McpClientManager>();
+        services.AddSingleton<PeonyMcpTools>();
         services.AddSingleton<AgentRegistry>();
         services.AddSingleton<PeonyAgentFactory>();
         services.AddSingleton<AgentResolver>();

@@ -156,8 +156,8 @@ git push origin dev
 仓库内的 AI 工具同样必须遵守本文档，不得因为自动化执行而绕过分支保护：
 
 - [`AGENTS.md`](AGENTS.md) 保存跨 AI 工具通用的分支边界；
-- [`.github/copilot-instructions.md`](.github/copilot-instructions.md) 要求默认 Copilot 在首次编辑前检查并切换到合规短分支；
-- 在 `main` 或 `dev` 上不得直接开始开发；先按第 2 节切换到合适的短生命周期分支。
+- [`.github/copilot-instructions.md`](.github/copilot-instructions.md) 引用本文的 Git 工作流；
+- 按第 2 节在 `dev` 上开发，短生命周期分支按需创建；不得直接在 `main` 上开发。
 - 创建或评审 PR 时，按第 1 节核对 Head / Base 分支流向。
 
 完整流程只在本文档维护。其他 instructions 和 agent 文件只保留必要门禁与本文档链接，禁止复制整套流程，避免多份规则随时间产生冲突。任何 AI 工具都不得临时关闭 ruleset、绕过 required checks、强推受保护分支或替 Owner 降低保护强度。
@@ -167,7 +167,7 @@ git push origin dev
 开始开发：
 
 - [ ] 已切换并更新 `dev`；
-- [ ] 已从 `dev` 创建语义清晰的短生命周期分支；
+- [ ] 如需隔离开发，已从 `dev` 创建语义清晰的短生命周期分支；
 - [ ] 工作区不包含其他任务的遗留修改。
 
 创建 PR 前：

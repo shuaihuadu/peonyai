@@ -17,9 +17,11 @@ const shikiTheme: ["github-light", "github-dark"] = [
 export function ResponseMarkdown({
     content,
     isStreaming = false,
+    localPreview = false,
 }: {
     content: string;
     isStreaming?: boolean;
+    localPreview?: boolean;
 }) {
     const theme = useAppStore((state) => state.theme);
     const locale = useAppStore((state) => state.locale);
@@ -61,9 +63,10 @@ export function ResponseMarkdown({
             <Streamdown
                 mode={isStreaming ? "streaming" : "static"}
                 isAnimating={isStreaming}
-                plugins={plugins}
+                plugins={localPreview ? undefined : plugins}
+                {...(localPreview ? { disallowedElements: ["img", "a"], unwrapDisallowed: true } : {})}
                 shikiTheme={shikiTheme}
-                controls={controls}
+                controls={localPreview ? false : controls}
                 mermaid={mermaidOptions}
                 linkSafety={{ enabled: false }}
             >

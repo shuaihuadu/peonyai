@@ -7,6 +7,7 @@ export interface UiDictionary {
         schedules: string;
         settings: string;
         toggleTheme: string;
+        toggleLanguage: string;
         profile: string;
     };
     common: {
@@ -53,6 +54,11 @@ export interface UiDictionary {
         earlier: string;
         emptyTasks: string;
         emptyArtifacts: string;
+        previewArtifact: string;
+        openArtifact: string;
+        artifactUnavailable: string;
+        artifactNoPreview: string;
+        artifactLoading: string;
         emptyChanges: string;
         restoreBannerTitle: string;
         restoreBannerDesc: string;
@@ -77,6 +83,11 @@ export interface UiDictionary {
         navTools: string;
         navMcp: string;
         navConnectors: string;
+        mcpDiscoveredTools: string;
+        mcpNoTools: string;
+        mcpConnected: string;
+        mcpConnectionFailed: string;
+        mcpTesting: string;
     };
     schedules: {
         title: string;
@@ -85,6 +96,9 @@ export interface UiDictionary {
         navPaused: string;
         navHistory: string;
         addSchedule: string;
+        editSchedule: string;
+        createTitle: string;
+        editTitle: string;
         runNow: string;
         paused: string;
         timeZoneLabel: string;
@@ -139,6 +153,7 @@ export const resources: Record<AppLocale, UiDictionary> = {
             schedules: "定时任务",
             settings: "设置",
             toggleTheme: "切换深浅模式",
+            toggleLanguage: "切换为英语",
             profile: "个人设置",
         },
         common: {
@@ -186,6 +201,11 @@ export const resources: Record<AppLocale, UiDictionary> = {
             earlier: "更早",
             emptyTasks: "还没有任务，点击上方「新建任务」开始。",
             emptyArtifacts: "任务中产生的文档或表格会在这里展示。",
+            previewArtifact: "预览",
+            openArtifact: "用默认应用打开",
+            artifactUnavailable: "无法读取或打开此成果。",
+            artifactNoPreview: "此文件不支持应用内预览。",
+            artifactLoading: "正在加载成果…",
             emptyChanges: "本次任务尚未改动文件夹中的文件。",
             restoreBannerTitle: "修改前已自动留存备份",
             restoreBannerDesc: "不满意可随时恢复原文件",
@@ -232,6 +252,11 @@ export const resources: Record<AppLocale, UiDictionary> = {
             navPaths: "技能目录",
             navTools: "常用工具",
             navMcp: "MCP 服务",
+            mcpDiscoveredTools: "已发现工具",
+            mcpNoTools: "未发现工具。",
+            mcpConnected: "连接成功",
+            mcpConnectionFailed: "连接失败。",
+            mcpTesting: "正在测试…",
             navConnectors: "外部连接",
         },
         schedules: {
@@ -241,6 +266,9 @@ export const resources: Record<AppLocale, UiDictionary> = {
             navPaused: "已暂停",
             navHistory: "执行记录",
             addSchedule: "+ 添加定时任务",
+            editSchedule: "编辑",
+            createTitle: "新建定时任务",
+            editTitle: "编辑定时任务",
             runNow: "立即运行",
             paused: "已暂停",
             timeZoneLabel: "执行时区",
@@ -293,6 +321,7 @@ export const resources: Record<AppLocale, UiDictionary> = {
             schedules: "Scheduled Tasks",
             settings: "Settings",
             toggleTheme: "Toggle theme",
+            toggleLanguage: "Switch to Simplified Chinese",
             profile: "Personal Settings",
         },
         common: {
@@ -331,6 +360,11 @@ export const resources: Record<AppLocale, UiDictionary> = {
             drawerLabel: "Results & Files",
             tabArtifacts: "Results",
             tabChanges: "Changes",
+            previewArtifact: "Preview",
+            openArtifact: "Open in default app",
+            artifactUnavailable: "This result could not be read or opened.",
+            artifactNoPreview: "This file cannot be previewed in the app.",
+            artifactLoading: "Loading results…",
             placeholder: "Tell Peony what you'd like to get done...",
             welcomePrefix: "Hi, ",
             welcomeSuffix: "What would you like to get done?",
@@ -387,6 +421,11 @@ export const resources: Record<AppLocale, UiDictionary> = {
             navPaths: "Skill Folders",
             navTools: "Built-in Tools",
             navMcp: "MCP Servers",
+            mcpDiscoveredTools: "Discovered tools",
+            mcpNoTools: "No tools found.",
+            mcpConnected: "Connected",
+            mcpConnectionFailed: "Connection failed.",
+            mcpTesting: "Testing…",
             navConnectors: "Connections",
         },
         schedules: {
@@ -396,6 +435,9 @@ export const resources: Record<AppLocale, UiDictionary> = {
             navPaused: "Paused",
             navHistory: "Run History",
             addSchedule: "+ Add schedule",
+            editSchedule: "Edit",
+            createTitle: "New schedule",
+            editTitle: "Edit schedule",
             timeZoneLabel: "Time Zone",
             systemTimeZone: "System default",
             runNow: "Run now",

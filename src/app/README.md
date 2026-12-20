@@ -43,9 +43,9 @@ API 默认使用数据目录下的 `peonyai.db`，应用服务直接注入所需
 
 ### 迁移与初始化
 
-API 在开始监听前直接调用 `DatabaseMigrator.MigrateAsync`，由公共上下文统一注册的官方 `UseSeeding` / `UseAsyncSeeding` 回调初始化默认资料与内置技能目录。同步迁移和 `dotnet ef database update` 使用同步回调，API 使用异步回调；种子执行纳入 EF 的迁移锁保护，不另开初始化事务。启动迁移或种子初始化失败时不会继续提供服务。
+独立的 `PeonyAI.Migrator` 先执行 EF 结构迁移，再初始化默认资料、内置技能目录和默认 Peony Agent。重复运行不会覆盖已有设置。`dotnet ef database update` 只更新数据库结构，不写入这些默认数据。
 
-固定标识与默认值集中在公共 EF 项目的 `SeedingData` 中，用户名、用户目录与时间在创建种子实体时计算。仅当对应表为空时写入默认记录；已有用户资料或技能目录时不追加默认项，也不覆盖用户修改。重复 `MigrateAsync` 不重复执行已记录的迁移或插入种子；即使没有待执行迁移，官方回调仍可补齐空表。迁移结果（包括 `IsUpToDate`）只描述结构迁移，不表示种子回调被跳过。
+Aspire 和打包后的 Electron 会用相同的数据目录与数据库配置先运行 Migrator，成功后再启动 API。单独启动 API 前，也须用相同配置运行 Migrator；API 本身不执行迁移或写入默认数据。流程与边界见[持久化迁移实施范围](../../docs/04-implementation/persistence-migrator/scope.md)。
 
 已有业务表但没有 EF 迁移历史的数据库会被拒绝，不自动生成基线、删除表或覆盖数据。旧 `PeonySqliteStore` 数据库不能直接交由新 Provider 接管；需要保留数据时，应先备份并明确制定数据迁移方案。
 

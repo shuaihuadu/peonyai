@@ -14,6 +14,7 @@ namespace PeonyAI;
 /// <param name="agentName">执行实例的智能体名称。</param>
 /// <param name="instructions">执行实例的系统指令。</param>
 /// <param name="skillIds">执行实例允许使用的技能标识。</param>
+/// <param name="mcpTools">MCP 工具装配服务。</param>
 public sealed class PeonyAgentAdapter(
     IModelProviderRepository store,
     ChatClientFactory chatClientFactory,
@@ -23,7 +24,8 @@ public sealed class PeonyAgentAdapter(
     TimeProvider? timeProvider = null,
     string? agentName = null,
     string? instructions = null,
-    IReadOnlyList<string>? skillIds = null) : IAgentAdapter
+    IReadOnlyList<string>? skillIds = null,
+    PeonyMcpTools? mcpTools = null) : IAgentAdapter
 {
     private const int MaxContextFileBytes = 32 * 1024;
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
@@ -89,12 +91,20 @@ public sealed class PeonyAgentAdapter(
         Channel<AgentRunEvent> eventChannel = Channel.CreateUnbounded<AgentRunEvent>();
         PeonyFolderTools folderTools = new(request, fileGuard, approvalBroker, evt => eventChannel.Writer.TryWrite(evt));
         IList<AITool> tools = folderTools.CreateTools();
+        using CancellationTokenSource runCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        CancellationToken runToken = runCancellation.Token;
 
         Task runTask = Task.Run(
             async () =>
             {
                 try
                 {
+                    await using PeonyMcpToolSession mcpSession = new();
+                    if (mcpTools is not null)
+                    {
+                        await mcpTools.AddToolsAsync(request, tools, mcpSession, evt => eventChannel.Writer.TryWrite(evt), runToken).ConfigureAwait(false);
+                    }
+
                     HarnessAgent mafAgent = new(chatClient, new HarnessAgentOptions
                     {
                         Name = agentName,
@@ -104,7 +114,7 @@ public sealed class PeonyAgentAdapter(
                         DisableAgentModeProvider = true,
                         DisableAgentSkillsProvider = true,
                     });
-                    await foreach (AgentResponseUpdate update in mafAgent.RunStreamingAsync(userPrompt, cancellationToken: cancellationToken).ConfigureAwait(false))
+                    await foreach (AgentResponseUpdate update in mafAgent.RunStreamingAsync(userPrompt, cancellationToken: runToken).ConfigureAwait(false))
                     {
                         if (!string.IsNullOrEmpty(update.Text))
                         {
@@ -129,12 +139,22 @@ public sealed class PeonyAgentAdapter(
             },
             CancellationToken.None);
 
-        await foreach (AgentRunEvent evt in eventChannel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+        try
         {
-            yield return evt;
+            await foreach (AgentRunEvent evt in eventChannel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+            {
+                yield return evt;
+            }
         }
+        finally
+        {
+            if (!runTask.IsCompleted)
+            {
+                await runCancellation.CancelAsync().ConfigureAwait(false);
+            }
 
-        await runTask.ConfigureAwait(false);
+            await runTask.ConfigureAwait(false);
+        }
     }
 
     private async Task<IReadOnlyList<SkillDescriptor>> LoadActiveSkillsAsync(

@@ -303,10 +303,6 @@ textarea {
     align-items: center;
     gap: 8px;
 }
-.shortcut {
-    font-size: 11px;
-    color: var(--text-muted);
-}
 
 .task-nav {
     flex: 1;
@@ -1445,10 +1441,11 @@ textarea {
     max-width: 340px;
     padding: 10px 15px;
     border-radius: 10px;
-    background: var(--text);
-    color: var(--bg-stage);
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+    color: var(--text);
     font-size: 13px;
     line-height: 1.45;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+    box-shadow: var(--shadow-popover);
     z-index: 200;
 }

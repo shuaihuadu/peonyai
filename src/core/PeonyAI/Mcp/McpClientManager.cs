@@ -1,27 +1,15 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
+using ModelContextProtocol.Client;
+
 namespace PeonyAI;
 
 /// <summary>
 /// 负责测试本机 Stdio 或远程 HTTP MCP 服务的连通性并探测其公开的工具列表。
 /// </summary>
 /// <param name="httpClientFactory">HTTP 客户端工厂。</param>
-/// <param name="processRunner">可选的外部进程运行器。</param>
-public sealed class McpClientManager(
-    IHttpClientFactory httpClientFactory,
-    IExternalProcessRunner? processRunner = null)
+public sealed class McpClientManager(IHttpClientFactory httpClientFactory)
 {
-    private const string InitializePayload =
-        """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"PeonyAI","version":"0.1.0"}}}""";
-
-    private const string InitializedNotification =
-        """{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}""";
-
-    private const string ToolsListPayload =
-        """{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}""";
-
-    private readonly IExternalProcessRunner _processRunner = processRunner ?? ExternalProcessRunner.Shared;
-
     /// <summary>
     /// 对指定 MCP 服务执行一次握手与 `tools/list` 探测。
     /// </summary>
@@ -36,9 +24,63 @@ public sealed class McpClientManager(
         using CancellationTokenSource timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutCts.CancelAfter(TimeSpan.FromSeconds(15));
 
-        return server.TransportType == McpTransportType.Http
-            ? await this.TestHttpServerAsync(server.Endpoint, timeoutCts.Token).ConfigureAwait(false)
-            : await this.TestStdioServerAsync(server.Endpoint, timeoutCts.Token).ConfigureAwait(false);
+        try
+        {
+            await using McpClient client = await this.ConnectAsync(server, timeoutCts.Token).ConfigureAwait(false);
+            IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: timeoutCts.Token).ConfigureAwait(false);
+            return new(true, $"Connected ({tools.Count} tools)", tools.Select(tool => tool.Name).ToArray());
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            return new(false, exception.Message, []);
+        }
+    }
+
+    internal async Task<McpClient> ConnectAsync(McpServerDefinition server, CancellationToken cancellationToken)
+    {
+        IClientTransport transport;
+        if (server.TransportType == McpTransportType.Http)
+        {
+            if (!Uri.TryCreate(server.Endpoint, UriKind.Absolute, out Uri? endpoint) || endpoint.Scheme is not ("http" or "https"))
+            {
+                throw new ArgumentException("MCP endpoint must be an HTTP or HTTPS URL.", nameof(server));
+            }
+
+#pragma warning disable CA2000
+            transport = new HttpClientTransport(new HttpClientTransportOptions { Endpoint = endpoint, Name = server.Name }, httpClientFactory.CreateClient("mcp-http"), ownsHttpClient: true);
+#pragma warning restore CA2000
+        }
+        else
+        {
+            IReadOnlyList<string> parts = SplitCommandLine(server.Endpoint);
+            if (parts.Count == 0)
+            {
+                throw new ArgumentException("MCP command line is empty.", nameof(server));
+            }
+
+            transport = new StdioClientTransport(new StdioClientTransportOptions
+            {
+                Name = server.Name,
+                Command = parts[0],
+                Arguments = parts.Skip(1).ToArray(),
+                WorkingDirectory = Environment.CurrentDirectory,
+                ShutdownTimeout = TimeSpan.FromSeconds(2),
+            });
+        }
+
+        try
+        {
+            return await McpClient.CreateAsync(transport, cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            if (transport is IAsyncDisposable disposable)
+            {
+                await disposable.DisposeAsync().ConfigureAwait(false);
+            }
+
+            throw;
+        }
     }
 
     /// <summary>
@@ -95,106 +137,6 @@ public sealed class McpClientManager(
         }
 
         return tokens;
-    }
-
-    private async Task<McpTestResult> TestHttpServerAsync(string endpoint, CancellationToken cancellationToken)
-    {
-        try
-        {
-            HttpClient client = httpClientFactory.CreateClient("mcp-http");
-            using StringContent initContent = new(InitializePayload, Encoding.UTF8, "application/json");
-            using HttpResponseMessage initResp = await client.PostAsync(new Uri(endpoint), initContent, cancellationToken).ConfigureAwait(false);
-            if (!initResp.IsSuccessStatusCode)
-            {
-                return new McpTestResult(false, $"HTTP {(int)initResp.StatusCode} from {endpoint}", []);
-            }
-
-            using StringContent listContent = new(ToolsListPayload, Encoding.UTF8, "application/json");
-            using HttpResponseMessage listResp = await client.PostAsync(new Uri(endpoint), listContent, cancellationToken).ConfigureAwait(false);
-            string body = await listResp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            IReadOnlyList<string> tools = ExtractToolNames(body);
-            return new McpTestResult(true, $"Connected ({tools.Count} tools)", tools);
-        }
-        catch (Exception ex)
-        {
-            return new McpTestResult(false, ex.Message, []);
-        }
-    }
-
-    private async Task<McpTestResult> TestStdioServerAsync(string commandLine, CancellationToken cancellationToken)
-    {
-        IReadOnlyList<string> parts = SplitCommandLine(commandLine);
-        if (parts.Count == 0)
-        {
-            return new McpTestResult(false, "MCP command line is empty.", []);
-        }
-
-        try
-        {
-            string[] args = parts.Skip(1).ToArray();
-            await using IInteractiveProcessSession session = this._processRunner.StartInteractive(
-                parts[0],
-                args,
-                Environment.CurrentDirectory,
-                environmentVariables: null,
-                cancellationToken);
-
-            await session.StandardInput.WriteLineAsync(InitializePayload.AsMemory(), cancellationToken).ConfigureAwait(false);
-            await session.StandardInput.FlushAsync(cancellationToken).ConfigureAwait(false);
-
-            string? initLine = await ReadJsonLineByIdAsync(session.StandardOutput, 1, cancellationToken).ConfigureAwait(false);
-            if (initLine is null)
-            {
-                return new McpTestResult(false, "MCP server closed without responding to initialize.", []);
-            }
-
-            await session.StandardInput.WriteLineAsync(InitializedNotification.AsMemory(), cancellationToken).ConfigureAwait(false);
-            await session.StandardInput.WriteLineAsync(ToolsListPayload.AsMemory(), cancellationToken).ConfigureAwait(false);
-            await session.StandardInput.FlushAsync(cancellationToken).ConfigureAwait(false);
-
-            string? toolsLine = await ReadJsonLineByIdAsync(session.StandardOutput, 2, cancellationToken).ConfigureAwait(false);
-            IReadOnlyList<string> tools = toolsLine is null ? [] : ExtractToolNames(toolsLine);
-            return new McpTestResult(true, $"Connected ({tools.Count} tools)", tools);
-        }
-        catch (Exception ex)
-        {
-            return new McpTestResult(false, ex.Message, []);
-        }
-    }
-
-    private static async Task<string?> ReadJsonLineByIdAsync(StreamReader reader, int expectedId, CancellationToken cancellationToken)
-    {
-        for (int attempt = 0; attempt < 40; attempt++)
-        {
-            string? line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
-            if (line is null)
-            {
-                return null;
-            }
-
-            if (string.IsNullOrWhiteSpace(line) || !line.TrimStart().StartsWith('{'))
-            {
-                continue;
-            }
-
-            try
-            {
-                using JsonDocument doc = JsonDocument.Parse(line);
-                if (doc.RootElement.TryGetProperty("id", out JsonElement idProp)
-                    && idProp.ValueKind == JsonValueKind.Number
-                    && idProp.TryGetInt32(out int id)
-                    && id == expectedId)
-                {
-                    return line;
-                }
-            }
-            catch (JsonException)
-            {
-                // Skip non-JSON log lines.
-            }
-        }
-
-        return null;
     }
 
     /// <summary>

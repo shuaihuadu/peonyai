@@ -156,6 +156,18 @@ export interface TaskRecord {
     updatedAt: string;
 }
 
+export interface TaskArtifact {
+    id: string;
+    label: string;
+    relativePath: string;
+}
+
+export interface TaskArtifactContent {
+    path: string;
+    text: string | null;
+    rows: string[][] | null;
+}
+
 export interface FileChangeRecord {
     id: string;
     taskId: string;
@@ -443,6 +455,14 @@ export const hostClient = {
                 body: JSON.stringify({ action, comment }),
             },
         ),
+    listTaskArtifacts: (taskId: string) =>
+        requestJson<TaskArtifact[]>(`/api/tasks/${encodeURIComponent(taskId)}/artifacts`),
+
+    getTaskArtifactContent: (taskId: string, artifactId: string, preview: boolean) =>
+        requestJson<TaskArtifactContent>(
+            `/api/tasks/${encodeURIComponent(taskId)}/artifacts/${encodeURIComponent(artifactId)}?preview=${preview}`,
+        ),
+
     listFileChanges: (taskId: string) =>
         requestJson<FileChangeRecord[]>(
             `/api/tasks/${encodeURIComponent(taskId)}/changes`,
