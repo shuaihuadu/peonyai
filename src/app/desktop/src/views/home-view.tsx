@@ -426,7 +426,6 @@ export function HomeView() {
     const artifacts = artifactQuery.data ?? [];
     const preview = previewQuery.data;
     const activeChangesCount = changes.filter((c) => !c.restored).length;
-    const hostOffline = foldersQuery.isError || tasksQuery.isError;
 
     const homeClasses = [
         "home-view",
@@ -604,14 +603,6 @@ export function HomeView() {
 
                 <div className="stage-scroll" ref={scrollRef}>
                     <div className="stage-inner">
-                        {hostOffline && (
-                            <div className="confirm-card error-card">
-                                <div className="confirm-title">
-                                    {t.home.hostOffline}
-                                </div>
-                            </div>
-                        )}
-
                         {!activeTask ? (
                             <div className="welcome-view">
                                 <h2 className="welcome-title">

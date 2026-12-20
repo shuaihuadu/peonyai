@@ -324,7 +324,7 @@ erDiagram
 
 三种数据库 Provider 分别使用 EF CLI 从当前模型生成 `InitialWorkspace`，模型配置的协议格式、端点类型和认证方式均以字符串存储。当前版本不提供旧开发数据库的原地升级、旧枚举转换或旧格式回滚；需要重建旧开发库时须另行确认，不自动删除本机数据库或安全存储。边界见[模型协议实施范围](../04-implementation/model-api-formats/scope.md#4-当前数据模型与初始迁移)。
 
-秘密沿用 `model:{providerId}` 安全存储键，通过 `PUT /api/models/providers/{id}/secret` 的 `{ "secret": "..." }` 请求写入宿主进程内存，空值清除；响应只返回 `providerId` 与 `hasSecret`，不回显秘密。桌面端启动时恢复加密秘密并同步宿主；切换 Provider 类型、认证方式或 Entra 身份时清除旧凭据并失效 Azure 客户端缓存。Azure CLI 不需要保存秘密。安全存储不可用或 Linux 使用 `basic_text` 后端时拒绝保存，不使用明文降级。
+秘密沿用 `model:{providerId}` 安全存储键，通过 `PUT /api/models/providers/{id}/secret` 的 `{ "secret": "..." }` 请求写入宿主进程内存，空值清除；响应只返回 `providerId` 与 `hasSecret`，不回显秘密。桌面端在本地服务首次连通或恢复后同步加密存储中的秘密；切换 Provider 类型、认证方式或 Entra 身份时清除旧凭据并失效 Azure 客户端缓存。Azure CLI 不需要保存秘密。安全存储不可用或 Linux 使用 `basic_text` 后端时拒绝保存，不使用明文降级。
 
 ## 4. 本地 HTTP + SSE API 契约
 
@@ -354,6 +354,8 @@ erDiagram
 
 ## 5. Electron 进程边界与启动时序
 
+发布版窗口不等待迁移和 API 启动。API 成功绑定回环端点后，只在子进程标准输出报告实际地址；令牌只通过既有环境变量和 preload 桥接传递。重试期间不复用旧地址或重复启动子进程。开发端口约定见[联合开发](../../src/app/README.md#联合开发)。
+
 ```mermaid
 sequenceDiagram
     participant User as 用户
@@ -362,14 +364,16 @@ sequenceDiagram
     participant UI as Electron Renderer
 
     User->>Main: 启动 Peony AI
-    Main->>Main: 分配 127.0.0.1 随机端口 + 随机 Token
-    Main->>Host: spawn PeonyAI (传入端口、Token、ParentPID、DataDir)
-    loop 轮询就绪
-        Main->>Host: GET /health
+    Main->>UI: 打开窗口，注册连接状态与重试 IPC
+    Main->>Main: 运行 Migrator，生成启动 Token
+    Main->>Host: 启动 API（127.0.0.1:0、Token、DataDir）
+    alt 监听成功
+        Host-->>Main: 通过子进程输出报告实际地址
+        UI->>Main: 获取当前地址和 Token
+        UI->>Host: GET /health 与受鉴权保护的业务请求
+    else 启动失败
+        UI->>Main: 获取失败状态，用户可重试
     end
-    Host-->>Main: 200 OK
-    Main->>UI: 打开主窗口，通过 preload 注入 baseUrl + token
-    UI->>Host: GET /api/agents & GET /api/tasks & GET /api/profiles
     User->>Main: 退出应用
     Main->>Host: 发送 SIGTERM 优雅停止并回收子进程树
 ```
@@ -378,6 +382,7 @@ sequenceDiagram
 
 支持浅色 / 深色模式与 `zh-CN` / `en-US` 双语，所有轻提示统一显示在右下角。
 
+- **全局提示条**：位于主内容顶部，不随页面滚动；可按编号更新并选择持续、超时关闭、允许关闭或提供操作。启动和断连状态在所有页面可见，检测恢复后自动移除。
 - **最左侧固定一级图标栏（60px）**：
   - 顶部：Peony AI 品牌图标
   - 主导航（icon + tooltip）：**主页**、**技能和工具**、**定时任务**、**设置**
@@ -391,7 +396,7 @@ sequenceDiagram
 - **定时任务**（左侧二级菜单 210px + 右侧全页）：
   - `全部计划` / `运行中` / `已暂停` / `执行记录`（支持内联新建定时任务、立即运行、启停与删除）
 - **设置**（左侧二级菜单 210px + 右侧全页）：
-    包含 `个人资料`（本地用户信息与多身份切换）、`智能体`（卡片管理 + 双栏自定义 Agent 设计工坊与实时预览）、`模型与密钥`（独立选择 API 格式、服务类型与认证方式）及 `文件安全`。
+    包含 `个人资料`（本地用户信息与多身份切换）、`智能体`（卡片管理 + 双栏自定义 Agent 设计工坊与实时预览）、`模型与密钥`（独立选择 API 格式、服务类型与认证方式）、`文件安全`和 `后端服务`（只读状态、诊断和检测连接）。
 
 ## 7. 实施分期
 

@@ -153,7 +153,7 @@ Azure CLI 复用用户已完成的 `az login`，Peony AI 不代登录、不修�
 
 ## 6. 安全边界
 
-1. **本机通信保护**：本地宿主仅绑定 `127.0.0.1` 随机端口，除 `/health` 外所有请求均校验 `X-PeonyAI-Token`。
+1. **本机通信保护**：发布版内嵌宿主仅绑定 `127.0.0.1`，端口由系统在实际绑定时分配；Aspire 开发宿主使用可配置的回环端口。除 `/health` 外所有请求均校验 `X-PeonyAI-Token`。
 2. **目录边界控制**：所有文件工具强制校验 `Path.GetFullPath` 落在当前任务绑定文件夹内，越界操作必须审批。
 3. **凭据隔离**：模型 API Key 与外部连接密钥仅经 Electron `safeStorage`（macOS Keychain / Windows DPAPI / Linux libsecret）加密保存，不落明文配置。
 4. **子进程可控**：所有脚本、MCP 进程与外部运行时子进程强制配置超时与取消回收，避免僵尸进程。

@@ -37,6 +37,21 @@ export interface UiDictionary {
         expand: string;
         collapse: string;
     };
+    connection: {
+        title: string;
+        checking: string;
+        starting: string;
+        online: string;
+        failed: string;
+        offline: string;
+        browser: string;
+        retry: string;
+        check: string;
+        checkInProgress: string;
+        diagnostics: string;
+        closeNotice: string;
+        issues: Record<"missingFiles" | "migration" | "hostStartup" | "hostExited" | "unreachable", string>;
+    };
     home: {
         title: string;
         newTask: string;
@@ -62,7 +77,6 @@ export interface UiDictionary {
         emptyChanges: string;
         restoreBannerTitle: string;
         restoreBannerDesc: string;
-        hostOffline: string;
         regenerate: string;
         copyResponse: string;
         responseCopied: string;
@@ -206,6 +220,27 @@ export const resources: Record<AppLocale, UiDictionary> = {
             expand: "展开代码",
             collapse: "收起代码",
         },
+        connection: {
+            title: "后端服务",
+            checking: "正在检测后端服务…",
+            starting: "正在启动后端服务…",
+            online: "后端服务已连接",
+            failed: "后端服务启动失败",
+            offline: "后端服务连接已断开",
+            browser: "请在 Peony AI 桌面应用中打开。",
+            retry: "重试",
+            check: "检测连接",
+            checkInProgress: "检测中…",
+            diagnostics: "查看诊断",
+            closeNotice: "关闭提示",
+            issues: {
+                missingFiles: "缺少后端服务文件，请重新安装 Peony AI。",
+                migration: "无法准备本地数据库，后台尚未启动。",
+                hostStartup: "后端服务未能在规定时间内启动，或子进程提前退出。",
+                hostExited: "后端服务已退出。",
+                unreachable: "未能连接到后端服务。",
+            },
+        },
         home: {
             title: "任务",
             newTask: "新建任务",
@@ -232,8 +267,6 @@ export const resources: Record<AppLocale, UiDictionary> = {
             emptyChanges: "本次任务尚未改动文件夹中的文件。",
             restoreBannerTitle: "修改前已自动留存备份",
             restoreBannerDesc: "不满意可随时恢复原文件",
-            hostOffline:
-                "本地服务尚未启动，请先启动 Peony AI 本地服务或在设置中检查状态。",
             regenerate: "重新生成",
             copyResponse: "复制回复",
             responseCopied: "回复已复制",
@@ -397,6 +430,27 @@ export const resources: Record<AppLocale, UiDictionary> = {
             expand: "Expand code",
             collapse: "Collapse code",
         },
+        connection: {
+            title: "Backend service",
+            checking: "Checking the backend service...",
+            starting: "Starting the backend service...",
+            online: "Backend service connected",
+            failed: "The backend service failed to start",
+            offline: "The backend service is disconnected",
+            browser: "Open this in the Peony AI desktop app.",
+            retry: "Retry",
+            check: "Check connection",
+            checkInProgress: "Checking...",
+            diagnostics: "View diagnostics",
+            closeNotice: "Dismiss notice",
+            issues: {
+                missingFiles: "Backend service files are missing. Reinstall Peony AI.",
+                migration: "The local database could not be prepared. The service did not start.",
+                hostStartup: "The backend service timed out during startup or exited early.",
+                hostExited: "The backend service exited.",
+                unreachable: "The backend service could not be reached.",
+            },
+        },
         home: {
             title: "Tasks",
             newTask: "New task",
@@ -424,8 +478,6 @@ export const resources: Record<AppLocale, UiDictionary> = {
             emptyChanges: "No files in this folder have been modified yet.",
             restoreBannerTitle: "Original files backed up automatically",
             restoreBannerDesc: "Revert any change whenever you like",
-            hostOffline:
-                "Local host is not reachable yet. Start PeonyAI host to continue.",
             regenerate: "Regenerate",
             copyResponse: "Copy response",
             responseCopied: "Response copied",

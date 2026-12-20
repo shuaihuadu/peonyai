@@ -14,7 +14,7 @@ TelemetryExtensions.AddDevelopmentTelemetry(builder);
 
 string configuredUrl = builder.Configuration["PEONYAI_HOST_URL"]
     ?? builder.Configuration["PeonyAI:HostUrl"]
-    ?? "http://127.0.0.1:7845";
+    ?? "http://127.0.0.1:19900";
 builder.WebHost.UseUrls(configuredUrl);
 
 string dataDirectory = builder.Configuration["PEONYAI_DATA_DIR"]
@@ -23,6 +23,13 @@ string dataDirectory = builder.Configuration["PEONYAI_DATA_DIR"]
 string databasePath = Path.Combine(dataDirectory, "peonyai.db");
 string checkpointsRoot = Path.Combine(dataDirectory, "checkpoints");
 string? hostToken = builder.Configuration["PEONYAI_HOST_TOKEN"];
+WebApplication? runningApp = null;
+string ResolveBoundUrl() => runningApp?.Urls.Single().TrimEnd('/')
+    ?? throw new InvalidOperationException("The local host has not started.");
+HostRuntimeEndpoint hostEndpoint = Uri.TryCreate(configuredUrl, UriKind.Absolute, out Uri? address) && address.Port == 0
+    ? new HostRuntimeEndpoint(ResolveBoundUrl, hostToken)
+    : new HostRuntimeEndpoint(configuredUrl.TrimEnd('/'), hostToken);
+bool reportHostReady = builder.Configuration["PEONYAI_REPORT_HOST_READY"] == "1";
 
 if (builder.Environment.IsDevelopment())
 {
@@ -32,10 +39,11 @@ if (builder.Environment.IsDevelopment())
 builder.Services
     .AddPeonyAIWebApi()
     .AddPeonyAIStorage(builder.Configuration, databasePath)
-    .AddPeonyAICore(new HostRuntimeEndpoint(configuredUrl.TrimEnd('/'), hostToken), checkpointsRoot)
+    .AddPeonyAICore(hostEndpoint, checkpointsRoot)
     .AddPeonyAIAgentAdapters();
 
 WebApplication app = builder.Build();
+runningApp = app;
 await app.Services.GetRequiredService<AgentService>().InitializeAsync().ConfigureAwait(false);
 await app.Services.GetRequiredService<AgentRuntimeInstaller>().LoadPreferredExecutablesAsync().ConfigureAwait(false);
 app.Use(static (context, next) =>
@@ -90,6 +98,9 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+using CancellationTokenRegistration readyRegistration = reportHostReady
+    ? app.Lifetime.ApplicationStarted.Register(() => Console.WriteLine($"PEONYAI_HOST_READY {ResolveBoundUrl()}"))
+    : default;
 await app.RunAsync().ConfigureAwait(false);
 
 static bool IsRestRequest(HttpContext context) => context.Request.Path.StartsWithSegments("/api")

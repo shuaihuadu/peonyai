@@ -20,7 +20,15 @@ npm ci --prefix src/app/desktop
 aspire run --apphost src/app/PeonyAI.AppHost/PeonyAI.AppHost.csproj
 ```
 
-CLI 输出 Dashboard 地址。API 绑定 `127.0.0.1` 随机端口，健康检查使用 `/health`；Electron 等 API 就绪后启动，并通过环境变量接收地址和随机访问令牌。停止 AppHost 会回收所管理的子进程。
+CLI 输出 Dashboard 地址。开发时 Vite 监听 `localhost:19800`，API 默认绑定 `127.0.0.1:19900`。若 API 端口被占用，只覆盖 AppHost 的 `PeonyAI:ApiPort`：
+
+```sh
+PeonyAI__ApiPort=19901 aspire run --apphost src/app/PeonyAI.AppHost/PeonyAI.AppHost.csproj
+```
+
+AppHost 将同一个 API 地址和启动令牌传给 API 与 Electron；Electron 等 `/health` 就绪后启动。Vite 端口不随 API 变化。修改配置后须重启 AppHost；主进程或 preload 变更后也要重启 Electron，页面热更新不会更新已经运行的主进程。停止 AppHost 会回收所管理的子进程。
+
+发布版不使用开发端口配置。API 由系统在实际绑定时分配回环端口；本地服务状态及诊断可在桌面设置中查看，不需要手工填写端口。
 
 SQLite、检查点与 Electron 凭据存放在操作系统本地应用数据目录下的 `PeonyAI/aspire`，不复用正常桌面用户数据。开发数据持续保留，不随 AppHost 停止而删除。
 

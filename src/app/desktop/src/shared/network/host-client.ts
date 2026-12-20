@@ -253,19 +253,13 @@ export interface StreamedTaskEvent {
     payload: Record<string, unknown>;
 }
 
-let cachedConnection: { baseUrl: string; token: string | null } | null = null;
-
 async function getConnection(): Promise<{
     baseUrl: string;
     token: string | null;
 }> {
-    if (cachedConnection) return cachedConnection;
-    if (window.peonyai?.getHostConnection) {
-        cachedConnection = await window.peonyai.getHostConnection();
-    } else {
-        cachedConnection = { baseUrl: "http://127.0.0.1:7845", token: null };
-    }
-    return cachedConnection;
+    const connection = await window.peonyai?.getHostConnection?.();
+    if (!connection) throw new Error("Local service is not connected.");
+    return connection;
 }
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
@@ -315,7 +309,8 @@ async function readRequestError(response: Response): Promise<HostRequestError> {
 }
 
 export const hostClient = {
-    health: () => requestJson<{ status: string; database: string }>("/health"),
+    health: (signal?: AbortSignal) =>
+        requestJson<{ status: string; database: string }>("/health", { signal }),
 
     listAgents: () => requestJson<AgentsResponse>("/api/agents"),
     checkAgentUpdates: () =>

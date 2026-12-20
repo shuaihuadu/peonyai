@@ -13,6 +13,7 @@ import {
     type UserProfile,
 } from "../shared/network/host-client";
 import { useAppStore, type SettingsSection } from "../stores/app-store";
+import type { LocalService } from "../shared/network/use-local-service";
 
 const PALETTE = [
     "#5a45c6",
@@ -64,7 +65,7 @@ const initialsOf = (name: string): string => {
         : trimmed.slice(0, 1);
 };
 
-export function SettingsView() {
+export function SettingsView({ service }: { service: LocalService }) {
     const queryClient = useQueryClient();
     const { locale, settingsSection, setSettingsSection, showToast } =
         useAppStore();
@@ -189,6 +190,7 @@ export function SettingsView() {
         { id: "agents", label: t.settings.navAgents },
         { id: "models", label: t.settings.navModels },
         { id: "safety", label: t.settings.navSafety },
+        { id: "connection", label: t.connection.title },
     ];
 
     const handleSaveProfile = async () => {
@@ -609,6 +611,22 @@ export function SettingsView() {
 
             <div className="page-scroll">
                 <div className="page-container">
+                    {settingsSection === "connection" && (
+                        <>
+                            <div className="page-section-head">
+                                <div><h2>{t.connection.title}</h2></div>
+                                {service.state !== "browser" && (
+                                    <button className="btn-secondary" type="button" disabled={service.checking || service.retrying} onClick={() => service.check()}>
+                                        {service.checking ? t.connection.checkInProgress : t.connection.check}
+                                    </button>
+                                )}
+                            </div>
+                            <div className="studio-group">
+                                <p role="status">{t.connection[service.state]}</p>
+                                {service.issue && <p>{t.connection.issues[service.issue]}</p>}
+                            </div>
+                        </>
+                    )}
                     {settingsSection === "profile" && profileDraft && (
                         <>
                             <div className="page-section-head">

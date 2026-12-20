@@ -3,18 +3,18 @@ import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import { once } from "node:events";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 for (const migrationFails of [false, true]) {
-    test(`embedded host ${migrationFails ? "blocks API startup when migration fails" : "migrates before first API startup"}`, async () => {
+    test(`embedded host ${migrationFails ? "keeps the window open and retries after a migration failure" : "uses a free port and reconnects after its process exits"}`, async () => {
         test.setTimeout(90_000);
         const directory = await mkdtemp(join(tmpdir(), "peonyai-startup-e2e-"));
         const desktopDirectory = fileURLToPath(new URL("../", import.meta.url));
         const apiStarted = join(directory, "api-started");
-        const migrationFailed = join(directory, "migration-failed");
         const bootstrap = join(directory, "bootstrap.mjs");
         await writeFile(
             bootstrap,
@@ -24,19 +24,16 @@ import { writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 const originalSpawn = childProcess.spawn;
 childProcess.spawn = (...args) => {
+    const child = originalSpawn(...args);
     if (String(args[0]).includes("PeonyAI.Api")) {
-        writeFileSync(${JSON.stringify(apiStarted)}, "started");
+        writeFileSync(${JSON.stringify(apiStarted)}, String(child.pid));
     }
-    return originalSpawn(...args);
+    return child;
 };
 syncBuiltinESMExports();
 app.setPath("userData", ${JSON.stringify(directory)});
 Object.defineProperty(app, "isPackaged", { value: true });
 Object.defineProperty(process, "resourcesPath", { value: ${JSON.stringify(join(desktopDirectory, "resources"))} });
-process.on("unhandledRejection", () => {
-    writeFileSync(${JSON.stringify(migrationFailed)}, "failed");
-    app.quit();
-});
 await import(${JSON.stringify(pathToFileURL(join(desktopDirectory, "out/main/index.js")).href)});
 `,
         );
@@ -51,62 +48,132 @@ await import(${JSON.stringify(pathToFileURL(join(desktopDirectory, "out/main/ind
         let application:
             | Awaited<ReturnType<typeof _electron.launch>>
             | undefined;
+        const occupiedPort = createServer((socket) => socket.destroy());
         try {
-            try {
-                application = await _electron.launch({
-                    args: [bootstrap],
-                    env: {
-                        ...environment,
-                        PEONYAI_DATABASE_PROVIDER: migrationFails
-                            ? "Unsupported"
-                            : "Sqlite",
-                        PEONYAI_DATABASE_CONNECTION_STRING: "",
-                    },
+            await new Promise<void>((resolvePort, reject) => {
+                occupiedPort.once("error", (error: NodeJS.ErrnoException) => {
+                    if (error.code === "EADDRINUSE") resolvePort();
+                    else reject(error);
                 });
-            } catch (error) {
-                if (!migrationFails) throw error;
-            }
+                occupiedPort.listen(19900, "127.0.0.1", resolvePort);
+            });
+            application = await _electron.launch({
+                args: [bootstrap],
+                env: {
+                    ...environment,
+                    PEONYAI_DATABASE_PROVIDER: migrationFails ? "Unsupported" : "Sqlite",
+                    PEONYAI_DATABASE_CONNECTION_STRING: "",
+                },
+            });
+            const page = await application.firstWindow();
+            const notice = page.locator(".notice-bar");
+            const retry = notice.getByRole("button", { name: "重试", exact: true });
+            const diagnostics = notice.getByRole("button", { name: "查看诊断", exact: true });
             if (migrationFails) {
-                await expect.poll(() => existsSync(migrationFailed)).toBe(true);
+                await expect(notice).toContainText("后端服务启动失败", { timeout: 20_000 });
+                await expect(retry).toHaveCSS("height", "28px");
                 expect(existsSync(apiStarted)).toBe(false);
                 expect(existsSync(join(directory, "peonyai.db"))).toBe(false);
-            } else {
-                expect(application).toBeDefined();
-                expect(
-                    await application!.evaluate(({ app }) =>
-                        app.getPath("userData"),
-                    ),
-                ).toBe(directory);
-                const page = await application!.firstWindow();
-                await expect(
-                    page
-                        .locator(".pill-btn")
-                        .filter({ has: page.locator(".agent-dot") }),
-                ).toHaveText("Peony Agent", { timeout: 30_000 });
-                expect(existsSync(apiStarted)).toBe(true);
-                expect(existsSync(join(directory, "peonyai.db"))).toBe(true);
-                expect(existsSync(migrationFailed)).toBe(false);
-                await page
-                    .getByRole("button", { name: "设置", exact: true })
-                    .click();
-                await page
-                    .getByRole("button", { name: "智能体", exact: true })
-                    .click();
-                const peony = page.locator(".agent-card").filter({
-                    has: page.getByRole("heading", {
-                        name: "Peony Agent",
-                        exact: true,
-                    }),
+                await diagnostics.focus();
+                await page.keyboard.press("Enter");
+                await expect(page.getByText("无法准备本地数据库，后台尚未启动。")).toBeVisible();
+                await application.evaluate(() => {
+                    process.env.PEONYAI_DATABASE_PROVIDER = "Sqlite";
                 });
-                await peony
-                    .getByRole("button", { name: "编辑", exact: true })
-                    .click();
-                await expect(page.locator(".studio-form textarea")).toHaveValue(
-                    /工作原则/,
-                );
+                await retry.click();
+                await expect(page.getByText("后端服务已连接", { exact: true })).toBeVisible({ timeout: 30_000 });
+                await expect(page.getByRole("heading", { name: "后端服务", exact: true })).toBeVisible();
+                const checkConnection = page.getByRole("button", { name: "检测连接", exact: true });
+                const checkResult = page.waitForResponse("**/health");
+                await checkConnection.click();
+                expect((await checkResult).ok()).toBe(true);
+                await expect(checkConnection).toBeEnabled();
+                await page.getByRole("button", { name: "主页", exact: true }).click();
             }
+            expect(await application.evaluate(({ app }) => app.getPath("userData"))).toBe(directory);
+            await expect(page.locator(".pill-btn").filter({ has: page.locator(".agent-dot") }))
+                .toHaveText("Peony Agent", { timeout: 30_000 });
+            await expect(notice).toHaveCount(0);
+            expect(existsSync(join(directory, "peonyai.db"))).toBe(true);
+            const port = await page.evaluate(async () => {
+                const connection = await window.peonyai!.getHostConnection();
+                return Number(new URL(connection!.baseUrl).port);
+            });
+            expect(port).toBeGreaterThan(0);
+            expect(port).not.toBe(19900);
+
+            if (!migrationFails) {
+                const firstPid = Number(await readFile(apiStarted, "utf8"));
+                process.kill(firstPid, "SIGTERM");
+                await expect(notice).toContainText("后端服务连接已断开", { timeout: 15_000 });
+                await page.getByRole("button", { name: "技能和工具", exact: true }).click();
+                await expect(notice).toHaveCount(1);
+                await expect(notice.getByRole("button", { name: "关闭提示" })).toHaveCount(0);
+                await application.evaluate(({ BrowserWindow }) => {
+                    const window = BrowserWindow.getAllWindows()[0];
+                    const [width, height] = window.getMinimumSize();
+                    window.setSize(width, height);
+                });
+                await page.getByRole("button", { name: "切换深浅模式" }).click();
+                await page.getByRole("button", { name: "切换为英语" }).click();
+                await expect(notice).toContainText("The backend service is disconnected");
+                await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+                const noticeBounds = await notice.boundingBox();
+                const contentBounds = await page.locator(".app-surface").boundingBox();
+                expect(noticeBounds!.y + noticeBounds!.height).toBeLessThanOrEqual(contentBounds!.y);
+                await page.getByRole("button", { name: "Switch to Simplified Chinese" }).click();
+                await expect(diagnostics).toHaveCSS("height", "28px");
+                await diagnostics.click();
+                await expect(page.getByText("后端服务已退出。", { exact: true })).toBeVisible();
+                await retry.click();
+                await expect(page.getByText("后端服务已连接", { exact: true })).toBeVisible({ timeout: 30_000 });
+                await expect(notice).toHaveCount(0);
+                expect(Number(await readFile(apiStarted, "utf8"))).not.toBe(firstPid);
+
+                const folderStatus = await page.evaluate(async (path) => {
+                    const connection = await window.peonyai!.getHostConnection();
+                    const response = await fetch(`${connection!.baseUrl}/api/folders`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json", "X-PeonyAI-Token": connection!.token! },
+                        body: JSON.stringify({ path, name: "Packaged test workspace" }),
+                    });
+                    return response.status;
+                }, directory);
+                expect(folderStatus).toBe(201);
+                await page.getByRole("button", { name: "定时任务", exact: true }).click();
+                await page.getByRole("button", { name: "+ 添加定时任务", exact: true }).click();
+                await page.getByLabel("任务名称", { exact: true }).fill("Packaged interval");
+                await page.locator(".form-textarea").fill("Prepare a test report");
+                await page.getByLabel("重复方式").selectOption("Interval");
+                await page.getByLabel("起算日期").fill("2027-01-08");
+                await page.getByLabel("起算时间").fill("08:20");
+                await page.getByLabel("间隔", { exact: true }).fill("48");
+                await page.getByLabel("间隔单位").selectOption("hours");
+                const saved = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/schedules" && response.request().method() === "POST");
+                await page.getByRole("button", { name: "保存", exact: true }).click();
+                const response = await saved;
+                expect(response.status()).toBe(200);
+                expect((await response.json()).trigger.intervalMinutes).toBe(2880);
+                await page.reload();
+                await page.getByRole("button", { name: "定时任务", exact: true }).click();
+                const schedule = page.locator(".schedule-card").filter({ hasText: "Packaged interval" });
+                await schedule.getByRole("button", { name: "编辑", exact: true }).click();
+                const interval = Number(await page.getByLabel("间隔", { exact: true }).inputValue());
+                const unit = await page.getByLabel("间隔单位").inputValue();
+                const minutesPerUnit: Record<string, number> = { minutes: 1, hours: 60, days: 1440 };
+                expect(interval * minutesPerUnit[unit]).toBe(2880);
+            }
+
+            await page.getByRole("button", { name: "设置", exact: true }).click();
+            await page.getByRole("button", { name: "智能体", exact: true }).click();
+            const peony = page.locator(".agent-card").filter({
+                has: page.getByRole("heading", { name: "Peony Agent", exact: true }),
+            });
+            await peony.getByRole("button", { name: "编辑", exact: true }).click();
+            await expect(page.locator(".studio-form textarea")).toHaveValue(/工作原则/);
         } finally {
             await application?.close().catch(() => undefined);
+            if (occupiedPort.listening) await new Promise<void>((resolvePort) => occupiedPort.close(() => resolvePort()));
             await rm(directory, {
                 recursive: true,
                 force: true,
@@ -168,11 +235,11 @@ test("model providers and default agent save, edit and reload through real Elect
             env: {
                 ...process.env,
                 PEONYAI_HOST_URL: "http://127.0.0.1:0",
+                PEONYAI_REPORT_HOST_READY: "1",
                 PEONYAI_HOST_TOKEN: token,
                 PEONYAI_DATA_DIR: directory,
                 DOTNET_ENVIRONMENT: "Production",
                 ASPNETCORE_ENVIRONMENT: "Production",
-                "Logging__LogLevel__Microsoft.Hosting.Lifetime": "Information",
             },
             stdio: ["ignore", "pipe", "pipe"],
         },
@@ -188,7 +255,7 @@ test("model providers and default agent save, edit and reload through real Elect
             host.stdout.on("data", (chunk: Buffer) => {
                 output += chunk.toString();
                 const address =
-                    /Now listening on: (http:\/\/127\.0\.0\.1:\d+)/.exec(
+                    /^PEONYAI_HOST_READY (http:\/\/127\.0\.0\.1:[1-9]\d*)$/m.exec(
                         output,
                     )?.[1];
                 if (address) {

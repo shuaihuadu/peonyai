@@ -1,3 +1,13 @@
+export interface HostConnection {
+  baseUrl: string;
+  token: string | null;
+}
+
+export type HostLifecycle =
+  | { state: "starting" | "ready" | "external" }
+  | { state: "failed"; issue: "missingFiles" | "migration" | "hostStartup" }
+  | { state: "offline"; issue: "hostExited" };
+
 export interface PeonyAIDesktopApi {
   platform: NodeJS.Platform;
   getAppMetadata: () => Promise<{
@@ -5,10 +15,9 @@ export interface PeonyAIDesktopApi {
     buildNumber: string | null;
     commit: string | null;
   }>;
-  getHostConnection: () => Promise<{
-    baseUrl: string;
-    token: string | null;
-  }>;
+  getHostConnection: () => Promise<HostConnection | null>;
+  getHostLifecycle: () => Promise<HostLifecycle>;
+  retryHost: () => Promise<void>;
   selectDirectory: (defaultPath?: string) => Promise<string | null>;
   selectPath: (options?: {
     mode?: "file" | "directory" | "any";

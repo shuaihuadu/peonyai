@@ -10,8 +10,9 @@ import {
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { extname, isAbsolute, join } from "node:path";
+import { createInterface } from "node:readline";
+import type { HostConnection, HostLifecycle } from "../src/global.js";
 
 declare const __PEONYAI_BUILD_NUMBER__: string;
 declare const __PEONYAI_COMMIT_SHA__: string;
@@ -23,13 +24,19 @@ if (!app.isPackaged && process.env.PEONYAI_DESKTOP_DATA_DIR) {
     app.setPath("userData", process.env.PEONYAI_DESKTOP_DATA_DIR);
 }
 
-let localSidecarUrl = process.env.PEONYAI_HOST_URL || "http://127.0.0.1:7845";
-let localSidecarToken = process.env.PEONYAI_HOST_TOKEN || "";
+let hostConnection: HostConnection | null = app.isPackaged ? null : {
+    baseUrl: process.env.PEONYAI_HOST_URL || "http://127.0.0.1:19900",
+    token: process.env.PEONYAI_HOST_TOKEN || null,
+};
+let hostLifecycle: HostLifecycle = { state: app.isPackaged ? "starting" : "external" };
 
 const applicationIconPath = app.isPackaged
     ? join(__dirname, "../renderer/logo.png")
     : join(__dirname, "../../public/logo.png");
 let localSidecarProcess: ChildProcess | null = null;
+let migratorProcess: ChildProcess | null = null;
+let startingSidecar: Promise<void> | null = null;
+let quitting = false;
 
 const getSecretsFilePath = (): string => {
     const dir = app.getPath("userData");
@@ -54,29 +61,51 @@ const writeEncryptedSecrets = (records: Record<string, string>): void => {
     writeFileSync(filePath, JSON.stringify(records, null, 2), "utf8");
 };
 
-const allocateFreePort = async (): Promise<number> =>
-    new Promise((resolve, reject) => {
-        const server = createServer();
-        server.unref();
-        server.on("error", reject);
-        server.listen(0, "127.0.0.1", () => {
-            const address = server.address();
-            if (!address || typeof address === "string") {
-                server.close();
-                reject(new Error("Failed to allocate local port."));
-                return;
-            }
-            const port = address.port;
-            server.close(() => resolve(port));
+async function waitForHostAddress(child: ChildProcess): Promise<string> {
+    if (!child.stdout) throw new Error("Missing local host output.");
+    const output = createInterface({ input: child.stdout });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+        return await new Promise<string>((resolve, reject) => {
+            timer = setTimeout(() => reject(new Error("Local host startup timed out.")), 20_000);
+            child.once("error", reject);
+            child.once("exit", () => reject(new Error("Local host exited before startup.")));
+            output.on("line", (line) => {
+                const match = /^PEONYAI_HOST_READY (http:\/\/127\.0\.0\.1:([1-9]\d{0,4}))$/.exec(line);
+                if (match && Number(match[2]) <= 65535) resolve(match[1]);
+            });
         });
+    } finally {
+        clearTimeout(timer);
+        output.close();
+        child.stdout.resume();
+    }
+}
+
+async function terminateSidecar(): Promise<boolean> {
+    const child = localSidecarProcess;
+    if (!child) return true;
+    return new Promise((resolve) => {
+        const force = setTimeout(() => child.kill("SIGKILL"), 2_000);
+        const deadline = setTimeout(() => resolve(false), 5_000);
+        child.once("close", () => {
+            clearTimeout(force);
+            clearTimeout(deadline);
+            resolve(true);
+        });
+        child.kill("SIGTERM");
     });
+}
 
-const startLocalSidecar = async (): Promise<void> => {
-    if (!app.isPackaged) return;
+async function launchLocalSidecar(): Promise<void> {
+    hostConnection = null;
+    hostLifecycle = { state: "starting" };
 
-    const port = await allocateFreePort();
-    localSidecarUrl = `http://127.0.0.1:${port}`;
-    localSidecarToken = randomBytes(24).toString("hex");
+    if (!(await terminateSidecar())) {
+        hostLifecycle = { state: "failed", issue: "hostStartup" };
+        return;
+    }
+    if (quitting) return;
 
     const executableName =
         process.platform === "win32" ? "PeonyAI.Api.exe" : "PeonyAI.Api";
@@ -95,51 +124,70 @@ const startLocalSidecar = async (): Promise<void> => {
             : "PeonyAI.Migrator",
     );
     if (!existsSync(executablePath) || !existsSync(migratorPath)) {
-        throw new Error("PeonyAI local host or database migrator is missing.");
+        hostLifecycle = { state: "failed", issue: "missingFiles" };
+        return;
     }
+    const token = randomBytes(24).toString("hex");
     const environment = {
         ...process.env,
-        PEONYAI_HOST_URL: localSidecarUrl,
-        PEONYAI_HOST_TOKEN: localSidecarToken,
+        PEONYAI_HOST_URL: "http://127.0.0.1:0",
+        PEONYAI_HOST_TOKEN: token,
         PEONYAI_DATA_DIR: app.getPath("userData"),
     };
-    await new Promise<void>((resolve, reject) => {
-        execFile(
+    const migrated = await new Promise<boolean>((resolve) => {
+        migratorProcess = execFile(
             migratorPath,
             [],
-            { env: environment, timeout: 120_000 },
+            { env: environment, timeout: 120_000, killSignal: "SIGKILL" },
             (error) => {
-                if (error) {
-                    reject(new Error("PeonyAI database migration failed."));
-                } else {
-                    resolve();
-                }
+                migratorProcess = null;
+                resolve(!error);
             },
         );
     });
-
-    localSidecarProcess = spawn(executablePath, [], {
-        env: environment,
-        stdio: "ignore",
-    });
-
-    for (let attempt = 0; attempt < 60; attempt += 1) {
-        try {
-            const response = await fetch(`${localSidecarUrl}/health`);
-            if (response.ok) return;
-        } catch {
-            // Wait for the embedded .NET 11 host to bind.
-        }
-        await new Promise((resolve) => setTimeout(resolve, 100));
+    if (quitting) return;
+    if (!migrated) {
+        hostLifecycle = { state: "failed", issue: "migration" };
+        return;
     }
 
-    throw new Error("PeonyAI local host failed to start.");
+    const child = spawn(executablePath, [], {
+        env: { ...environment, PEONYAI_REPORT_HOST_READY: "1" },
+        stdio: ["ignore", "pipe", "ignore"],
+    });
+    localSidecarProcess = child;
+    child.once("close", () => {
+        if (localSidecarProcess !== child) return;
+        localSidecarProcess = null;
+        hostConnection = null;
+        if (!quitting && hostLifecycle.state === "ready") {
+            hostLifecycle = { state: "offline", issue: "hostExited" };
+        }
+    });
+
+    const baseUrl = await waitForHostAddress(child);
+    if (quitting) return;
+    if (localSidecarProcess !== child || child.exitCode !== null || child.signalCode !== null) {
+        throw new Error("Local host exited during startup.");
+    }
+    hostConnection = { baseUrl, token };
+    hostLifecycle = { state: "ready" };
+}
+
+const startLocalSidecar = (): void => {
+    if (!app.isPackaged || quitting || startingSidecar) return;
+    startingSidecar = launchLocalSidecar().catch(async () => {
+        await terminateSidecar();
+        if (!quitting) hostLifecycle = { state: "failed", issue: "hostStartup" };
+    }).finally(() => {
+        startingSidecar = null;
+    });
 };
 
 const stopLocalSidecar = (): void => {
-    if (!localSidecarProcess?.pid) return;
-    localSidecarProcess.kill("SIGTERM");
-    localSidecarProcess = null;
+    quitting = true;
+    migratorProcess?.kill("SIGKILL");
+    localSidecarProcess?.kill("SIGTERM");
 };
 
 const registerIpcHandlers = (): void => {
@@ -149,10 +197,9 @@ const registerIpcHandlers = (): void => {
         commit: __PEONYAI_COMMIT_SHA__ || null,
     }));
 
-    ipcMain.handle("peonyai:host-connection", () => ({
-        baseUrl: localSidecarUrl,
-        token: localSidecarToken || null,
-    }));
+    ipcMain.handle("peonyai:host-connection", () => hostConnection);
+    ipcMain.handle("peonyai:host-lifecycle", () => hostLifecycle);
+    ipcMain.handle("peonyai:host-retry", () => startLocalSidecar());
 
     ipcMain.handle(
         "peonyai:select-directory",
@@ -211,8 +258,9 @@ const registerIpcHandlers = (): void => {
         async (_event, taskId: string, artifactId: string): Promise<boolean> => {
             if (typeof taskId !== "string" || typeof artifactId !== "string" || !taskId || !artifactId) return false;
             try {
-                const response = await fetch(`${localSidecarUrl}/api/tasks/${encodeURIComponent(taskId)}/artifacts/${encodeURIComponent(artifactId)}?preview=false`, {
-                    headers: { "X-PeonyAI-Token": localSidecarToken },
+                if (!hostConnection) return false;
+                const response = await fetch(`${hostConnection.baseUrl}/api/tasks/${encodeURIComponent(taskId)}/artifacts/${encodeURIComponent(artifactId)}?preview=false`, {
+                    headers: { "X-PeonyAI-Token": hostConnection.token || "" },
                     redirect: "error",
                     signal: AbortSignal.timeout(5_000),
                 });
@@ -336,11 +384,11 @@ const createWindow = (): void => {
     }
 };
 
-app.whenReady().then(async () => {
+app.whenReady().then(() => {
     app.dock?.setIcon(applicationIconPath);
-    await startLocalSidecar();
     registerIpcHandlers();
     createWindow();
+    startLocalSidecar();
 
     app.on("activate", () => {
         if (BrowserWindow.getAllWindows().length === 0) {

@@ -4,6 +4,8 @@ const api = {
   platform: process.platform,
     getAppMetadata: () => ipcRenderer.invoke("peonyai:app-metadata"),
     getHostConnection: () => ipcRenderer.invoke("peonyai:host-connection"),
+    getHostLifecycle: () => ipcRenderer.invoke("peonyai:host-lifecycle"),
+    retryHost: () => ipcRenderer.invoke("peonyai:host-retry"),
     selectDirectory: (defaultPath?: string) => ipcRenderer.invoke("peonyai:select-directory", defaultPath),
   selectPath: (options?: {
     mode?: "file" | "directory" | "any";

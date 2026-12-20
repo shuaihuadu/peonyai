@@ -4,8 +4,17 @@ import type { AppLocale } from "../shared/i18n/resources";
 export type PrimaryView = "home" | "skills" | "schedules" | "settings";
 export type SkillsSection = "skills" | "paths" | "tools" | "mcp" | "connectors";
 export type SchedulesSection = "all" | "active" | "paused" | "history";
-export type SettingsSection = "profile" | "agents" | "models" | "safety";
+export type SettingsSection = "profile" | "agents" | "models" | "safety" | "connection";
 export type DrawerTab = "artifacts" | "changes";
+
+export interface GlobalNotice {
+  id: string;
+  message: string;
+  warning?: boolean;
+  durationMs?: number;
+  dismissible?: boolean;
+  actions?: { label: string; onSelect: () => void; disabled?: boolean }[];
+}
 
 interface AppState {
   locale: AppLocale;
@@ -19,6 +28,7 @@ interface AppState {
   drawerTab: DrawerTab;
   selectedTaskId: string | null;
   toastMessage: string | null;
+  notices: GlobalNotice[];
 
   setLocale: (locale: AppLocale) => void;
   toggleLocale: () => void;
@@ -32,9 +42,12 @@ interface AppState {
   setDrawerTab: (tab: DrawerTab) => void;
   setSelectedTaskId: (taskId: string | null) => void;
   showToast: (message: string) => void;
+  showNotice: (notice: GlobalNotice) => void;
+  removeNotice: (id: string) => void;
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
+const noticeTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 export const useAppStore = create<AppState>((set, get) => ({
   locale: "zh-CN",
@@ -48,6 +61,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   drawerTab: "artifacts",
   selectedTaskId: null,
   toastMessage: null,
+  notices: [],
 
   setLocale: (locale) => {
     if (typeof document !== "undefined") document.documentElement.lang = locale;
@@ -71,5 +85,22 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ toastMessage: message });
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => set({ toastMessage: null }), 2600);
+  },
+  showNotice: (notice) => {
+    clearTimeout(noticeTimers.get(notice.id));
+    noticeTimers.delete(notice.id);
+    set(({ notices }) => ({
+      notices: notices.some((entry) => entry.id === notice.id)
+        ? notices.map((entry) => entry.id === notice.id ? notice : entry)
+        : [...notices, notice],
+    }));
+    if (notice.durationMs !== undefined) {
+      noticeTimers.set(notice.id, setTimeout(() => get().removeNotice(notice.id), notice.durationMs));
+    }
+  },
+  removeNotice: (id) => {
+    clearTimeout(noticeTimers.get(id));
+    noticeTimers.delete(id);
+    set(({ notices }) => ({ notices: notices.filter((notice) => notice.id !== id) }));
   },
 }));

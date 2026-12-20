@@ -1,8 +1,10 @@
 import { useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { NoticeBar } from "./components/notice-bar";
 import { resources } from "./shared/i18n/resources";
 import { hostClient } from "./shared/network/host-client";
-import { useAppStore, type PrimaryView } from "./stores/app-store";
+import { useLocalService } from "./shared/network/use-local-service";
+import { useAppStore, type GlobalNotice, type PrimaryView } from "./stores/app-store";
 import { HomeView } from "./views/home-view";
 import { SchedulesView } from "./views/schedules-view";
 import { SettingsView } from "./views/settings-view";
@@ -23,29 +25,52 @@ export function App() {
     setActiveView,
     setSettingsSection,
     toastMessage,
+    notices,
+    removeNotice,
   } = useAppStore();
 
   const t = resources[locale];
+  const service = useLocalService();
+  const serviceOnline = service.state === "online";
+  const queryClient = useQueryClient();
   const profilesQuery = useQuery({ queryKey: ["profiles"], queryFn: hostClient.listProfiles });
   const activeProfile = (profilesQuery.data ?? []).find((p) => p.isActive) ?? profilesQuery.data?.[0];
 
   useEffect(() => {
+    if (!serviceOnline) return;
+    let active = true;
     const syncSecrets = async () => {
-      if (!window.peonyai?.loadAllSecrets) return;
       try {
-        const secrets = await window.peonyai.loadAllSecrets();
+        const secrets = await window.peonyai?.loadAllSecrets?.() ?? {};
         for (const [key, value] of Object.entries(secrets)) {
-          if (key.startsWith("model:") && value) {
+          if (active && key.startsWith("model:") && value) {
             const providerId = key.slice("model:".length);
             await hostClient.setModelSecret(providerId, value);
           }
         }
       } catch {
-        // Host may still be starting during dev; ignore silently.
+        // A secret sync failure must not block recovery of workspace data.
+      } finally {
+        if (active) void queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] !== "local-service" });
       }
     };
     void syncSecrets();
-  }, []);
+    return () => { active = false; };
+  }, [queryClient, serviceOnline]);
+
+  const openDiagnostics = () => {
+    setSettingsSection("connection");
+    setActiveView("settings");
+  };
+  const serviceNotice: GlobalNotice | null = service.state === "online" || service.state === "checking" ? null : {
+    id: "local-service",
+    message: t.connection[service.state],
+    warning: service.state === "offline" || service.state === "failed",
+    actions: service.state === "offline" || service.state === "failed" ? [
+      { label: t.connection.retry, onSelect: () => service.retry(), disabled: service.retrying },
+      { label: t.connection.diagnostics, onSelect: openDiagnostics },
+    ] : [],
+  };
 
   const navItems: Array<{ id: PrimaryView; title: string; icon: React.ReactNode }> = [
     {
@@ -156,10 +181,17 @@ export function App() {
         </div>
       </nav>
 
-      {activeView === "home" && <HomeView />}
-      {activeView === "skills" && <SkillsView />}
-      {activeView === "schedules" && <SchedulesView />}
-      {activeView === "settings" && <SettingsView />}
+      <div className="app-main">
+        {(serviceNotice ? [serviceNotice, ...notices] : notices).map((notice) => (
+          <NoticeBar key={notice.id} notice={notice} closeLabel={t.connection.closeNotice} onClose={() => removeNotice(notice.id)} />
+        ))}
+        <div className="app-surface">
+          {activeView === "home" && <HomeView />}
+          {activeView === "skills" && <SkillsView />}
+          {activeView === "schedules" && <SchedulesView />}
+          {activeView === "settings" && <SettingsView service={service} />}
+        </div>
+      </div>
 
       {toastMessage && (
         <div className="toast" role="status" aria-live="polite">

@@ -44,6 +44,29 @@ describe("host JSON requests", () => {
         ).toEqual(["zh-CN", "en-US"]);
     });
 
+    it("uses the renewed address and token after the local service restarts", async () => {
+        const getHostConnection = vi.fn()
+            .mockResolvedValueOnce({ baseUrl: "http://127.0.0.1:50001", token: "previous" })
+            .mockResolvedValueOnce(null)
+            .mockResolvedValueOnce({ baseUrl: "http://127.0.0.1:50002", token: "renewed" });
+        vi.stubGlobal("window", { peonyai: { getHostConnection } });
+
+        await hostClient.listAgents();
+        await expect(hostClient.listAgents()).rejects.toThrow("Local service is not connected");
+        await hostClient.listAgents();
+
+        expect(fetchMock.mock.calls.map(([url, init]) => [url, new Headers(init?.headers).get("X-PeonyAI-Token")])).toEqual([
+            ["http://127.0.0.1:50001/api/agents", "previous"],
+            ["http://127.0.0.1:50002/api/agents", "renewed"],
+        ]);
+    });
+
+    it("does not contact any host from a browser without the desktop bridge", async () => {
+        vi.stubGlobal("window", {});
+        await expect(hostClient.health()).rejects.toThrow("Local service is not connected");
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it.each([
         [
             {

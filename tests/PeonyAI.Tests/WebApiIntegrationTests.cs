@@ -45,20 +45,21 @@ public sealed class WebApiIntegrationTests
         };
         startInfo.ArgumentList.Add(hostAssembly);
         startInfo.Environment["PEONYAI_HOST_URL"] = "http://127.0.0.1:0";
+        startInfo.Environment["PEONYAI_REPORT_HOST_READY"] = "1";
         startInfo.Environment["PEONYAI_DATA_DIR"] = this._directory;
         startInfo.Environment["PEONYAI_DATABASE_PROVIDER"] = "Sqlite";
         startInfo.Environment["PEONYAI_HOST_TOKEN"] = this._token;
         startInfo.Environment["DOTNET_ENVIRONMENT"] = environment;
         startInfo.Environment["ASPNETCORE_ENVIRONMENT"] = environment;
-        startInfo.Environment["Logging__LogLevel__Microsoft.Hosting.Lifetime"] = "Information";
         TaskCompletionSource<Uri> listening = new(TaskCreationOptions.RunContinuationsAsynchronously);
         this._host = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
         this._host.OutputDataReceived += (_, eventArgs) =>
         {
-            const string Marker = "Now listening on: ";
+            const string Marker = "PEONYAI_HOST_READY ";
             string? line = eventArgs.Data;
-            int index = line?.IndexOf(Marker, StringComparison.Ordinal) ?? -1;
-            if (index >= 0 && Uri.TryCreate(line![(index + Marker.Length)..].Trim(), UriKind.Absolute, out Uri? address))
+            if (line?.StartsWith(Marker, StringComparison.Ordinal) == true &&
+                Uri.TryCreate(line[Marker.Length..], UriKind.Absolute, out Uri? address) &&
+                address.Scheme == "http" && address.Host == "127.0.0.1" && address.Port > 0)
             {
                 listening.TrySetResult(address);
             }

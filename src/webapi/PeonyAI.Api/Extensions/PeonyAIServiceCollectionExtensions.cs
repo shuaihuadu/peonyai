@@ -132,7 +132,7 @@ public static class PeonyAIServiceCollectionExtensions
         services.AddCors(options =>
         {
             options.AddPolicy("local-electron", policy => policy
-                .WithOrigins("http://localhost:6888", "http://127.0.0.1:6888", "http://127.0.0.1:6800")
+                .WithOrigins("http://localhost:19800", "http://127.0.0.1:19800", "http://127.0.0.1:6800")
                 .AllowAnyHeader()
                 .AllowAnyMethod()
                 .WithExposedHeaders("X-Request-Id", "X-Trace-Id"));
