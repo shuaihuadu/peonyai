@@ -38,3 +38,15 @@ updated: 2026-12-20
 - 按成果、MCP、计划编辑、双语顺序完成；每项先运行简报中的聚焦检查，再推进下一项。
 - 最终运行相关 .NET 构建和回归、桌面构建与 lint、相关 Vitest 与 Playwright；涉及原生打开时验证实际 Electron。跨平台实机验收单列证据，不以已有 Alpha 资产代替。
 - 实施后在本目录记录实际验证结果、取舍和仍未验证的事项。
+
+## 决策更新：自定义执行频率
+
+- [计划编辑](schedule-editing/ai-task-brief.md)继续复用桌面端表单、`hostClient.saveSchedule` 和后端 `ScheduleCadenceMatcher`。仅新增重复方式、执行时间及按需显示的星期或日期选择，移除四个固定预设。
+- 按全新数据处理，不专门兼容旧版频率格式，不迁移数据。新表单仍支持编辑计划，不改动时区、启停或执行历史的行为。此次不改变 API、数据库或调度算法，不增加间隔执行、多日组合或 Cron。
+
+## 决策更新：结构化定时触发器
+
+- 上一节仅描述早期的桌面改动。本轮用结构化 `trigger` 替换 `cadence`，支持一次、每天、每周多选、每月，以及从指定时刻起按分钟或小时重复。借鉴 [Windows 任务计划程序的触发器](https://learn.microsoft.com/en-us/windows/win32/taskschd/task-triggers)与操作分离的设计，不复刻界面、不依赖 Windows 服务。关闭期间错过的执行不补跑，间隔不因重启而重算。
+- 复用 `ScheduleDefinition`、`ScheduleService`、现有计划路由、`IScheduleRepository`、`ScheduleRunnerService` 的共享轮询、`ScheduleExecutor`、`TimeZoneResolver`、桌面表单和双语资源。更换频率字段、到期匹配及相应表单控件，不改任务执行入口或历史记录结构。
+- 按全新数据库设计，由 EF CLI 重新生成 SQLite、PostgreSQL、SQL Server 的 `InitialWorkspace`。不兼容旧开发数据，不自动删除本机数据库，也不执行原地迁移；验证使用独立测试库。
+- 当前每个计划只绑定一个时间触发器，不加入多个触发器、Cron、事件触发、失败重试或并发策略。字段及验收见[计划编辑简报](schedule-editing/ai-task-brief.md#决策更新结构化定时触发器)。

@@ -9,19 +9,57 @@ namespace PeonyAI.Tests;
 public sealed class ExtensionsAndSchedulingTests
 {
     [TestMethod]
-    public void ScheduleCadenceMatcher_MatchesDailyWeekdayWeeklyAndMonthlyCadences()
+    public void ScheduleTriggerMatcher_MatchesSelectedWeekdaysAndOneTimeDate()
     {
         // Arrange
-        DateTimeOffset fridayEvening = new(2026, 12, 11, 17, 30, 0, TimeSpan.FromHours(8));
-        DateTimeOffset saturdayMorning = new(2026, 12, 12, 9, 30, 0, TimeSpan.FromHours(8));
-        DateTimeOffset firstOfMonth = new(2026, 12, 1, 10, 0, 0, TimeSpan.FromHours(8));
+        TimeZoneInfo zone = TimeZoneResolver.ResolveTimeZone("Asia/Shanghai");
+        DateTimeOffset monday = new(2026, 12, 7, 1, 0, 20, TimeSpan.Zero);
+        DateTimeOffset runningSince = monday.AddHours(-1);
+        ScheduleTrigger once = new(ScheduleTriggerKind.Once, new TimeOnly(9, 0), new DateOnly(2026, 12, 7));
+        ScheduleTrigger weekly = new(ScheduleTriggerKind.Weekly, new TimeOnly(9, 0), Weekdays: [DayOfWeek.Monday, DayOfWeek.Wednesday]);
 
         // Act & Assert
-        Assert.IsTrue(ScheduleCadenceMatcher.IsDueAt("每天 17:30", fridayEvening));
-        Assert.IsFalse(ScheduleCadenceMatcher.IsDueAt("每天 09:00", fridayEvening));
-        Assert.IsTrue(ScheduleCadenceMatcher.IsDueAt("每周五 17:30", fridayEvening));
-        Assert.IsFalse(ScheduleCadenceMatcher.IsDueAt("每个工作日 09:30", saturdayMorning));
-        Assert.IsTrue(ScheduleCadenceMatcher.IsDueAt("每月 1 日 10:00", firstOfMonth));
+        Assert.IsTrue(ScheduleTriggerMatcher.IsDueAt(once, zone, monday, runningSince));
+        Assert.IsFalse(ScheduleTriggerMatcher.IsDueAt(once, zone, monday.AddDays(1), runningSince));
+        Assert.IsFalse(ScheduleTriggerMatcher.IsDueAt(once, zone, monday, monday.AddSeconds(-5)));
+        Assert.IsTrue(ScheduleTriggerMatcher.IsDueAt(weekly, zone, monday, runningSince));
+        Assert.IsFalse(ScheduleTriggerMatcher.IsDueAt(weekly, zone, monday.AddDays(1), runningSince));
+        Assert.IsTrue(ScheduleTriggerMatcher.IsDueAt(weekly, zone, monday.AddDays(2), runningSince));
+    }
+
+    [TestMethod]
+    public void ScheduleTriggerMatcher_SkipsMissedIntervalsWithoutReanchoring()
+    {
+        // Arrange
+        DateTimeOffset start = new(2026, 12, 20, 9, 0, 0, TimeSpan.Zero);
+        ScheduleTrigger trigger = new(ScheduleTriggerKind.Interval, StartAt: start, IntervalMinutes: 15);
+        ScheduleTrigger hourly = trigger with { IntervalMinutes = 120 };
+        DateTimeOffset reopened = start.AddMinutes(22);
+
+        // Act & Assert
+        Assert.IsFalse(ScheduleTriggerMatcher.IsDueAt(trigger, TimeZoneInfo.Utc, start.AddMinutes(-15), start.AddDays(-1)));
+        Assert.IsTrue(ScheduleTriggerMatcher.IsDueAt(trigger, TimeZoneInfo.Utc, start, start));
+        Assert.IsFalse(ScheduleTriggerMatcher.IsDueAt(trigger, TimeZoneInfo.Utc, reopened, reopened));
+        Assert.IsTrue(ScheduleTriggerMatcher.IsDueAt(trigger, TimeZoneInfo.Utc, start.AddMinutes(30).AddSeconds(20), reopened));
+        Assert.IsFalse(ScheduleTriggerMatcher.IsDueAt(trigger, TimeZoneInfo.Utc, start.AddMinutes(30).AddSeconds(20), start.AddMinutes(30).AddSeconds(5)));
+        Assert.IsFalse(ScheduleTriggerMatcher.IsDueAt(hourly, TimeZoneInfo.Utc, start.AddHours(1), reopened));
+        Assert.IsTrue(ScheduleTriggerMatcher.IsDueAt(hourly, TimeZoneInfo.Utc, start.AddHours(2), reopened));
+    }
+
+    [TestMethod]
+    public void ScheduleTriggerMatcher_MatchesDailyAndMonthlyDates()
+    {
+        // Arrange
+        DateTimeOffset aprilEnd = new(2026, 4, 30, 10, 0, 0, TimeSpan.Zero);
+        DateTimeOffset runningSince = aprilEnd.AddHours(-1);
+        ScheduleTrigger daily = new(ScheduleTriggerKind.Daily, new TimeOnly(10, 0));
+        ScheduleTrigger monthly = new(ScheduleTriggerKind.Monthly, daily.Time, DayOfMonth: 31);
+
+        // Act & Assert
+        Assert.IsTrue(ScheduleTriggerMatcher.IsDueAt(daily, TimeZoneInfo.Utc, aprilEnd, runningSince));
+        Assert.IsFalse(ScheduleTriggerMatcher.IsDueAt(daily, TimeZoneInfo.Utc, aprilEnd.AddMinutes(1), runningSince));
+        Assert.IsFalse(ScheduleTriggerMatcher.IsDueAt(monthly, TimeZoneInfo.Utc, aprilEnd, runningSince));
+        Assert.IsTrue(ScheduleTriggerMatcher.IsDueAt(monthly, TimeZoneInfo.Utc, aprilEnd.AddDays(31), runningSince));
     }
 
     [TestMethod]
@@ -102,21 +140,19 @@ public sealed class ExtensionsAndSchedulingTests
     }
 
     [TestMethod]
-    public void ScheduleCadenceMatcher_MatchesEnglishWeeklyAndMonthlyCadences()
+    public void ScheduleTriggerMatcher_DoesNotShiftSkippedTimesOrRepeatAmbiguousTimes()
     {
         // Arrange
-        DateTimeOffset fridayEvening = new(2026, 12, 11, 17, 30, 0, TimeSpan.Zero);
-        DateTimeOffset mondayMorning = new(2026, 12, 7, 9, 0, 0, TimeSpan.Zero);
-        DateTimeOffset firstOfMonth = new(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+        TimeZoneInfo zone = TimeZoneResolver.ResolveTimeZone("America/New_York");
+        DateTimeOffset firstOccurrence = new(2026, 11, 1, 5, 30, 0, TimeSpan.Zero);
+        DateTimeOffset springForward = new(2026, 3, 8, 7, 30, 0, TimeSpan.Zero);
+        DateTimeOffset runningSince = springForward.AddDays(-1);
+        ScheduleTrigger daily = new(ScheduleTriggerKind.Daily, new TimeOnly(1, 30));
 
         // Act & Assert
-        Assert.IsTrue(ScheduleCadenceMatcher.IsDueAt("Daily 17:30", fridayEvening));
-        Assert.IsTrue(ScheduleCadenceMatcher.IsDueAt("Weekdays 09:00", mondayMorning));
-        Assert.IsTrue(ScheduleCadenceMatcher.IsDueAt("Weekly Fri 17:30", fridayEvening));
-        Assert.IsTrue(ScheduleCadenceMatcher.IsDueAt("Weekly Monday 09:00", mondayMorning));
-        Assert.IsFalse(ScheduleCadenceMatcher.IsDueAt("Weekly Monday 17:30", fridayEvening));
-        Assert.IsTrue(ScheduleCadenceMatcher.IsDueAt("Monthly 1st 10:00", firstOfMonth));
-        Assert.IsTrue(ScheduleCadenceMatcher.IsDueAt("Monthly 1 10:00", firstOfMonth));
+        Assert.IsTrue(ScheduleTriggerMatcher.IsDueAt(daily, zone, firstOccurrence, runningSince));
+        Assert.IsFalse(ScheduleTriggerMatcher.IsDueAt(daily, zone, firstOccurrence.AddHours(1), runningSince));
+        Assert.IsFalse(ScheduleTriggerMatcher.IsDueAt(daily with { Time = new TimeOnly(2, 30) }, zone, springForward, runningSince));
     }
 
     [TestMethod]

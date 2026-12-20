@@ -17,6 +17,10 @@ public sealed class ScheduleService(IScheduleRepository store, ScheduleExecutor 
     public Task<ScheduleDefinition> SaveAsync(ScheduleDefinition schedule, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(schedule);
+        if (!IsValidTrigger(schedule.Trigger))
+        {
+            throw new OperationValidationException(PeonyErrors.InvalidScheduleTrigger, "Invalid schedule trigger.", nameof(schedule));
+        }
 
         string timeZoneId;
         if (string.IsNullOrWhiteSpace(schedule.TimeZoneId))
@@ -58,4 +62,35 @@ public sealed class ScheduleService(IScheduleRepository store, ScheduleExecutor 
     /// <param name="ct">取消令牌。</param>
     /// <returns>执行记录列表。</returns>
     public Task<IReadOnlyList<ScheduleRunRecord>> ListRunsAsync(CancellationToken ct) => store.ListScheduleRunsAsync(50, ct);
+
+    private static bool IsValidTrigger(ScheduleTrigger? trigger)
+    {
+        if (trigger is null)
+        {
+            return false;
+        }
+
+        if (trigger.Kind == ScheduleTriggerKind.Interval)
+        {
+            return trigger.StartAt is DateTimeOffset start && start.UtcTicks % TimeSpan.TicksPerMinute == 0
+                && trigger.IntervalMinutes is > 0
+                && trigger is { Time: null, Date: null, Weekdays: null, DayOfMonth: null };
+        }
+
+        if (trigger.Time is not TimeOnly time || time.Ticks % TimeSpan.TicksPerMinute != 0
+            || trigger.StartAt is not null || trigger.IntervalMinutes is not null)
+        {
+            return false;
+        }
+
+        return trigger.Kind switch
+        {
+            ScheduleTriggerKind.Once => trigger is { Date: not null, Weekdays: null, DayOfMonth: null },
+            ScheduleTriggerKind.Daily => trigger is { Date: null, Weekdays: null, DayOfMonth: null },
+            ScheduleTriggerKind.Weekly => trigger is { Date: null, Weekdays: { Length: >= 1 and <= 7 } weekdays, DayOfMonth: null }
+                && weekdays.All(Enum.IsDefined) && weekdays.Distinct().Count() == weekdays.Length,
+            ScheduleTriggerKind.Monthly => trigger is { Date: null, Weekdays: null, DayOfMonth: >= 1 and <= 31 },
+            _ => false,
+        };
+    }
 }

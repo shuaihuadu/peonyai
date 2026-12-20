@@ -73,7 +73,7 @@ public sealed class PeonyAgentAdapter(
 
         yield return new StepUpdatedEvent(
             "peony-prepare",
-            $"已准备 {agentName}（{provider.Name} · {modelId}）",
+            $"{agentName}（{provider.Name} · {modelId}）",
             $"Folder: {request.FolderPath}",
             true);
 

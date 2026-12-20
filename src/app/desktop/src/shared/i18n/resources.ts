@@ -101,6 +101,29 @@ export interface UiDictionary {
         editTitle: string;
         runNow: string;
         paused: string;
+        trigger: {
+            repeatLabel: string;
+            weekdaysLabel: string;
+            monthDayLabel: string;
+            timeLabel: string;
+            timeRequired: string;
+            dateLabel: string;
+            dateRequired: string;
+            weekdaysRequired: string;
+            startDateLabel: string;
+            startTimeLabel: string;
+            intervalLabel: string;
+            unitLabel: string;
+            minutes: string;
+            hours: string;
+            intervalRequired: string;
+            invalidStart: string;
+            types: Record<"Once" | "Daily" | "Weekly" | "Monthly" | "Interval", string>;
+            weekdays: Record<"Monday" | "Tuesday" | "Wednesday" | "Thursday" | "Friday" | "Saturday" | "Sunday", string>;
+            monthDay: (day: number) => string;
+            everyMinutes: (minutes: number) => string;
+            everyHours: (hours: number) => string;
+        };
         timeZoneLabel: string;
         systemTimeZone: string;
     };
@@ -271,6 +294,29 @@ export const resources: Record<AppLocale, UiDictionary> = {
             editTitle: "编辑定时任务",
             runNow: "立即运行",
             paused: "已暂停",
+            trigger: {
+                repeatLabel: "重复方式",
+                weekdaysLabel: "执行星期",
+                monthDayLabel: "每月日期",
+                timeLabel: "执行时间",
+                timeRequired: "请选择执行时间。",
+                dateLabel: "执行日期",
+                dateRequired: "请选择日期。",
+                weekdaysRequired: "请至少选择一个星期。",
+                startDateLabel: "起算日期",
+                startTimeLabel: "起算时间",
+                intervalLabel: "间隔",
+                unitLabel: "间隔单位",
+                minutes: "分钟",
+                hours: "小时",
+                intervalRequired: "请输入有效的正整数间隔。",
+                invalidStart: "所选时区在该日期没有这个时间，请重新选择。",
+                types: { Once: "仅一次", Daily: "每天", Weekly: "每周", Monthly: "每月", Interval: "按间隔" },
+                weekdays: { Monday: "星期一", Tuesday: "星期二", Wednesday: "星期三", Thursday: "星期四", Friday: "星期五", Saturday: "星期六", Sunday: "星期日" },
+                monthDay: (day) => `${day} 日`,
+                everyMinutes: (minutes) => `每 ${minutes} 分钟`,
+                everyHours: (hours) => `每 ${hours} 小时`,
+            },
             timeZoneLabel: "执行时区",
             systemTimeZone: "当前系统时区",
         },
@@ -442,6 +488,29 @@ export const resources: Record<AppLocale, UiDictionary> = {
             systemTimeZone: "System default",
             runNow: "Run now",
             paused: "Paused",
+            trigger: {
+                repeatLabel: "Repeat",
+                weekdaysLabel: "Days of week",
+                monthDayLabel: "Day of month",
+                timeLabel: "Run time",
+                timeRequired: "Choose a run time.",
+                dateLabel: "Run date",
+                dateRequired: "Choose a date.",
+                weekdaysRequired: "Choose at least one day of the week.",
+                startDateLabel: "Start date",
+                startTimeLabel: "Start time",
+                intervalLabel: "Interval",
+                unitLabel: "Interval unit",
+                minutes: "Minutes",
+                hours: "Hours",
+                intervalRequired: "Enter a valid positive whole number for the interval.",
+                invalidStart: "This time does not exist on the selected date in this time zone. Choose another time.",
+                types: { Once: "Once", Daily: "Daily", Weekly: "Weekly", Monthly: "Monthly", Interval: "At intervals" },
+                weekdays: { Monday: "Monday", Tuesday: "Tuesday", Wednesday: "Wednesday", Thursday: "Thursday", Friday: "Friday", Saturday: "Saturday", Sunday: "Sunday" },
+                monthDay: (day) => `Day ${day}`,
+                everyMinutes: (minutes) => `Every ${minutes} ${minutes === 1 ? "minute" : "minutes"}`,
+                everyHours: (hours) => `Every ${hours} ${hours === 1 ? "hour" : "hours"}`,
+            },
         },
         settings: {
             title: "Settings",

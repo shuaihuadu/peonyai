@@ -30,6 +30,8 @@
   <data name="model.invalid_subscription_id.detail" xml:space="preserve"><value>仅使用 Azure CLI 认证时才可填写订阅 ID，且必须是有效的 GUID。</value></data>
   <data name="schedule.unsupported_time_zone.title" xml:space="preserve"><value>不支持的时区</value></data>
   <data name="schedule.unsupported_time_zone.detail" xml:space="preserve"><value>请选择受支持的时区，或留空以使用本地时区。</value></data>
+  <data name="schedule.invalid_trigger.title" xml:space="preserve"><value>无效的执行规则</value></data>
+  <data name="schedule.invalid_trigger.detail" xml:space="preserve"><value>请检查执行方式、日期、时间或间隔。</value></data>
   <data name="common.internal_error.title" xml:space="preserve"><value>内部错误</value></data>
   <data name="common.internal_error.detail" xml:space="preserve"><value>处理请求时发生意外错误。</value></data>
   <data name="fallback.invalid_request.title" xml:space="preserve"><value>请求无效</value></data>

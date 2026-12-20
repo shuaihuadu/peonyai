@@ -653,8 +653,11 @@ export function HomeView() {
                                             {(turn.userMessage !== undefined ||
                                                 turnIndex === 0) && (
                                                 <div className="msg-user">
-                                                    {turn.userMessage ??
-                                                        activeTask.title}
+                                                    {turn.userMessage === undefined ? (
+                                                        activeTask.title
+                                                    ) : (
+                                                        <ResponseMarkdown content={turn.userMessage} />
+                                                    )}
                                                 </div>
                                             )}
                                             {timeline.map((entry, index) => {
@@ -937,7 +940,12 @@ export function HomeView() {
                             placeholder={t.home.placeholder}
                             onChange={(e) => setPrompt(e.target.value)}
                             onKeyDown={(e) => {
-                                if (e.key === "Enter" && !e.shiftKey) {
+                                if (
+                                    e.key === "Enter" &&
+                                    !e.shiftKey &&
+                                    !e.nativeEvent.isComposing &&
+                                    e.nativeEvent.keyCode !== 229
+                                ) {
                                     e.preventDefault();
                                     void handleSend();
                                 }

@@ -1,11 +1,12 @@
-// Copyright (c) ShuaiHua Du. All rights reserved.
+using System;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
 namespace PeonyAI.Persistence.EntityFrameworkCore.Sqlite.Migrations;
 
 /// <inheritdoc />
-public partial class _20261213175541_InitialWorkspace : Migration
+public partial class _20261220110046_InitialWorkspace : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -123,7 +124,13 @@ public partial class _20261213175541_InitialWorkspace : Migration
             {
                 id = table.Column<string>(type: "TEXT", nullable: false, comment: "计划标识"),
                 name = table.Column<string>(type: "TEXT", nullable: false, comment: "任务名称"),
-                cadence = table.Column<string>(type: "TEXT", nullable: false, comment: "执行频率"),
+                trigger_kind = table.Column<int>(type: "INTEGER", nullable: false, comment: "触发器类型"),
+                trigger_time = table.Column<TimeOnly>(type: "TEXT", nullable: true, comment: "本地执行时间"),
+                trigger_date = table.Column<DateOnly>(type: "TEXT", nullable: true, comment: "本地执行日期"),
+                trigger_weekday_mask = table.Column<int>(type: "INTEGER", nullable: true, comment: "执行星期掩码"),
+                trigger_day_of_month = table.Column<int>(type: "INTEGER", nullable: true, comment: "每月执行日期"),
+                trigger_start_at = table.Column<string>(type: "TEXT", nullable: true, comment: "间隔起算时刻"),
+                trigger_interval_minutes = table.Column<int>(type: "INTEGER", nullable: true, comment: "执行间隔分钟数"),
                 agent_id = table.Column<string>(type: "TEXT", nullable: false, comment: "智能体标识"),
                 folder_id = table.Column<string>(type: "TEXT", nullable: false, comment: "目标文件夹标识"),
                 prompt = table.Column<string>(type: "TEXT", nullable: false, comment: "执行内容"),

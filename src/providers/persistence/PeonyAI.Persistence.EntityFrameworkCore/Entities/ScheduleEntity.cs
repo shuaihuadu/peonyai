@@ -14,9 +14,33 @@ internal sealed class ScheduleEntity
     [Required, Comment("任务名称")]
     public required string Name { get; set; }
 
-    /// <summary>获取或设置供调度器解析的执行频率表达式。</summary>
-    [Required, Comment("执行频率")]
-    public required string Cadence { get; set; }
+    /// <summary>获取或设置触发器类型。</summary>
+    [Comment("触发器类型")]
+    public ScheduleTriggerKind TriggerKind { get; set; }
+
+    /// <summary>获取或设置日历规则的本地执行时间。</summary>
+    [Comment("本地执行时间")]
+    public TimeOnly? TriggerTime { get; set; }
+
+    /// <summary>获取或设置一次性规则的本地日期。</summary>
+    [Comment("本地执行日期")]
+    public DateOnly? TriggerDate { get; set; }
+
+    /// <summary>获取或设置每周规则的星期掩码。</summary>
+    [Comment("执行星期掩码")]
+    public int? TriggerWeekdayMask { get; set; }
+
+    /// <summary>获取或设置每月规则的执行日期。</summary>
+    [Comment("每月执行日期")]
+    public int? TriggerDayOfMonth { get; set; }
+
+    /// <summary>获取或设置间隔规则的起算时刻。</summary>
+    [Comment("间隔起算时刻")]
+    public DateTimeOffset? TriggerStartAt { get; set; }
+
+    /// <summary>获取或设置间隔规则的分钟数。</summary>
+    [Comment("执行间隔分钟数")]
+    public int? TriggerIntervalMinutes { get; set; }
 
     /// <summary>获取或设置执行计划时使用的智能体标识。</summary>
     [Required, Comment("智能体标识")]

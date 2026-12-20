@@ -607,7 +607,7 @@ public sealed class EntityFrameworkRepositoryTests
     {
         // Arrange
         FolderInfo folder = await this._provider.GetRequiredService<IFolderRepository>().UpsertFolderAsync(this._directory, "Workspace").ConfigureAwait(false);
-        ScheduleDefinition schedule = new("schedule", "Schedule", "0 12 * * *", "peony", folder.Id, "Prompt", true, "Previous", DateTimeOffset.UtcNow);
+        ScheduleDefinition schedule = new("schedule", "Schedule", new(ScheduleTriggerKind.Daily, new TimeOnly(12, 0)), "peony", folder.Id, "Prompt", true, "Previous", DateTimeOffset.UtcNow);
         schedule = await this._provider.GetRequiredService<IScheduleRepository>().UpsertScheduleAsync(schedule).ConfigureAwait(false);
         await using (SqliteConnection connection = new(new SqliteConnectionStringBuilder { DataSource = this._databasePath }.ToString()))
         {
@@ -672,7 +672,8 @@ public sealed class EntityFrameworkRepositoryTests
         };
         UserDefinedAgent agent = new("agent", "Agent", "Description", "green", provider.Id, "model", "Instructions", ["one", "two"], now);
         McpServerDefinition server = new("mcp", "Server", McpTransportType.Stdio, "command", true, now);
-        ScheduleDefinition schedule = new("schedule", "Schedule", "0 12 * * *", agent.Id, folder.Id, "Prompt", true, null, now) { TimeZoneId = " UTC " };
+        ScheduleDefinition schedule = new("schedule", "Schedule", new(ScheduleTriggerKind.Weekly, new TimeOnly(12, 0), Weekdays: [DayOfWeek.Monday, DayOfWeek.Friday]),
+            agent.Id, folder.Id, "Prompt", true, null, now, " UTC ");
 
         // Act
         await this._provider.GetRequiredService<IModelProviderRepository>().UpsertModelProviderAsync(provider).ConfigureAwait(false);
@@ -694,6 +695,9 @@ public sealed class EntityFrameworkRepositoryTests
         Assert.AreEqual(now, (await this._provider.GetRequiredService<IMcpServerRepository>().ListMcpServersAsync().ConfigureAwait(false)).Single().CreatedAt);
         ScheduleDefinition loadedSchedule = (await this._provider.GetRequiredService<IScheduleRepository>().ListSchedulesAsync().ConfigureAwait(false)).Single();
         Assert.AreEqual(" UTC ", loadedSchedule.TimeZoneId);
+        Assert.AreEqual(schedule.Trigger.Kind, loadedSchedule.Trigger.Kind);
+        Assert.AreEqual(schedule.Trigger.Time, loadedSchedule.Trigger.Time);
+        CollectionAssert.AreEqual(schedule.Trigger.Weekdays, loadedSchedule.Trigger.Weekdays);
         Assert.AreEqual(expectedRun, run);
         Assert.AreEqual("Saved summary", loadedSchedule.LastRunSummary);
         Assert.AreEqual(now.AddMinutes(1), loadedSchedule.UpdatedAt);

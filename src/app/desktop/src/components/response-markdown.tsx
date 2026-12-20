@@ -1,14 +1,27 @@
 import { useMemo } from "react";
-import { Streamdown } from "streamdown";
+import { Streamdown, type IconMap } from "streamdown";
 import { code } from "@streamdown/code";
 import { createMathPlugin } from "@streamdown/math";
 import { mermaid } from "@streamdown/mermaid";
+import { Check, Copy, Download, ExternalLink, Loader2, Maximize2, RotateCcw, X, ZoomIn, ZoomOut } from "lucide-react";
 import "katex/dist/katex.min.css";
 import { resources } from "../shared/i18n/resources";
 import { useAppStore } from "../stores/app-store";
 
 const math = createMathPlugin({ singleDollarTextMath: true });
 const plugins = { code, math, mermaid };
+const icons: IconMap = {
+    CheckIcon: Check,
+    CopyIcon: Copy,
+    DownloadIcon: Download,
+    ExternalLinkIcon: ExternalLink,
+    Loader2Icon: Loader2,
+    Maximize2Icon: Maximize2,
+    RotateCcwIcon: RotateCcw,
+    XIcon: X,
+    ZoomInIcon: ZoomIn,
+    ZoomOutIcon: ZoomOut,
+};
 const shikiTheme: ["github-light", "github-dark"] = [
     "github-light",
     "github-dark",
@@ -67,6 +80,7 @@ export function ResponseMarkdown({
                 {...(localPreview ? { disallowedElements: ["img", "a"], unwrapDisallowed: true } : {})}
                 shikiTheme={shikiTheme}
                 controls={localPreview ? false : controls}
+                icons={icons}
                 mermaid={mermaidOptions}
                 linkSafety={{ enabled: false }}
             >

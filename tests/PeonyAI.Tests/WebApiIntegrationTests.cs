@@ -282,13 +282,19 @@ public sealed class WebApiIntegrationTests
     {
         // Arrange
         string absentDirectory = Path.Combine(this._directory, "missing");
-        ScheduleDefinition schedule = new("", "Test", "09:00", "peony-agent", Guid.NewGuid(), "hello", false, null,
+        ScheduleDefinition schedule = new("", "Test", new(ScheduleTriggerKind.Daily, new TimeOnly(9, 0)), "peony-agent", Guid.NewGuid(), "hello", false, null,
             DateTimeOffset.UtcNow, "PeonyAI/Invalid");
 
         // Act
         using HttpResponseMessage folder = await this._client.PostAsJsonAsync("/api/folders", new { path = absentDirectory }).ConfigureAwait(false);
         using HttpResponseMessage workspace = await this._client.PutAsJsonAsync("/api/settings/workspace", new { path = absentDirectory }).ConfigureAwait(false);
         using HttpResponseMessage invalidSchedule = await this._client.PostAsJsonAsync("/api/schedules", schedule).ConfigureAwait(false);
+        ScheduleDefinition invalidInterval = schedule with
+        {
+            TimeZoneId = "UTC",
+            Trigger = new(ScheduleTriggerKind.Interval, StartAt: DateTimeOffset.UnixEpoch, IntervalMinutes: 0),
+        };
+        using HttpResponseMessage invalidTrigger = await this._client.PostAsJsonAsync("/api/schedules", invalidInterval, serializerOptions).ConfigureAwait(false);
 
         // Assert
         foreach ((HttpResponseMessage response, string code) in new[]
@@ -296,6 +302,7 @@ public sealed class WebApiIntegrationTests
             (folder, "folder.directory_not_found"),
             (workspace, "folder.directory_not_found"),
             (invalidSchedule, "schedule.unsupported_time_zone"),
+            (invalidTrigger, "schedule.invalid_trigger"),
         })
         {
             Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
@@ -304,6 +311,30 @@ public sealed class WebApiIntegrationTests
             Assert.AreEqual(code, body.RootElement.GetProperty("code").GetString());
             Assert.IsFalse(string.IsNullOrWhiteSpace(body.RootElement.GetProperty("detail").GetString()));
         }
+    }
+
+    [TestMethod]
+    public async Task ScheduleEndpoints_RoundTripOneTimeAndIntervalTriggersAsync()
+    {
+        // Arrange
+        using HttpResponseMessage folderResponse = await this._client.PostAsJsonAsync("/api/folders", new { path = this._directory }).ConfigureAwait(false);
+        FolderInfo? folder = await folderResponse.Content.ReadFromJsonAsync<FolderInfo>(serializerOptions).ConfigureAwait(false);
+        Assert.IsNotNull(folder);
+        ScheduleTrigger once = new(ScheduleTriggerKind.Once, new TimeOnly(8, 20), new DateOnly(2027, 1, 8));
+        ScheduleTrigger interval = new(ScheduleTriggerKind.Interval, StartAt: new DateTimeOffset(2026, 12, 21, 9, 0, 0, TimeSpan.FromHours(8)), IntervalMinutes: 120);
+        ScheduleDefinition schedule = new("", "Once", once, "peony-agent", folder.Id, "hello", false, null, DateTimeOffset.UtcNow, "Asia/Shanghai");
+
+        // Act
+        using HttpResponseMessage onceResponse = await this._client.PostAsJsonAsync("/api/schedules", schedule, serializerOptions).ConfigureAwait(false);
+        using HttpResponseMessage intervalResponse = await this._client.PostAsJsonAsync("/api/schedules", schedule with { Name = "Interval", Trigger = interval }, serializerOptions).ConfigureAwait(false);
+        ScheduleDefinition[]? saved = await this._client.GetFromJsonAsync<ScheduleDefinition[]>("/api/schedules", serializerOptions).ConfigureAwait(false);
+
+        // Assert
+        Assert.AreEqual(HttpStatusCode.OK, onceResponse.StatusCode);
+        Assert.AreEqual(HttpStatusCode.OK, intervalResponse.StatusCode);
+        Assert.IsNotNull(saved);
+        Assert.AreEqual(once, saved.Single(plan => plan.Name == "Once").Trigger);
+        Assert.AreEqual(interval, saved.Single(plan => plan.Name == "Interval").Trigger);
     }
 
     [TestMethod]

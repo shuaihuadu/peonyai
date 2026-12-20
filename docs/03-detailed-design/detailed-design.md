@@ -293,13 +293,20 @@ erDiagram
     schedules {
         TEXT id PK
         TEXT name
-        TEXT cadence
+        INTEGER trigger_kind
+        TEXT trigger_time
+        TEXT trigger_date
+        INTEGER trigger_weekday_mask
+        INTEGER trigger_day_of_month
+        TEXT trigger_start_at
+        INTEGER trigger_interval_minutes
         TEXT agent_id
         TEXT folder_id
         TEXT prompt
         INTEGER enabled
         TEXT last_run_summary
         TEXT updated_at
+        TEXT time_zone_id
     }
 
     schedule_runs {

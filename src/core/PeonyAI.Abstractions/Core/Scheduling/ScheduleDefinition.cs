@@ -7,7 +7,7 @@ namespace PeonyAI;
 /// </summary>
 /// <param name="Id">获取定时任务唯一标识。</param>
 /// <param name="Name">获取任务名称。</param>
-/// <param name="Cadence">获取执行频率表达（如 每天 09:00 / 每周五 17:30）。</param>
+/// <param name="Trigger">获取自动执行的时间触发器。</param>
 /// <param name="AgentId">获取使用的智能体标识。</param>
 /// <param name="FolderId">获取目标文件夹标识。</param>
 /// <param name="Prompt">获取触发时执行的内容说明。</param>
@@ -18,7 +18,7 @@ namespace PeonyAI;
 public sealed record ScheduleDefinition(
     string Id,
     string Name,
-    string Cadence,
+    ScheduleTrigger Trigger,
     string AgentId,
     Guid FolderId,
     string Prompt,

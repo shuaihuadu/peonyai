@@ -47,6 +47,9 @@ public static class PeonyErrors
     /// <summary>获取不支持的调度时区错误。</summary>
     public static ErrorDescriptor UnsupportedTimeZone { get; } = new("schedule.unsupported_time_zone", ErrorKind.InvalidRequest);
 
+    /// <summary>获取定时触发器配置无效错误。</summary>
+    public static ErrorDescriptor InvalidScheduleTrigger { get; } = new("schedule.invalid_trigger", ErrorKind.InvalidRequest);
+
     /// <summary>获取意外内部错误。</summary>
     public static ErrorDescriptor InternalError { get; } = new("common.internal_error", ErrorKind.Internal);
 }

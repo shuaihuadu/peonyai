@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Temporal } from "@js-temporal/polyfill";
 import { resources } from "../shared/i18n/resources";
 import { viewCopy } from "../shared/i18n/view-copy";
-import { hostClient, type ScheduleDefinition } from "../shared/network/host-client";
+import { hostClient, type ScheduleDefinition, type ScheduleTrigger, type ScheduleWeekday } from "../shared/network/host-client";
 import {
   formatDateTime,
   getSystemTimeZone,
@@ -10,14 +11,58 @@ import {
 } from "../shared/time/format";
 import { useAppStore, type SchedulesSection } from "../stores/app-store";
 
-const cadenceValues = ["每天 09:00", "每个工作日 09:30", "每周五 17:30", "每月 1 日 10:00"];
+const triggerKinds = ["Once", "Daily", "Weekly", "Monthly", "Interval"] as const;
+const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
+const monthDays = Array.from({ length: 31 }, (_, index) => index + 1);
+const maxIntervalMinutes = 2_147_483_647;
+type IntervalUnit = "minutes" | "hours";
+type TriggerDraft = {
+  kind: ScheduleTrigger["kind"];
+  time: string;
+  date: string;
+  weekdays: ScheduleWeekday[];
+  dayOfMonth: number;
+  intervalAmount: string;
+  intervalUnit: IntervalUnit;
+};
+const emptyTrigger: TriggerDraft = { kind: "Daily", time: "", date: "", weekdays: [], dayOfMonth: 1, intervalAmount: "", intervalUnit: "minutes" };
+
+function toTriggerDraft(trigger: ScheduleTrigger, zone: string): TriggerDraft {
+  if (trigger.kind === "Interval") {
+    const start = Temporal.Instant.from(trigger.startAt).toZonedDateTimeISO(zone);
+    const hours = trigger.intervalMinutes % 60 === 0;
+    return {
+      ...emptyTrigger, kind: trigger.kind,
+      date: start.toPlainDate().toString(), time: start.toPlainTime().toString({ smallestUnit: "minute" }),
+      intervalAmount: String(hours ? trigger.intervalMinutes / 60 : trigger.intervalMinutes),
+      intervalUnit: hours ? "hours" : "minutes",
+    };
+  }
+  return {
+    ...emptyTrigger, kind: trigger.kind, time: trigger.time.slice(0, 5),
+    date: trigger.kind === "Once" ? trigger.date : "",
+    weekdays: trigger.kind === "Weekly" ? trigger.weekdays : [],
+    dayOfMonth: trigger.kind === "Monthly" ? trigger.dayOfMonth : 1,
+  };
+}
 
 export function SchedulesView() {
   const queryClient = useQueryClient();
   const { locale, schedulesSection, setSchedulesSection, showToast } = useAppStore();
   const t = resources[locale];
   const copy = viewCopy[locale];
-  const cadenceLabel = (value: string) => copy.schedules.cadenceLabels[cadenceValues.indexOf(value)] ?? value;
+  const triggerCopy = t.schedules.trigger;
+  const triggerLabel = ({ trigger, timeZoneId }: ScheduleDefinition) => {
+    if (trigger.kind === "Interval") {
+      const minutes = trigger.intervalMinutes;
+      const interval = minutes % 60 === 0 ? triggerCopy.everyHours(minutes / 60) : triggerCopy.everyMinutes(minutes);
+      return `${interval} · ${formatDateTime(trigger.startAt, locale, timeZoneId)}`;
+    }
+    const day = trigger.kind === "Once" ? trigger.date
+      : trigger.kind === "Weekly" ? weekdays.filter((value) => trigger.weekdays.includes(value)).map((value) => triggerCopy.weekdays[value]).join(", ")
+      : trigger.kind === "Monthly" ? triggerCopy.monthDay(trigger.dayOfMonth) : "";
+    return [triggerCopy.types[trigger.kind], day, trigger.time.slice(0, 5)].filter(Boolean).join(" · ");
+  };
   const statusLabel = (status: string) => Object.hasOwn(copy.schedules.status, status)
     ? copy.schedules.status[status as keyof typeof copy.schedules.status]
     : status;
@@ -26,7 +71,7 @@ export function SchedulesView() {
 
   const [form, setForm] = useState<ScheduleDefinition | "new" | null>(null);
   const [name, setName] = useState("");
-  const [cadence, setCadence] = useState(cadenceValues[0]);
+  const [draft, setDraft] = useState(emptyTrigger);
   const [timeZoneId, setTimeZoneId] = useState(systemTimeZone);
   const [agentId, setAgentId] = useState("peony-agent");
   const [folderId, setFolderId] = useState("");
@@ -65,9 +110,10 @@ export function SchedulesView() {
   ];
 
   const openForm = (schedule?: ScheduleDefinition) => {
+    const zone = schedule?.timeZoneId || systemTimeZone;
     setName(schedule?.name ?? "");
-    setCadence(schedule?.cadence ?? cadenceValues[0]);
-    setTimeZoneId(schedule?.timeZoneId || systemTimeZone);
+    setDraft(schedule ? toTriggerDraft(schedule.trigger, zone) : emptyTrigger);
+    setTimeZoneId(zone);
     setAgentId(schedule?.agentId ?? "peony-agent");
     setFolderId(schedule?.folderId ?? "");
     setPrompt(schedule?.prompt ?? "");
@@ -96,19 +142,61 @@ export function SchedulesView() {
       showToast(copy.schedules.required);
       return;
     }
+    if (!draft.time) {
+      showToast(triggerCopy.timeRequired);
+      return;
+    }
+    if ((draft.kind === "Once" || draft.kind === "Interval") && !draft.date) {
+      showToast(triggerCopy.dateRequired);
+      return;
+    }
+    if (draft.kind === "Weekly" && draft.weekdays.length === 0) {
+      showToast(triggerCopy.weekdaysRequired);
+      return;
+    }
     const original = form === "new" ? null : schedules.find((schedule) => schedule.id === form.id) ?? form;
+    const zone = timeZoneId || systemTimeZone;
+    const time = `${draft.time}:00`;
+    let trigger: ScheduleTrigger;
+    switch (draft.kind) {
+      case "Once": trigger = { kind: draft.kind, date: draft.date, time }; break;
+      case "Weekly": trigger = { kind: draft.kind, weekdays: draft.weekdays, time }; break;
+      case "Monthly": trigger = { kind: draft.kind, dayOfMonth: draft.dayOfMonth, time }; break;
+      case "Daily": trigger = { kind: draft.kind, time }; break;
+      case "Interval": {
+        const amount = Number(draft.intervalAmount);
+        const intervalMinutes = amount * (draft.intervalUnit === "hours" ? 60 : 1);
+        if (!Number.isInteger(amount) || amount < 1 || intervalMinutes > maxIntervalMinutes) {
+          showToast(triggerCopy.intervalRequired);
+          return;
+        }
+        try {
+          const wallTime = Temporal.PlainDateTime.from(`${draft.date}T${time}`);
+          const start = wallTime.toZonedDateTime(zone, { disambiguation: "earlier" });
+          if (!start.toPlainDateTime().equals(wallTime)) {
+            showToast(triggerCopy.invalidStart);
+            return;
+          }
+          trigger = { kind: draft.kind, startAt: start.toInstant().toString(), intervalMinutes };
+        } catch {
+          showToast(triggerCopy.invalidStart);
+          return;
+        }
+        break;
+      }
+    }
     setSaving(true);
     try {
       await hostClient.saveSchedule({
         id: original?.id ?? "",
         name: name.trim(),
-        cadence,
+        trigger,
         agentId,
         folderId: targetFolderId,
         prompt: prompt.trim(),
         enabled: original?.enabled ?? true,
         lastRunSummary: original?.lastRunSummary ?? null,
-        timeZoneId: timeZoneId || systemTimeZone,
+        timeZoneId: zone,
       });
       setForm(null);
       await queryClient.invalidateQueries({ queryKey: ["schedules"] });
@@ -203,17 +291,84 @@ export function SchedulesView() {
                       />
                     </div>
                     <div className="form-field">
-                      <label htmlFor="schedule-cadence">{copy.schedules.cadence}</label>
+                      <label htmlFor="schedule-trigger">{triggerCopy.repeatLabel}</label>
                       <select
-                        id="schedule-cadence"
+                        id="schedule-trigger"
                         className="form-select"
-                        value={cadence}
-                        onChange={(e) => setCadence(e.target.value)}
+                        value={draft.kind}
+                        onChange={(e) => setDraft({ ...draft, kind: e.target.value as ScheduleTrigger["kind"] })}
                       >
-                        {!cadenceValues.includes(cadence) && <option value={cadence}>{cadence}</option>}
-                        {cadenceValues.map((value) => <option key={value} value={value}>{cadenceLabel(value)}</option>)}
+                        {triggerKinds.map((kind) => <option key={kind} value={kind}>{triggerCopy.types[kind]}</option>)}
                       </select>
                     </div>
+                    {draft.kind === "Weekly" && (
+                      <fieldset className="schedule-weekdays">
+                        <legend>{triggerCopy.weekdaysLabel}</legend>
+                        <div className="schedule-weekday-options">
+                          {weekdays.map((day) => (
+                            <label key={day}>
+                              <input
+                                type="checkbox"
+                                checked={draft.weekdays.includes(day)}
+                                onChange={(e) => setDraft({ ...draft, weekdays: e.target.checked ? [...draft.weekdays, day] : draft.weekdays.filter((value) => value !== day) })}
+                              />
+                              {triggerCopy.weekdays[day]}
+                            </label>
+                          ))}
+                        </div>
+                      </fieldset>
+                    )}
+                    {draft.kind === "Monthly" && (
+                      <div className="form-field">
+                        <label htmlFor="schedule-day">{triggerCopy.monthDayLabel}</label>
+                        <select
+                          id="schedule-day"
+                          className="form-select"
+                          value={draft.dayOfMonth}
+                          onChange={(e) => setDraft({ ...draft, dayOfMonth: Number(e.target.value) })}
+                        >
+                          {monthDays.map((day) => (
+                            <option key={day} value={day}>{triggerCopy.monthDay(day)}</option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                    {(draft.kind === "Once" || draft.kind === "Interval") && (
+                      <div className="form-field">
+                        <label htmlFor="schedule-date">{draft.kind === "Interval" ? triggerCopy.startDateLabel : triggerCopy.dateLabel}</label>
+                        <input id="schedule-date" className="form-input" type="date" required value={draft.date}
+                          onChange={(e) => setDraft({ ...draft, date: e.target.value })} />
+                      </div>
+                    )}
+                    <div className="form-field">
+                      <label htmlFor="schedule-time">{draft.kind === "Interval" ? triggerCopy.startTimeLabel : triggerCopy.timeLabel}</label>
+                      <input
+                        id="schedule-time"
+                        className="form-input"
+                        type="time"
+                        required
+                        value={draft.time}
+                        onChange={(e) => setDraft({ ...draft, time: e.target.value })}
+                      />
+                    </div>
+                    {draft.kind === "Interval" && (
+                      <>
+                        <div className="form-field">
+                          <label htmlFor="schedule-interval">{triggerCopy.intervalLabel}</label>
+                          <input id="schedule-interval" className="form-input" type="number" min={1} step={1} required
+                            max={draft.intervalUnit === "hours" ? Math.floor(maxIntervalMinutes / 60) : maxIntervalMinutes}
+                            value={draft.intervalAmount} onChange={(e) => setDraft({ ...draft, intervalAmount: e.target.value })} />
+                        </div>
+                        <div className="form-field">
+                          <label htmlFor="schedule-interval-unit">{triggerCopy.unitLabel}</label>
+                          <select id="schedule-interval-unit" className="form-select" value={draft.intervalUnit}
+                            onChange={(e) => setDraft({ ...draft, intervalUnit: e.target.value as IntervalUnit })}>
+                            <option value="minutes">{triggerCopy.minutes}</option>
+                            <option value="hours">{triggerCopy.hours}</option>
+                          </select>
+                        </div>
+                      </>
+                    )}
                     <div className="form-field">
                       <label htmlFor="schedule-time-zone">{t.schedules.timeZoneLabel}</label>
                       <select
@@ -302,7 +457,7 @@ export function SchedulesView() {
                         <div className="schedule-title-row">
                           <h4>{sch.name}</h4>
                           <span className={`badge ${sch.enabled ? "badge-added" : "badge-restored"}`}>
-                            {cadenceLabel(sch.cadence)}
+                            {triggerLabel(sch)}
                           </span>
                           <span className="mini-pill">{sch.timeZoneId || systemTimeZone}</span>
                           <span className="mini-pill">{sch.agentId}</span>

@@ -177,7 +177,7 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
                     ? markdown
                     : "# Markdown preview\n\n```ts\nconst pending = 1;\n```\n\n```mermaid\ngraph LR; A -->";
                 const body =
-                    `id: 1\nevent: StepUpdatedEvent\ndata: ${JSON.stringify({ stepId: "peony-prepare", summary: "已准备 Peony Agent（Test Provider · test-model）", detail: "Folder: Workspace", completed: true })}\n\n` +
+                    `id: 1\nevent: StepUpdatedEvent\ndata: ${JSON.stringify({ stepId: "peony-prepare", summary: "Peony Agent（Test Provider · test-model）", detail: "Folder: Workspace", completed: true })}\n\n` +
                     `id: 2\nevent: StepUpdatedEvent\ndata: ${JSON.stringify({ stepId: "inspect-workspace", summary: "Workspace inspected", completed: true })}\n\n` +
                     `id: 3\nevent: TextDeltaEvent\ndata: ${JSON.stringify({ delta: content })}\n\n` +
                     (completed
@@ -255,7 +255,7 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
             "Workspace inspected",
         );
         await expect(page.locator(".msg-response-footer")).toHaveText(
-            "已准备 Peony Agent（Test Provider · test-model）",
+            "Peony Agent（Test Provider · test-model）",
         );
         const responseActions = page.locator(".msg-response-actions");
         await expect(responseActions.getByRole("button")).toHaveCount(4);

@@ -45,3 +45,17 @@ updated: 2026-12-20
 | --- | --- |
 | 既有 Markdown 流式布局测试 | 期待在最后一个代码块出现 Mermaid 文本，实际内容仍为 `const pending = 1;`。未修改的 `dev` 基线有相同失败，本次未改动该用例。 |
 | Windows、Linux、安装包实机与真实模型调用 | 未执行。MCP 用本地协议服务验证，不等同于实机跨平台或真实模型联调。 |
+
+## 决策更新：自定义执行频率
+
+桌面表单已移除四个固定预设，支持选择每天、周一至周五、每周或每月，并单独填写执行时间。周、月规则分别选择一周中的一天或每月日期。结果沿用现有 `cadence` 和时区，使用同一格式回填编辑。按全新数据处理，不增加旧频率兼容或迁移，不改后端。
+
+- `npm --prefix src/app/desktop run test:e2e -- settings-workflows.spec.ts --grep 'editing a schedule'`：桌面构建和 1 个 Electron 用例通过。最终复跑验证了空时间不保存、自定义周与月规则、编辑回填、双语、1080×720 浅深色及无未处理页面异常。该用例模拟 API，不验证真实定时触发。
+- `npm --prefix src/app/desktop run lint -- --ignore-pattern 'resources/local-host/**'` 和 `npm --prefix src/app/desktop run test` 均通过，Vitest 共 15 项。未跑完整 Electron 套件或跨平台实机。
+
+## 决策更新：结构化定时触发器
+
+结构化 `trigger` 取代上一阶段的字符串频率，支持一次、每天、每周多选、每月、分钟或小时间隔。宿主启动前错过的时间点不补跑，间隔从原起算时刻继续计算。手动执行、启停、执行历史保持原有行为。按全新数据库重新生成三个 Provider 的初始建库脚本，不迁移旧数据。
+
+- Release 解决方案构建和 131 项 .NET 测试通过，覆盖到期匹配、时区与夏令时边界、间隔锚点、保存校验和 SQLite HTTP 往返。三个 Provider 均通过 EF `has-pending-model-changes`；未连接真实 PostgreSQL 或 SQL Server 实例。
+- 桌面构建、源码 lint、15 项 Vitest 与聚焦 Electron 用例通过。Electron 验证了双语、每周多选、一次性、分钟／小时、夏令时无效起算时间及保存回填；该用例模拟 HTTP，不验证真实模型执行。全量 Electron 仍为 5 项通过、1 项已知 Markdown 流式布局失败。

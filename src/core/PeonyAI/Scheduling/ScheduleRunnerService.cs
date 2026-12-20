@@ -14,12 +14,14 @@ public sealed class ScheduleRunnerService(
     TimeProvider? timeProvider = null) : BackgroundService
 {
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
-    private readonly ConcurrentDictionary<string, string> _lastTriggeredMinute = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, long> _lastTriggeredMinute = new(StringComparer.OrdinalIgnoreCase);
+    private DateTimeOffset _runningSince;
 
     /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using PeriodicTimer timer = new(TimeSpan.FromSeconds(30));
+        this._runningSince = this._timeProvider.GetUtcNow();
+        using PeriodicTimer timer = new(TimeSpan.FromSeconds(30), this._timeProvider);
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -56,22 +58,19 @@ public sealed class ScheduleRunnerService(
     public async Task<IReadOnlyList<string>> TickAsync(DateTimeOffset now, CancellationToken cancellationToken = default)
     {
         DateTimeOffset utcNow = now.ToUniversalTime();
+        long minuteKey = utcNow.Ticks / TimeSpan.TicksPerMinute;
         IReadOnlyList<ScheduleDefinition> schedules = await store.ListSchedulesAsync(cancellationToken).ConfigureAwait(false);
         List<string> triggered = [];
 
         foreach (ScheduleDefinition schedule in schedules.Where(static s => s.Enabled))
         {
             TimeZoneInfo targetZone = TimeZoneResolver.ResolveTimeZone(schedule.TimeZoneId);
-            DateTimeOffset scheduleLocalTime = TimeZoneInfo.ConvertTime(utcNow, targetZone);
-            if (!ScheduleCadenceMatcher.IsDueAt(schedule.Cadence, scheduleLocalTime))
+            if (!ScheduleTriggerMatcher.IsDueAt(schedule.Trigger, targetZone, utcNow, this._runningSince))
             {
                 continue;
             }
 
-            string zoneId = TimeZoneResolver.ToIanaId(targetZone);
-            string minuteKey = $"{zoneId}|{scheduleLocalTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}";
-            if (this._lastTriggeredMinute.TryGetValue(schedule.Id, out string? previous)
-                && string.Equals(previous, minuteKey, StringComparison.Ordinal))
+            if (this._lastTriggeredMinute.TryGetValue(schedule.Id, out long previous) && previous >= minuteKey)
             {
                 continue;
             }

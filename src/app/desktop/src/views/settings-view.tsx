@@ -722,19 +722,85 @@ export function SettingsView() {
                                 <h3 className="studio-group-title">
                                     {copy.settings.workspace}
                                 </h3>
-                                <div
+                                <p
                                     style={{
                                         margin: 0,
                                         fontSize: 13,
                                         color: "var(--text-secondary)",
                                     }}
                                 >
-                                    <p>{copy.settings.workspaceDescription}</p>
-                                    <div className="studio-group">
+                                    {copy.settings.workspaceDescription}
+                                </p>
+                                <div className="path-row">
+                                    <div className="path-row-left">
+                                        <span
+                                            className={
+                                                workspaceQuery.data
+                                                    ?.defaultFolderPath
+                                                    ? "path-code"
+                                                    : undefined
+                                            }
+                                        >
+                                            {workspaceQuery.data
+                                                ?.defaultFolderPath ??
+                                                t.settings
+                                                    .defaultWorkspaceUnset}
+                                        </span>
+                                        <span className="path-meta">
+                                            {workspaceQuery.data
+                                                ?.defaultFolderName
+                                                ? copy.settings.currentDirectory(workspaceQuery.data.defaultFolderName)
+                                                : copy.settings.noDirectory}
+                                        </span>
+                                    </div>
+                                    <div className="row-actions">
+                                        <button
+                                            className="btn-primary"
+                                            type="button"
+                                            onClick={() =>
+                                                void handleSelectDefaultWorkspace()
+                                            }
+                                        >
+                                            {workspaceQuery.data
+                                                ?.defaultFolderPath
+                                                ? copy.settings.changeDirectory
+                                                : copy.common.chooseDirectory}
+                                        </button>
+                                        {workspaceQuery.data
+                                            ?.defaultFolderPath && (
+                                            <button
+                                                className="btn-secondary"
+                                                type="button"
+                                                onClick={() =>
+                                                    void handleClearDefaultWorkspace()
+                                                }
+                                            >
+                                                {copy.settings.clear}
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <details className="studio-group">
+                                <summary
+                                    className="studio-group-title"
+                                    style={{ cursor: "pointer" }}
+                                >
+                                    {copy.settings.environments}
+                                </summary>
+                                <div style={{ paddingTop: 12 }}>
+                                    <div style={{ display: "grid", gap: 12 }}>
                                         <div className="section-bar">
-                                            <h3 className="studio-group-title">
-                                                {copy.settings.environments}
-                                            </h3>
+                                            <p
+                                                style={{
+                                                    margin: 0,
+                                                    fontSize: 13,
+                                                    color: "var(--text-secondary)",
+                                                }}
+                                            >
+                                                {copy.settings.environmentsDescription}
+                                            </p>
                                             <button
                                                 className="btn-secondary"
                                                 type="button"
@@ -750,15 +816,6 @@ export function SettingsView() {
                                                     : copy.settings.detectAgain}
                                             </button>
                                         </div>
-                                        <p
-                                            style={{
-                                                margin: 0,
-                                                fontSize: 13,
-                                                color: "var(--text-secondary)",
-                                            }}
-                                        >
-                                            {copy.settings.environmentsDescription}
-                                        </p>
 
                                         {(environmentsQuery.data ?? []).map(
                                             (env) => {
@@ -1039,56 +1096,7 @@ export function SettingsView() {
                                         )}
                                     </div>
                                 </div>
-                                <div className="path-row">
-                                    <div className="path-row-left">
-                                        <span
-                                            className={
-                                                workspaceQuery.data
-                                                    ?.defaultFolderPath
-                                                    ? "path-code"
-                                                    : undefined
-                                            }
-                                        >
-                                            {workspaceQuery.data
-                                                ?.defaultFolderPath ??
-                                                t.settings
-                                                    .defaultWorkspaceUnset}
-                                        </span>
-                                        <span className="path-meta">
-                                            {workspaceQuery.data
-                                                ?.defaultFolderName
-                                                ? copy.settings.currentDirectory(workspaceQuery.data.defaultFolderName)
-                                                : copy.settings.noDirectory}
-                                        </span>
-                                    </div>
-                                    <div className="row-actions">
-                                        <button
-                                            className="btn-primary"
-                                            type="button"
-                                            onClick={() =>
-                                                void handleSelectDefaultWorkspace()
-                                            }
-                                        >
-                                            {workspaceQuery.data
-                                                ?.defaultFolderPath
-                                                ? copy.settings.changeDirectory
-                                                : copy.common.chooseDirectory}
-                                        </button>
-                                        {workspaceQuery.data
-                                            ?.defaultFolderPath && (
-                                            <button
-                                                className="btn-secondary"
-                                                type="button"
-                                                onClick={() =>
-                                                    void handleClearDefaultWorkspace()
-                                                }
-                                            >
-                                                {copy.settings.clear}
-                                            </button>
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
+                            </details>
                         </>
                     )}
 

@@ -30,6 +30,8 @@
   <data name="model.invalid_subscription_id.detail" xml:space="preserve"><value>A subscription ID is only available for Azure CLI authentication and must be a valid GUID.</value></data>
   <data name="schedule.unsupported_time_zone.title" xml:space="preserve"><value>Unsupported time zone</value></data>
   <data name="schedule.unsupported_time_zone.detail" xml:space="preserve"><value>Select a supported time zone or leave it blank to use your local time zone.</value></data>
+  <data name="schedule.invalid_trigger.title" xml:space="preserve"><value>Invalid schedule trigger</value></data>
+  <data name="schedule.invalid_trigger.detail" xml:space="preserve"><value>Check the recurrence, date, time, or interval.</value></data>
   <data name="common.internal_error.title" xml:space="preserve"><value>Internal error</value></data>
   <data name="common.internal_error.detail" xml:space="preserve"><value>An unexpected error occurred while processing the request.</value></data>
   <data name="fallback.invalid_request.title" xml:space="preserve"><value>Invalid request</value></data>

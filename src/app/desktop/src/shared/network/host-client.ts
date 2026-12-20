@@ -217,10 +217,19 @@ export interface McpServerDefinition {
     createdAt: string;
 }
 
+export type ScheduleWeekday = "Monday" | "Tuesday" | "Wednesday" | "Thursday" | "Friday" | "Saturday" | "Sunday";
+
+export type ScheduleTrigger =
+    | { kind: "Once"; date: string; time: string }
+    | { kind: "Daily"; time: string }
+    | { kind: "Weekly"; weekdays: ScheduleWeekday[]; time: string }
+    | { kind: "Monthly"; dayOfMonth: number; time: string }
+    | { kind: "Interval"; startAt: string; intervalMinutes: number };
+
 export interface ScheduleDefinition {
     id: string;
     name: string;
-    cadence: string;
+    trigger: ScheduleTrigger;
     agentId: string;
     folderId: string;
     prompt: string;

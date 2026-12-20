@@ -22,9 +22,16 @@ internal sealed class ScheduleRepository(IPeonyAIDbContextFactory dbContextFacto
         ScheduleEntity? existing = await context.Set<ScheduleEntity>().AsTracking().SingleOrDefaultAsync(row => row.Id == schedule.Id, cancellationToken).ConfigureAwait(false);
         ScheduleEntity entity = new()
         {
-            Id = schedule.Id, Name = schedule.Name, Cadence = schedule.Cadence, AgentId = schedule.AgentId, FolderId = schedule.FolderId,
+            Id = schedule.Id, Name = schedule.Name, AgentId = schedule.AgentId, FolderId = schedule.FolderId,
             Prompt = schedule.Prompt, Enabled = schedule.Enabled, LastRunSummary = schedule.LastRunSummary, UpdatedAt = DateTimeOffset.UtcNow,
             TimeZoneId = schedule.TimeZoneId,
+            TriggerKind = schedule.Trigger.Kind,
+            TriggerTime = schedule.Trigger.Time,
+            TriggerDate = schedule.Trigger.Date,
+            TriggerWeekdayMask = schedule.Trigger.Weekdays?.Aggregate(0, static (mask, day) => mask | (1 << (int)day)),
+            TriggerDayOfMonth = schedule.Trigger.DayOfMonth,
+            TriggerStartAt = schedule.Trigger.StartAt?.ToUniversalTime(),
+            TriggerIntervalMinutes = schedule.Trigger.IntervalMinutes,
         };
         if (existing is null)
         {
@@ -69,8 +76,15 @@ internal sealed class ScheduleRepository(IPeonyAIDbContextFactory dbContextFacto
         return entities.Select(ToModel).ToArray();
     }
 
-    private static ScheduleDefinition ToModel(ScheduleEntity entity) =>
-        new(entity.Id, entity.Name, entity.Cadence, entity.AgentId, entity.FolderId, entity.Prompt, entity.Enabled, entity.LastRunSummary, entity.UpdatedAt, entity.TimeZoneId);
+    private static ScheduleDefinition ToModel(ScheduleEntity entity)
+    {
+        DayOfWeek[]? weekdays = entity.TriggerWeekdayMask is int mask
+            ? Enum.GetValues<DayOfWeek>().Where(day => (mask & (1 << (int)day)) != 0).ToArray()
+            : null;
+        ScheduleTrigger trigger = new(entity.TriggerKind, entity.TriggerTime, entity.TriggerDate, weekdays,
+            entity.TriggerDayOfMonth, entity.TriggerStartAt, entity.TriggerIntervalMinutes);
+        return new(entity.Id, entity.Name, trigger, entity.AgentId, entity.FolderId, entity.Prompt, entity.Enabled, entity.LastRunSummary, entity.UpdatedAt, entity.TimeZoneId);
+    }
 
     private static ScheduleRunRecord ToModel(ScheduleRunEntity entity) => new(entity.Id, entity.ScheduleId, entity.Status, entity.Summary, entity.ExecutedAt);
 }
