@@ -19,7 +19,7 @@ updated: 2026-12-11
 - `IDatabaseMigrator` / `DatabaseMigrator`：直接复用现有 EF 迁移、历史检查及官方种子回调。
 - `PeonyAIBuilderExtensions.UsePersistence`：复用 SQLite、SQL Server、PostgreSQL 配置与仓储注册。
 - API 启动入口：保留自动迁移及默认 Agent 的业务初始化。
-- 参考 AI Gateway Migrator 的 Worker 模式，完成后退出；不复制其安全和账号初始化模块。
+- 独立迁移入口采用一次性 Worker，完成后退出，不负责账号或权限初始化。
 
 ## 3. 首轮范围
 
@@ -43,7 +43,7 @@ updated: 2026-12-11
 
 ## 6. DataSeeding 补充范围
 
-Owner 要求参考 AI Gateway 的 `DataSeeding` / `IDatabaseSeedDataContributor`，将全部初始化数据集中到 Migrator，并已确认启动 API 前执行 Migrator。以下范围已实施。
+Owner 已确认将默认数据初始化集中到 Migrator，并在启动 API 前执行 Migrator。以下范围已实施。
 
 ### 当前能力与复用
 
@@ -52,7 +52,6 @@ Owner 要求参考 AI Gateway 的 `DataSeeding` / `IDatabaseSeedDataContributor`
 - `AgentService.InitializeAsync` / `PeonyAgentDefaults`：迁移默认 Peony YAML 及缺失 `peony-agent` 定义的初始化；继续使用 `UserDefinedAgent` 与既有仓储，不新增平行配置实体。
 - `AgentResolver` / `PeonyAgentAdapter`：移除隐式加载默认 YAML 的回退，只消费业务选择的已持久化定义。
 - `PeonySqliteStore.EnsureDefaultSeedDataAsync`：移除另一套 Profile/Skills 初始化内容，保留旧存储的表结构与 CRUD，不删除旧存储。
-- AI Gateway：参考共享 Contributor 契约、按注册顺序执行和 Migrator 内注册的组织方式；不复制账号、权限、签名或 Serializable 事务等项目特有逻辑。
 
 ### 实施边界
 
