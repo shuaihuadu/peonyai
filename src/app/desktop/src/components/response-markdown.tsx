@@ -9,6 +9,7 @@ import { resources } from "../shared/i18n/resources";
 import { useAppStore } from "../stores/app-store";
 
 const math = createMathPlugin({ singleDollarTextMath: true });
+const streamingPlugins = { math };
 const plugins = { code, math, mermaid };
 const icons: IconMap = {
     CheckIcon: Check,
@@ -76,7 +77,7 @@ export function ResponseMarkdown({
             <Streamdown
                 mode={isStreaming ? "streaming" : "static"}
                 isAnimating={isStreaming}
-                plugins={localPreview ? undefined : plugins}
+                plugins={localPreview ? undefined : isStreaming ? streamingPlugins : plugins}
                 {...(localPreview ? { disallowedElements: ["img", "a"], unwrapDisallowed: true } : {})}
                 shikiTheme={shikiTheme}
                 controls={localPreview ? false : controls}

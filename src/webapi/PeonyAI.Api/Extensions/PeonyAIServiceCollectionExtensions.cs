@@ -94,8 +94,9 @@ public static class PeonyAIServiceCollectionExtensions
     /// 注册 ASP.NET Core 控制器、JSON 枚举转换、空请求体兼容与本地 Electron CORS 策略。
     /// </summary>
     /// <param name="services">服务集合。</param>
+    /// <param name="allowPackagedDesktop">是否允许打包版桌面端的专用来源。</param>
     /// <returns>服务集合。</returns>
-    public static IServiceCollection AddPeonyAIWebApi(this IServiceCollection services)
+    public static IServiceCollection AddPeonyAIWebApi(this IServiceCollection services, bool allowPackagedDesktop = false)
     {
         ArgumentNullException.ThrowIfNull(services);
 
@@ -131,11 +132,17 @@ public static class PeonyAIServiceCollectionExtensions
 
         services.AddCors(options =>
         {
-            options.AddPolicy("local-electron", policy => policy
-                .WithOrigins("http://localhost:19800", "http://127.0.0.1:19800", "http://127.0.0.1:6800")
-                .AllowAnyHeader()
-                .AllowAnyMethod()
-                .WithExposedHeaders("X-Request-Id", "X-Trace-Id"));
+            options.AddPolicy("local-electron", policy =>
+            {
+                policy.WithOrigins("http://localhost:19800", "http://127.0.0.1:19800", "http://127.0.0.1:6800")
+                    .AllowAnyHeader()
+                    .AllowAnyMethod()
+                    .WithExposedHeaders("X-Request-Id", "X-Trace-Id");
+                if (allowPackagedDesktop)
+                {
+                    policy.WithOrigins("peonyai://desktop");
+                }
+            });
         });
 
         return services;

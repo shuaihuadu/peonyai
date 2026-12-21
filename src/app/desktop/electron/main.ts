@@ -3,6 +3,8 @@ import {
     BrowserWindow,
     dialog,
     ipcMain,
+    net,
+    protocol,
     safeStorage,
     screen,
     shell,
@@ -12,12 +14,24 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, isAbsolute, join } from "node:path";
 import { createInterface } from "node:readline";
+import { pathToFileURL } from "node:url";
 import type { HostConnection, HostLifecycle } from "../src/global.js";
 
 declare const __PEONYAI_BUILD_NUMBER__: string;
 declare const __PEONYAI_COMMIT_SHA__: string;
 
 app.setName("Peony AI");
+
+const desktopScheme = "peonyai";
+const desktopHost = "desktop";
+const rendererDirectory = join(__dirname, "../renderer");
+
+if (app.isPackaged) {
+    protocol.registerSchemesAsPrivileged([{
+        scheme: desktopScheme,
+        privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
+    }]);
+}
 
 if (!app.isPackaged && process.env.PEONYAI_DESKTOP_DATA_DIR) {
     mkdirSync(process.env.PEONYAI_DESKTOP_DATA_DIR, { recursive: true });
@@ -152,7 +166,7 @@ async function launchLocalSidecar(): Promise<void> {
     }
 
     const child = spawn(executablePath, [], {
-        env: { ...environment, PEONYAI_REPORT_HOST_READY: "1" },
+        env: { ...environment, PEONYAI_REPORT_HOST_READY: "1", PEONYAI_PACKAGED_DESKTOP: "1" },
         stdio: ["ignore", "pipe", "ignore"],
     });
     localSidecarProcess = child;
@@ -320,6 +334,9 @@ const registerIpcHandlers = (): void => {
     );
 
     ipcMain.handle("peonyai:secret-load-all", (): Record<string, string> => {
+        const entries = Object.entries(readEncryptedSecrets());
+        if (entries.length === 0) return {};
+
         if (
             !safeStorage.isEncryptionAvailable() ||
             (process.platform === "linux" &&
@@ -327,9 +344,8 @@ const registerIpcHandlers = (): void => {
         ) {
             throw new Error("Operating system secure storage is unavailable.");
         }
-        const records = readEncryptedSecrets();
         const result: Record<string, string> = {};
-        for (const [key, encoded] of Object.entries(records)) {
+        for (const [key, encoded] of entries) {
             try {
                 const buffer = Buffer.from(encoded, "base64");
                 result[key] = safeStorage.decryptString(buffer);
@@ -346,6 +362,20 @@ const registerIpcHandlers = (): void => {
         delete records[key];
         writeEncryptedSecrets(records);
         return true;
+    });
+};
+
+const registerDesktopProtocol = (): void => {
+    protocol.handle(desktopScheme, (request) => {
+        const url = new URL(request.url);
+        const pathname = url.pathname === "/" ? "/index.html" : url.pathname;
+        if (request.method !== "GET" || url.host !== desktopHost || url.username || url.password ||
+            !/^(?:\/[a-zA-Z0-9_.-]+)+$/.test(pathname) ||
+            pathname.split("/").some((segment) => segment === "." || segment === "..")) {
+            return new Response(null, { status: 404 });
+        }
+
+        return net.fetch(pathToFileURL(join(rendererDirectory, pathname.slice(1))).href);
     });
 };
 
@@ -377,15 +407,18 @@ const createWindow = (): void => {
         return { action: "deny" };
     });
 
-    if (process.env.ELECTRON_RENDERER_URL) {
+    if (app.isPackaged) {
+        void window.loadURL(`${desktopScheme}://${desktopHost}/index.html`);
+    } else if (process.env.ELECTRON_RENDERER_URL) {
         void window.loadURL(process.env.ELECTRON_RENDERER_URL);
     } else {
-        void window.loadFile(join(__dirname, "../renderer/index.html"));
+        void window.loadFile(join(rendererDirectory, "index.html"));
     }
 };
 
 app.whenReady().then(() => {
     app.dock?.setIcon(applicationIconPath);
+    if (app.isPackaged) registerDesktopProtocol();
     registerIpcHandlers();
     createWindow();
     startLocalSidecar();

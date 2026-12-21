@@ -30,6 +30,9 @@ HostRuntimeEndpoint hostEndpoint = Uri.TryCreate(configuredUrl, UriKind.Absolute
     ? new HostRuntimeEndpoint(ResolveBoundUrl, hostToken)
     : new HostRuntimeEndpoint(configuredUrl.TrimEnd('/'), hostToken);
 bool reportHostReady = builder.Configuration["PEONYAI_REPORT_HOST_READY"] == "1";
+bool allowPackagedDesktop = builder.Configuration["PEONYAI_PACKAGED_DESKTOP"] == "1"
+    && configuredUrl == "http://127.0.0.1:0"
+    && !string.IsNullOrWhiteSpace(hostToken);
 
 if (builder.Environment.IsDevelopment())
 {
@@ -37,7 +40,7 @@ if (builder.Environment.IsDevelopment())
 }
 
 builder.Services
-    .AddPeonyAIWebApi()
+    .AddPeonyAIWebApi(allowPackagedDesktop)
     .AddPeonyAIStorage(builder.Configuration, databasePath)
     .AddPeonyAICore(hostEndpoint, checkpointsRoot)
     .AddPeonyAIAgentAdapters();

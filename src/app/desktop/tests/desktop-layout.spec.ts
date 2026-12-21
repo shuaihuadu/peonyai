@@ -372,7 +372,10 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
         });
         await page.reload();
         await page.locator(".task-row").click();
-        const response = page.locator(".response-markdown");
+        const response = page.locator(".msg-assistant-body .response-markdown");
+        const diagrams = '[data-streamdown="mermaid-block"]';
+        const diagramSvg = `${diagrams} svg[aria-roledescription]`;
+        const highlighted = 'pre code span[style*="--shiki-dark:"]';
         await expect(response.locator("h1")).toHaveText("Markdown preview");
         await expect(page.locator(".msg-assistant-head")).toHaveCount(0);
         await expect(page.locator(".step-item")).toHaveCount(1);
@@ -411,8 +414,8 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
         await expect(response.locator("pre code").first()).toContainText(
             "const pending = 1;",
         );
-        await expect(response.locator("pre.shiki")).toHaveCount(0);
-        await expect(response.locator(".markdown-mermaid svg")).toHaveCount(0);
+        await expect(response.locator(highlighted)).toHaveCount(0);
+        await expect(response.locator(diagrams)).toHaveCount(0);
         await expect(response.locator("pre code").last()).toContainText(
             "graph LR; A -->",
         );
@@ -421,24 +424,21 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
         await page.reload();
         await page.locator(".task-row").click();
         await expect(response).toHaveCSS("font-size", "14px");
-        await expect(response).toHaveCSS("line-height", "22.4px");
-        await expect(response.locator("h1")).toHaveCSS("font-size", "20px");
+        await expect(response).toHaveCSS("line-height", "24.08px");
+        await expect(response.locator("h1")).toHaveCSS("font-size", "26.25px");
         await expect(response.locator("h1")).toHaveCSS(
             "border-bottom-width",
             "0px",
         );
         await expect(response.locator("p").first()).toHaveCSS(
             "margin-bottom",
-            "10px",
+            "14px",
         );
-        const quoteBorderWidth = await response
-            .locator("blockquote")
-            .evaluate((element) =>
-                parseFloat(getComputedStyle(element).borderLeftWidth),
-            );
-        expect(quoteBorderWidth).toBeGreaterThan(1);
-        expect(quoteBorderWidth).toBeLessThanOrEqual(2);
-        await expect(response.locator("strong")).toHaveText("bold");
+        await expect(response.locator("blockquote")).toHaveCSS(
+            "border-left-width",
+            "4px",
+        );
+        await expect(response.locator('[data-streamdown="strong"]')).toHaveText("bold");
         await expect(response.locator("ul li")).toHaveCount(2);
         await expect(response.locator("blockquote")).toContainText(
             "A quoted note.",
@@ -455,30 +455,31 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
         ).toHaveCount(0);
         await expect(response.locator(".katex")).toHaveCount(2);
         await expect(response.locator(".katex-display")).toHaveCount(1);
-        const keyword = response.locator("pre.shiki code .line > span").first();
+        const keyword = response.locator(highlighted)
+            .filter({ hasText: /^const$/ }).first();
         await expect(keyword).toHaveText("const");
         const lightKeywordColor = await keyword.evaluate(
             (element) => getComputedStyle(element).color,
         );
         await expect(
             response
-                .locator("pre.shiki code")
+                .locator("pre code")
                 .filter({ hasText: "window.markdownCodeUnsafe" }),
         ).toHaveText(
             '<img src="invalid" onerror="window.markdownCodeUnsafe = true">',
         );
         expect(
-            await page.evaluate(() => "markdownCodeUnsafe" in globalThis),
+            await page.evaluate(() =>
+                "markdownUnsafe" in globalThis || "markdownCodeUnsafe" in globalThis,
+            ),
         ).toBe(false);
-        await expect(response.locator(".markdown-mermaid svg")).toHaveCount(1);
-        await expect(response.locator(".markdown-mermaid svg")).toContainText(
-            "Start",
-        );
-        await expect(
-            response
-                .locator("pre code")
-                .filter({ hasText: "not a valid diagram" }),
-        ).toBeVisible();
+        await expect(response.locator(diagramSvg)).toHaveCount(1);
+        await expect(response.locator(diagramSvg)).toContainText("Start");
+        const invalidDiagram = response.locator(diagrams).last();
+        await expect(invalidDiagram.getByText(/^Mermaid Error:/)).toBeVisible();
+        await invalidDiagram.getByText("Show Code", { exact: true }).click();
+        await expect(invalidDiagram.getByText("not a valid diagram", { exact: true }))
+            .toBeVisible();
         await expect(
             response
                 .locator("pre code")
@@ -490,60 +491,21 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
                 .filter({ hasText: "unknown language fallback" }),
         ).toBeVisible();
 
-        const codeBlocks = response.locator(".markdown-code-block");
-        for (const block of await codeBlocks.all()) {
-            await expect(block.locator("button > svg.lucide")).toHaveCount(2);
-            const codeStyle = await block.evaluate((element) => {
-                const source = element.querySelector("pre");
-                return source
-                    ? {
-                          border: getComputedStyle(source).borderTopWidth,
-                          radius: getComputedStyle(source).borderTopLeftRadius,
-                          background: getComputedStyle(source).backgroundColor,
-                          blockBackground:
-                              getComputedStyle(element).backgroundColor,
-                      }
-                    : null;
-            });
-            if (codeStyle) {
-                expect(codeStyle.border).toBe("0px");
-                expect(codeStyle.radius).toBe("0px");
-                expect(codeStyle.background).toBe(codeStyle.blockBackground);
-            }
-            const collapse = block.getByRole("button", { name: "收起代码" });
-            await expect(collapse).toHaveAttribute("aria-expanded", "true");
-            await collapse.click();
-            await expect(
-                block.locator("pre, .markdown-mermaid"),
-            ).not.toBeVisible();
-            await expect(block.locator(".markdown-code-toolbar")).toBeVisible();
-            const collapsedHeight = await block.evaluate((element) => {
-                const toolbar = element.querySelector(
-                    ".markdown-code-toolbar",
-                )!;
-                return (
-                    element.getBoundingClientRect().height -
-                    toolbar.getBoundingClientRect().height
-                );
-            });
-            expect(collapsedHeight).toBeLessThanOrEqual(3);
-            await expect(
-                block.getByRole("button", { name: "复制代码" }),
-            ).toBeVisible();
-            const expand = block.getByRole("button", { name: "展开代码" });
-            await expect(expand).toHaveAttribute("aria-expanded", "false");
-            await expand.click();
-            await expect(block.locator("pre, .markdown-mermaid")).toBeVisible();
-        }
+        const codeBlocks = response.locator('[data-streamdown="code-block"]');
+        await expect(codeBlocks).toHaveCount(5);
+        await expect(codeBlocks.getByRole("button", { name: "Copy Code" }))
+            .toHaveCount(5);
+        await response.locator(diagrams).first()
+            .getByRole("button", { name: "View fullscreen" }).click();
+        const fullScreenDiagram = page.getByRole("dialog", { name: "View fullscreen" });
+        await expect(fullScreenDiagram).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(fullScreenDiagram).not.toBeVisible();
 
-        const longBlock = response
-            .locator(".markdown-code-block")
-            .filter({ hasText: "const line1 = 1;" });
+        const longBlock = codeBlocks.filter({ hasText: "const line1 = 1;" });
         await expect(longBlock.locator("pre code")).toContainText(
             "const line40 = 40;",
         );
-        await longBlock.getByRole("button", { name: "收起代码" }).click();
-        await expect(longBlock.locator("pre")).not.toBeVisible();
         await page.evaluate(() => {
             Object.defineProperty(navigator, "clipboard", {
                 configurable: true,
@@ -571,7 +533,7 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
                 ),
             )
             .toBe(markdown);
-        await longBlock.getByRole("button", { name: "复制代码" }).click();
+        await longBlock.getByRole("button", { name: "Copy Code" }).click();
         await expect
             .poll(() =>
                 page.evaluate(
@@ -584,17 +546,18 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
                 ),
             )
             .toBe(
-                Array.from(
+                `${Array.from(
                     { length: 40 },
                     (_, index) => `const line${index + 1} = ${index + 1};`,
-                ).join("\n"),
+                ).join("\n")}\n`,
             );
-        await longBlock.getByRole("button", { name: "展开代码" }).click();
+        await invalidDiagram.getByRole("button", { name: "Copy Code" }).click();
+        await expect.poll(() => page.evaluate(() => Reflect.get(globalThis, "markdownCopied")))
+            .toBe("not a valid diagram\n");
         await expect(response).toHaveCSS(
             "background-color",
             "rgba(0, 0, 0, 0)",
         );
-        await expect(response.locator("h1")).toHaveCSS("font-size", "20px");
 
         await page.locator(".drawer-toggle-btn").click();
         for (const viewport of [
@@ -615,7 +578,7 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
             const metrics = await page.evaluate(() => {
                 const body = document.querySelector(".response-markdown")!;
                 const code = body.querySelector("pre")!;
-                const table = body.querySelector("table")!;
+                const tableScroll = body.querySelector("table")!.parentElement!;
                 const stage = document.querySelector(".stage-scroll")!;
                 return {
                     rootOverflow:
@@ -624,7 +587,8 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
                     scrollbarWidth:
                         stage.getBoundingClientRect().width - stage.clientWidth,
                     codeScrolls: code.scrollWidth > code.clientWidth,
-                    tableScrolls: table.scrollWidth > table.clientWidth,
+                    tableScrolls: getComputedStyle(tableScroll).overflowX === "auto" &&
+                        tableScroll.scrollWidth > tableScroll.clientWidth,
                     width: document
                         .querySelector(".stage-inner")!
                         .getBoundingClientRect().width,
@@ -653,9 +617,7 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
             await page.getByRole("button", { name: "切换深浅模式" }).click();
             await expect(response).toHaveAttribute("data-md-theme", "dark");
             await expect(keyword).not.toHaveCSS("color", lightKeywordColor);
-            await expect(response.locator(".markdown-mermaid svg")).toHaveCount(
-                1,
-            );
+            await expect(response.locator(diagramSvg)).toHaveCount(1);
             await page.screenshot({
                 path: testInfo.outputPath(
                     `markdown-${viewport.width}-dark.png`,
@@ -690,9 +652,7 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
             await page.getByRole("button", { name: "切换深浅模式" }).click();
             await expect(response).toHaveAttribute("data-md-theme", "light");
             await expect(keyword).toHaveCSS("color", lightKeywordColor);
-            await expect(response.locator(".markdown-mermaid svg")).toHaveCount(
-                1,
-            );
+            await expect(response.locator(diagramSvg)).toHaveCount(1);
         }
 
         conversationHistory = "recorded";
@@ -704,10 +664,10 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
             secondPrompt,
         ]);
         await expect(response).toHaveCount(2);
-        await expect(response.first().locator("pre.shiki")).toHaveCount(1);
-        await expect(
-            response.last().locator("pre.shiki, .markdown-mermaid svg"),
-        ).toHaveCount(0);
+        await expect(response.first().locator(highlighted).first()).toBeVisible();
+        await expect(response.last().locator(highlighted)).toHaveCount(0);
+        await expect(response.last().locator(diagrams)).toHaveCount(0);
+        await expect(response.last().locator("pre code")).toContainText("A[Start] --> B[Done]");
 
         completed = true;
         await page.reload();
@@ -721,9 +681,7 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
             "Write-Output 'first reply'",
         );
         await expect(response.last().locator("h2")).toHaveText("第二轮回复");
-        await expect(
-            response.last().locator(".markdown-mermaid svg"),
-        ).toHaveCount(1);
+        await expect(response.last().locator(diagramSvg)).toHaveCount(1);
         await expect(page.locator(".msg-response-footer")).toHaveText([
             "First preparation",
             "Second preparation",
@@ -772,9 +730,7 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
         await page.locator(".task-row").click();
         await expect(page.locator(".msg-user")).toHaveText("Markdown preview");
         await expect(response).toHaveCount(2);
-        await expect(
-            response.last().locator(".markdown-mermaid svg"),
-        ).toHaveCount(1);
+        await expect(response.last().locator(diagramSvg)).toHaveCount(1);
     } finally {
         await application?.close();
         await rm(directory, { recursive: true, force: true });

@@ -18,10 +18,11 @@ for (const migrationFails of [false, true]) {
         const bootstrap = join(directory, "bootstrap.mjs");
         await writeFile(
             bootstrap,
-            `import { app } from "electron";
+            `import { app, safeStorage } from "electron";
 import childProcess from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
+safeStorage.isEncryptionAvailable = () => { throw new Error("An empty profile must not access secure storage."); };
 const originalSpawn = childProcess.spawn;
 childProcess.spawn = (...args) => {
     const child = originalSpawn(...args);
@@ -66,6 +67,8 @@ await import(${JSON.stringify(pathToFileURL(join(desktopDirectory, "out/main/ind
                 },
             });
             const page = await application.firstWindow();
+            await expect(page).toHaveURL("peonyai://desktop/index.html");
+            expect(await page.evaluate(() => window.peonyai!.loadAllSecrets())).toEqual({});
             const notice = page.locator(".notice-bar");
             const retry = notice.getByRole("button", { name: "重试", exact: true });
             const diagnostics = notice.getByRole("button", { name: "查看诊断", exact: true });
@@ -103,6 +106,24 @@ await import(${JSON.stringify(pathToFileURL(join(desktopDirectory, "out/main/ind
             expect(port).not.toBe(19900);
 
             if (!migrationFails) {
+                const agentsUrl = `http://127.0.0.1:${port}/api/agents`;
+                for (const [origin, allowedOrigin] of [
+                    ["peonyai://desktop", "peonyai://desktop"],
+                    ["null", null],
+                    ["https://example.com", null],
+                ] as const) {
+                    const preflight = await fetch(agentsUrl, {
+                        method: "OPTIONS",
+                        headers: {
+                            Origin: origin,
+                            "Access-Control-Request-Method": "GET",
+                            "Access-Control-Request-Headers": "X-PeonyAI-Token",
+                        },
+                    });
+                    expect(preflight.headers.get("Access-Control-Allow-Origin")).toBe(allowedOrigin);
+                }
+                expect(await page.evaluate(async (url) => (await fetch(url)).status, agentsUrl)).toBe(401);
+
                 const firstPid = Number(await readFile(apiStarted, "utf8"));
                 process.kill(firstPid, "SIGTERM");
                 await expect(notice).toContainText("后端服务连接已断开", { timeout: 15_000 });
