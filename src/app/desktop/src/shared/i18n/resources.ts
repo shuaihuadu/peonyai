@@ -55,6 +55,12 @@ export interface UiDictionary {
     home: {
         title: string;
         newTask: string;
+        tasksLoading: string;
+        tasksUnavailable: string;
+        taskPagination: string;
+        previousTaskPage: string;
+        nextTaskPage: string;
+        taskPageLabel: (pageNumber: number, totalPages: number) => string;
         selectFolder: string;
         addFolder: string;
         attachFile: string;
@@ -252,6 +258,12 @@ export const resources: Record<AppLocale, UiDictionary> = {
         home: {
             title: "任务",
             newTask: "新建任务",
+            tasksLoading: "正在加载任务…",
+            tasksUnavailable: "无法加载任务列表。",
+            taskPagination: "任务分页",
+            previousTaskPage: "上一页",
+            nextTaskPage: "下一页",
+            taskPageLabel: (pageNumber, totalPages) => `第 ${pageNumber} / ${totalPages} 页`,
             selectFolder: "选择文件夹",
             addFolder: "添加本地文件夹",
             attachFile: "引用文件",
@@ -470,6 +482,12 @@ export const resources: Record<AppLocale, UiDictionary> = {
         home: {
             title: "Tasks",
             newTask: "New task",
+            tasksLoading: "Loading tasks…",
+            tasksUnavailable: "Could not load tasks.",
+            taskPagination: "Task pagination",
+            previousTaskPage: "Previous page",
+            nextTaskPage: "Next page",
+            taskPageLabel: (pageNumber, totalPages) => `Page ${pageNumber} of ${totalPages}`,
             selectFolder: "Select folder",
             addFolder: "Add local folder",
             attachFile: "Attach",

@@ -3,6 +3,131 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { TaskRecord } from "../src/shared/network/host-client";
+
+test("task history pagination keeps the open conversation", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "peonyai-task-pagination-"));
+    const environment = Object.fromEntries(Object.entries(process.env).filter(([key, value]) =>
+        value !== undefined && !["ELECTRON_RUN_AS_NODE", "ELECTRON_RENDERER_URL"].includes(key),
+    )) as Record<string, string>;
+    const hostUrl = "https://peonyai-pagination.example";
+    let releaseTaskDetail: (() => void) | undefined;
+    const taskDetailGate = new Promise<void>((resolve) => { releaseTaskDetail = resolve; });
+    let application: Awaited<ReturnType<typeof _electron.launch>> | undefined;
+    try {
+        application = await _electron.launch({
+            args: [fileURLToPath(new URL("../out/main/index.js", import.meta.url))],
+            env: { ...environment, PEONYAI_HOST_URL: hostUrl, PEONYAI_HOST_TOKEN: "test-token", PEONYAI_DESKTOP_DATA_DIR: directory },
+        });
+        const page = await application.firstWindow();
+        page.setDefaultTimeout(5000);
+        const pageErrors: string[] = [];
+        page.on("pageerror", (error) => pageErrors.push(error.message));
+        const timestamp = new Date().toISOString();
+        const tasks: TaskRecord[] = Array.from({ length: 21 }, (_, index) => ({
+            id: `history-${index + 1}`, title: `History ${index + 1}`, folderId: "folder", agentId: "peony",
+            status: "completed", executionMode: "PlanOnly", externalSessionId: null, createdAt: timestamp, updatedAt: timestamp,
+        }));
+        const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "X-PeonyAI-Token, Content-Type" };
+        const pageRequests: Array<{ pageNumber: number; pageSize: number }> = [];
+        let fullTaskListRequests = 0;
+        let conversationRequests = 0;
+        let createdPrompt: string | undefined;
+        await page.route(`${hostUrl}/**`, async (route) => {
+            const request = route.request();
+            const { pathname, searchParams } = new URL(request.url());
+            let body: unknown = [];
+            if (pathname === "/health") body = { status: "ok" };
+            if (pathname === "/api/agents") body = { adapters: [], userDefinedAgents: [] };
+            if (pathname === "/api/folders") body = [{ id: "folder", name: "Workspace", path: directory }];
+            if (pathname === "/api/settings/workspace") body = { defaultFolderId: "folder", defaultFolderName: "Workspace", defaultFolderPath: directory };
+            if (pathname === "/api/tasks/page") {
+                const pageNumber = Number(searchParams.get("pageNumber"));
+                const pageSize = Number(searchParams.get("pageSize"));
+                pageRequests.push({ pageNumber, pageSize });
+                body = {
+                    items: tasks.slice((pageNumber - 1) * pageSize, pageNumber * pageSize),
+                    pageNumber,
+                    totalPages: Math.ceil(tasks.length / pageSize),
+                };
+            }
+            if (pathname === "/api/tasks" && request.method() === "GET") fullTaskListRequests++;
+            if (pathname === "/api/tasks" && request.method() === "POST") {
+                createdPrompt = (request.postDataJSON() as { prompt: string }).prompt;
+                const created = { ...tasks[0], id: "created-task", title: createdPrompt };
+                tasks.unshift(created);
+                body = created;
+            }
+            const task = tasks.find((item) => pathname === `/api/tasks/${item.id}`);
+            if (task?.id === "history-1") await taskDetailGate;
+            if (task) body = task;
+            if (pathname.endsWith("/events")) {
+                if (pathname === "/api/tasks/history-1/events") conversationRequests++;
+                const content = pathname === "/api/tasks/created-task/events" ? createdPrompt : "Saved first conversation";
+                await route.fulfill({
+                    headers,
+                    contentType: "text/event-stream",
+                    body: `id: 1\nevent: UserMessageEvent\ndata: ${JSON.stringify({ content })}\n\nid: 2\nevent: RunCompletedEvent\ndata: {}\n\n`,
+                });
+                return;
+            }
+            await route.fulfill({ headers, json: body });
+        });
+        await page.reload();
+
+        const rows = page.locator(".task-nav .task-row");
+        const pager = page.getByRole("navigation", { name: "任务分页" });
+        await expect(rows).toHaveCount(20);
+        await expect(pager).toContainText("第 1 / 2 页");
+        await expect(pager.getByRole("button", { name: "上一页" })).toBeDisabled();
+        await rows.getByText("History 1", { exact: true }).click();
+        await expect(page.getByText("Saved first conversation", { exact: true })).toBeVisible();
+        const initialConversationRequests = conversationRequests;
+
+        await pager.getByRole("button", { name: "下一页" }).click();
+        await expect(pager).toContainText("第 2 / 2 页");
+        await expect(rows).toHaveCount(1);
+        await expect(rows).toContainText("History 21");
+        await expect(pager.getByRole("button", { name: "下一页" })).toBeDisabled();
+        await expect(page.getByRole("heading", { name: "History 1", exact: true })).toBeVisible();
+        await expect(page.getByText("Saved first conversation", { exact: true })).toBeVisible();
+        expect(conversationRequests).toBe(initialConversationRequests);
+        releaseTaskDetail?.();
+
+        await page.getByRole("button", { name: "新建任务", exact: false }).click();
+        await page.locator(".composer-box").getByRole("textbox").fill("New pagination task");
+        await page.locator(".composer-box .send-btn").click();
+        await expect(pager).toContainText("第 1 / 2 页");
+        await expect(rows).toHaveCount(20);
+        await expect(rows.first()).toContainText("New pagination task");
+        await expect(page.getByRole("heading", { name: "New pagination task", exact: true })).toBeVisible();
+
+        await page.locator(".rail-lang").click();
+        await page.getByRole("button", { name: "Toggle theme", exact: true }).click();
+        await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+        await application.evaluate(({ BrowserWindow }) => {
+            const window = BrowserWindow.getAllWindows()[0];
+            const [width, height] = window.getMinimumSize();
+            window.setSize(width, height);
+            window.webContents.setZoomFactor(1.25);
+        });
+        const englishPager = page.getByRole("navigation", { name: "Task pagination" });
+        await expect(englishPager).toContainText("Page 1 of 2");
+        await englishPager.getByRole("button", { name: "Next page" }).click();
+        await expect(englishPager).toContainText("Page 2 of 2");
+        await expect(rows.locator(".task-row-title")).toHaveText(["History 20", "History 21"]);
+        await englishPager.getByRole("button", { name: "Previous page" }).click();
+        await expect(englishPager).toContainText("Page 1 of 2");
+        expect(pageRequests).toEqual(expect.arrayContaining([{ pageNumber: 1, pageSize: 20 }, { pageNumber: 2, pageSize: 20 }]));
+        expect(pageRequests.every(({ pageSize }) => pageSize === 20)).toBe(true);
+        expect(fullTaskListRequests).toBe(0);
+        expect(pageErrors).toEqual([]);
+    } finally {
+        releaseTaskDetail?.();
+        await application?.close();
+        await rm(directory, { recursive: true, force: true });
+    }
+});
 
 test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
     const testInfo = test.info();
@@ -190,6 +315,17 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
                 });
                 return;
             }
+            const task = {
+                id: "markdown-task",
+                folderId: "folder",
+                title: "Markdown preview",
+                agentId: "peony",
+                executionMode: "PlanOnly",
+                status: completed ? "completed" : "running",
+                externalSessionId: null,
+                createdAt: timestamp,
+                updatedAt: timestamp,
+            };
             const responses: Record<string, unknown> = {
                 "/health": { status: "ok", database: "ok" },
                 "/api/agents": {
@@ -211,19 +347,8 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
                     ],
                     userDefinedAgents: [],
                 },
-                "/api/tasks": [
-                    {
-                        id: "markdown-task",
-                        folderId: "folder",
-                        title: "Markdown preview",
-                        agentId: "peony",
-                        executionMode: "PlanOnly",
-                        status: completed ? "completed" : "running",
-                        externalSessionId: null,
-                        createdAt: timestamp,
-                        updatedAt: timestamp,
-                    },
-                ],
+                "/api/tasks/page": { items: [task], pageNumber: 1, totalPages: 1 },
+                "/api/tasks/markdown-task": task,
                 "/api/folders": [
                     {
                         id: "folder",

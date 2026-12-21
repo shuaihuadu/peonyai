@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Temporal } from "@js-temporal/polyfill";
 import { resources } from "../shared/i18n/resources";
 import { viewCopy } from "../shared/i18n/view-copy";
-import { hostClient, type ScheduleDefinition, type ScheduleTrigger, type ScheduleWeekday } from "../shared/network/host-client";
+import { hostClient, HostRequestError, type ScheduleDefinition, type ScheduleTrigger, type ScheduleWeekday } from "../shared/network/host-client";
 import {
   formatDateTime,
   getSystemTimeZone,
@@ -121,16 +121,13 @@ export function SchedulesView() {
 
   const openRunTask = async (taskId: string) => {
     try {
-      const tasks = await queryClient.fetchQuery({ queryKey: ["tasks"], queryFn: hostClient.listTasks });
-      if (!tasks.some((task) => task.id === taskId)) {
-        showToast(t.schedules.missingRunTask);
-        return;
-      }
-
+      await queryClient.fetchQuery({ queryKey: ["tasks", "detail", taskId], queryFn: () => hostClient.getTask(taskId), retry: false });
       setSelectedTaskId(taskId);
       setActiveView("home");
     } catch (error) {
-      showToast(error instanceof Error ? error.message : String(error));
+      showToast(error instanceof HostRequestError && error.status === 404
+        ? t.schedules.missingRunTask
+        : error instanceof Error ? error.message : String(error));
     }
   };
 

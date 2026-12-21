@@ -34,6 +34,8 @@ test("schedule activity shows actual runs and history opens the full task", asyn
         const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "X-PeonyAI-Token, Content-Type" };
         let phase: "idle" | "running" | "completed" = "idle";
         let failFolders = true;
+        let taskAvailable = false;
+        let fullTaskListRequests = 0;
         await page.route(`${hostUrl}/**`, async (route) => {
             const { pathname } = new URL(route.request().url());
             if (pathname === "/api/folders" && failFolders) {
@@ -52,7 +54,12 @@ test("schedule activity shows actual runs and history opens the full task", asyn
                     { ...run, id: "failed-run", taskId: null, status: "failed", summary: "Target folder does not exist." },
                 ];
             }
-            if (pathname === "/api/tasks") body = phase === "completed" ? [task] : [];
+            if (pathname === "/api/tasks") fullTaskListRequests++;
+            if (pathname === "/api/tasks/page") body = { items: [], pageNumber: 1, totalPages: 0 };
+            if (pathname === `/api/tasks/${task.id}`) {
+                await route.fulfill({ status: taskAvailable ? 200 : 404, headers, json: taskAvailable ? task : {} });
+                return;
+            }
             if (pathname === `/api/tasks/${task.id}/artifacts`) body = [artifact];
             if (pathname === `/api/tasks/${task.id}/artifacts/${artifact.id}`) body = { path: "report.md", text: "# Scheduled report contents", rows: null };
             if (pathname === `/api/tasks/${task.id}/events`) {
@@ -93,9 +100,17 @@ test("schedule activity shows actual runs and history opens the full task", asyn
         await page.getByRole("button", { name: "执行记录", exact: true }).click();
         await expect(page.getByText(/Report summary/)).toBeVisible();
         await expect(page.getByText(/Target folder does not exist/)).toBeVisible();
-        await expect(page.getByRole("button", { name: "查看任务" })).toHaveCount(1);
-        await page.getByRole("button", { name: "查看任务" }).click();
+        const viewTaskButton = page.getByRole("button", { name: "查看任务" });
+        await expect(viewTaskButton).toHaveCount(1);
+        const missingTask = page.waitForResponse((response) => new URL(response.url()).pathname === `/api/tasks/${task.id}` && response.status() === 404);
+        await viewTaskButton.click();
+        await missingTask;
+        await expect(page.getByText("关联的任务已不可用。", { exact: true })).toBeVisible();
+        await expect(page.getByText(/Report summary/)).toBeVisible();
+        taskAvailable = true;
+        await viewTaskButton.click();
         await expect(page.getByText("Complete scheduled response", { exact: true })).toBeVisible();
+        await expect(page.locator(".task-nav .task-row")).toHaveCount(0);
         await expect(page.getByText(schedule.prompt, { exact: true })).toBeVisible();
         await page.locator(".drawer-toggle-btn").click();
         await page.getByRole("button", { name: "预览: Report document" }).click();
@@ -122,6 +137,7 @@ test("schedule activity shows actual runs and history opens the full task", asyn
             const rowBounds = button.closest(".pref-row")!.getBoundingClientRect();
             return buttonBounds.left >= rowBounds.left && buttonBounds.right <= rowBounds.right;
         })).toBe(true);
+        expect(fullTaskListRequests).toBe(0);
         expect(pageErrors).toEqual([]);
     } finally {
         await application?.close();
@@ -159,6 +175,7 @@ test("editing a schedule keeps its identity and execution history", async () => 
             if (pathname === "/health") body = { status: "ok" };
             if (pathname === "/api/agents") body = { adapters: [], userDefinedAgents: [] };
             if (pathname === "/api/folders") body = [{ id: "folder", name: "Workspace", path: directory }];
+            if (pathname === "/api/tasks/page") body = { items: [], pageNumber: 1, totalPages: 0 };
             if (pathname === "/api/profiles") body = [{ id: "profile", name: "Sample profile", role: "", tone: "concise", bio: "", isActive: true }];
             if (pathname === "/api/mcp") body = [{ id: "documents", name: "Documents", transportType: "Http", endpoint: "https://mcp.example", enabled: true, createdAt: timestamp }];
             if (pathname === "/api/mcp/documents/test" && method === "POST") {

@@ -14,10 +14,12 @@ test("historical task reports preview and open through Electron", async () => {
     const environment = Object.fromEntries(Object.entries(process.env).filter(([key, value]) =>
         value !== undefined && !["ELECTRON_RUN_AS_NODE", "ELECTRON_RENDERER_URL"].includes(key),
     )) as Record<string, string>;
+    const task = { id: "task", title: "Saved task", folderId: "folder", agentId: "peony", status: "completed", executionMode: "PlanOnly", createdAt: timestamp, updatedAt: timestamp };
     const endpoints: Record<string, unknown> = {
         "/health": { status: "ok" },
         "/api/agents": { adapters: [], userDefinedAgents: [] },
-        "/api/tasks": [{ id: "task", title: "Saved task", folderId: "folder", agentId: "peony", status: "completed", executionMode: "PlanOnly", createdAt: timestamp, updatedAt: timestamp }],
+        "/api/tasks/page": { items: [task], pageNumber: 1, totalPages: 1 },
+        "/api/tasks/task": task,
         "/api/folders": [{ id: "folder", name: "Workspace", path: directory }],
         "/api/tasks/task/changes": [{ id: "change", taskId: "task", relativePath: "report.md", changeType: "Modified", diffPreview: "Added release notes", restored: false, createdAt: timestamp }],
         "/api/tasks/task/artifacts": [

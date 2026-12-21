@@ -156,6 +156,12 @@ export interface TaskRecord {
     updatedAt: string;
 }
 
+interface TaskPage {
+    items: TaskRecord[];
+    pageNumber: number;
+    totalPages: number;
+}
+
 export interface TaskArtifact {
     id: string;
     label: string;
@@ -417,7 +423,15 @@ export const hostClient = {
             `/api/folders/${encodeURIComponent(folderId)}/files`,
         ),
 
-    listTasks: () => requestJson<TaskRecord[]>("/api/tasks"),
+    listTaskPage: (pageNumber: number, pageSize: number) => {
+        const query = new URLSearchParams({
+            pageNumber: String(pageNumber),
+            pageSize: String(pageSize),
+        });
+        return requestJson<TaskPage>(`/api/tasks/page?${query}`);
+    },
+    getTask: (taskId: string) =>
+        requestJson<TaskRecord>(`/api/tasks/${encodeURIComponent(taskId)}`),
     createTask: (payload: {
         folderId: string;
         prompt: string;

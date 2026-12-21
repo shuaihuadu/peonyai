@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, Eye, ExternalLink, ThumbsDown, ThumbsUp, RotateCcw } from "lucide-react";
+import { keepPreviousData, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronLeft, ChevronRight, Copy, Eye, ExternalLink, ThumbsDown, ThumbsUp, RotateCcw } from "lucide-react";
 import { ResponseMarkdown } from "../components/response-markdown";
 import { resources } from "../shared/i18n/resources";
 import { viewCopy } from "../shared/i18n/view-copy";
@@ -32,6 +32,8 @@ interface ConversationTurn {
     completed: boolean;
 }
 
+const taskPageSize = 20;
+
 const normalizeMode = (raw: ExecutionMode | number): ExecutionMode => {
     if (raw === 0 || raw === "PlanOnly") return "PlanOnly";
     if (raw === 2 || raw === "AutoHandle") return "AutoHandle";
@@ -57,6 +59,7 @@ export function HomeView() {
 
     const t = resources[locale];
     const copy = viewCopy[locale];
+    const [taskPageNumber, setTaskPageNumber] = useState(1);
     const [draftFolderId, setDraftFolderId] = useState<string>("");
     const [draftAgentId, setDraftAgentId] = useState<string>("peony-agent");
     const [draftMode, setDraftMode] = useState<ExecutionMode>("AskBeforeEdit");
@@ -70,6 +73,7 @@ export function HomeView() {
         Record<string, StreamedTaskEvent[]>
     >({});
     const scrollRef = useRef<HTMLDivElement | null>(null);
+    const taskListRef = useRef<HTMLDivElement | null>(null);
 
     const foldersQuery = useQuery({
         queryKey: ["folders"],
@@ -80,8 +84,16 @@ export function HomeView() {
         queryFn: hostClient.getWorkspaceSettings,
     });
     const tasksQuery = useQuery({
-        queryKey: ["tasks"],
-        queryFn: hostClient.listTasks,
+        queryKey: ["tasks", "page", taskPageNumber],
+        queryFn: () => hostClient.listTaskPage(taskPageNumber, taskPageSize),
+        placeholderData: keepPreviousData,
+        refetchInterval: 5000,
+    });
+    const activeTaskQuery = useQuery({
+        queryKey: ["tasks", "detail", selectedTaskId],
+        queryFn: selectedTaskId ? () => hostClient.getTask(selectedTaskId) : skipToken,
+        initialData: () => tasksQuery.data?.items.find((task) => task.id === selectedTaskId),
+        initialDataUpdatedAt: tasksQuery.dataUpdatedAt,
         refetchInterval: 5000,
     });
     const agentsQuery = useQuery({
@@ -94,14 +106,9 @@ export function HomeView() {
     });
 
     const folders = foldersQuery.data ?? [];
-    const tasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data]);
-    const activeTask = useMemo(
-        () =>
-            selectedTaskId
-                ? (tasks.find((item) => item.id === selectedTaskId) ?? null)
-                : null,
-        [selectedTaskId, tasks],
-    );
+    const taskPage = tasksQuery.data;
+    const tasks = taskPage?.items ?? [];
+    const activeTask = activeTaskQuery.data ?? null;
 
     const defaultFolderId = workspaceQuery.data?.defaultFolderId ?? "";
     const activeFolderId =
@@ -348,7 +355,7 @@ export function HomeView() {
 
     const handleSend = async () => {
         const trimmed = prompt.trim();
-        if (!trimmed) return;
+        if (!trimmed || (selectedTaskId && !activeTask)) return;
         if (!activeFolderId) {
             showToast(t.home.selectFolder);
             return;
@@ -365,8 +372,11 @@ export function HomeView() {
                     contextFiles: attachedFiles,
                 });
                 setAttachedFiles([]);
-                await queryClient.invalidateQueries({ queryKey: ["tasks"] });
+                queryClient.setQueryData(["tasks", "detail", created.id], created);
+                setTaskPageNumber(1);
+                taskListRef.current?.scrollTo(0, 0);
                 setSelectedTaskId(created.id);
+                await queryClient.invalidateQueries({ queryKey: ["tasks"] });
             } else {
                 await hostClient.sendTaskMessage(
                     activeTask.id,
@@ -486,9 +496,15 @@ export function HomeView() {
                     </button>
                 </div>
 
-                <div className="task-nav">
+                <div className="task-nav" ref={taskListRef} aria-busy={tasksQuery.isFetching && tasksQuery.isPlaceholderData}>
                     {tasks.length === 0 ? (
-                        <div className="empty-drawer">{t.home.emptyTasks}</div>
+                        <div className="empty-drawer" role="status">
+                            {tasksQuery.isPending
+                                ? t.home.tasksLoading
+                                : tasksQuery.isError
+                                  ? t.home.tasksUnavailable
+                                  : t.home.emptyTasks}
+                        </div>
                     ) : (
                         <div className="task-group">
                             <div className="task-group-label">
@@ -532,6 +548,39 @@ export function HomeView() {
                         </div>
                     )}
                 </div>
+                {(taskPageNumber > 1 || (taskPage?.totalPages ?? 0) > 1) && (
+                    <nav className="task-pagination" aria-label={t.home.taskPagination}>
+                        <button
+                            className="icon-btn"
+                            type="button"
+                            aria-label={t.home.previousTaskPage}
+                            title={t.home.previousTaskPage}
+                            disabled={taskPageNumber === 1 || tasksQuery.isPlaceholderData}
+                            onClick={() => {
+                                setTaskPageNumber(taskPageNumber - 1);
+                                taskListRef.current?.scrollTo(0, 0);
+                            }}
+                        >
+                            <ChevronLeft size={16} aria-hidden="true" />
+                        </button>
+                        <span aria-live="polite">
+                            {taskPage && t.home.taskPageLabel(taskPage.pageNumber, taskPage.totalPages)}
+                        </span>
+                        <button
+                            className="icon-btn"
+                            type="button"
+                            aria-label={t.home.nextTaskPage}
+                            title={t.home.nextTaskPage}
+                            disabled={taskPageNumber >= (taskPage?.totalPages ?? 0) || tasksQuery.isPlaceholderData}
+                            onClick={() => {
+                                setTaskPageNumber(taskPageNumber + 1);
+                                taskListRef.current?.scrollTo(0, 0);
+                            }}
+                        >
+                            <ChevronRight size={16} aria-hidden="true" />
+                        </button>
+                    </nav>
+                )}
             </aside>
 
             <main className="stage">
@@ -1201,7 +1250,7 @@ export function HomeView() {
                                 className="send-btn"
                                 type="button"
                                 aria-label={t.common.send}
-                                disabled={prompt.trim().length === 0}
+                                disabled={prompt.trim().length === 0 || Boolean(selectedTaskId && !activeTask)}
                                 onClick={() => void handleSend()}
                             >
                                 <svg

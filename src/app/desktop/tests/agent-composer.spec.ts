@@ -28,6 +28,7 @@ test("Agent composer preserves raw input and renders sent Markdown", async () =>
             "/api/agents": { adapters: [], userDefinedAgents: [] },
             "/api/folders": [{ id: "folder", name: "Workspace", path: directory }],
             "/api/settings/workspace": { defaultFolderId: "folder", defaultFolderName: "Workspace", defaultFolderPath: directory },
+            "/api/tasks/created-task": task,
         };
         await page.route(`${hostUrl}/**`, async (route) => {
             const request = route.request();
@@ -48,7 +49,9 @@ test("Agent composer preserves raw input and renders sent Markdown", async () =>
             }
             await route.fulfill({
                 headers,
-                json: pathname === "/api/tasks" && sentPrompt !== undefined ? [task] : responses[pathname] ?? [],
+                json: pathname === "/api/tasks/page"
+                    ? { items: sentPrompt === undefined ? [] : [task], pageNumber: 1, totalPages: sentPrompt === undefined ? 0 : 1 }
+                    : responses[pathname] ?? [],
             });
         });
         await page.reload();

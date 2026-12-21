@@ -66,3 +66,10 @@ updated: 2026-12-20
 - `dotnet test` 针对 `WebApiIntegrationTests`、`EntityFrameworkRepositoryTests`、`ExtensionsAndSchedulingTests`、`PeonyMafAndModelsTests` 共 112 项通过。新增行为验证使用受控 Agent 和真实 SQLite，覆盖立即运行、到点执行、失败和取消，独立仓储实例可回读历史及事件。
 - `dotnet build PeonyAI.slnx --configuration Release --no-restore` 通过。三个 Provider 通过 EF `has-pending-model-changes`，重新生成的 `InitialWorkspace` 仅用于新库。未连接真实 PostgreSQL 或 SQL Server，未操作现有开发数据库。
 - 桌面构建、源码 lint、网络层 15 项 Vitest 通过。`settings-workflows.spec.ts` 两项 Electron 用例通过；其中回看用例用模拟 HTTP 验证活动切换、重新加载后跳转、完整回复、成果预览，以及中英和最小窗口的浅深色状态。未重跑完整 Electron 套件，未做真实模型或跨平台实机验收。
+
+## 决策更新：桌面任务分页（2026-12-21）
+
+- 主页侧栏通过现有宿主分页接口每次读取 20 条任务；当前任务按 ID 独立于页码读取，翻页不改变对话或中断事件订阅。新建任务成功后回到第一页并打开新对话。
+- 定时执行记录按 ID 打开任务，即使任务未出现在当前页；返回 404 时保留原提示并留在执行记录。桌面不再请求全量任务列表，不改后端、数据库、鉴权或事件协议，不回退到不支持分页的旧宿主。
+- macOS arm64 上 `npm --prefix src/app/desktop run test:e2e`（关闭可选的真实云服务模式）完成桌面构建，9 项 Electron 用例通过。新增分页用例使用模拟 HTTP 响应，验证首尾页、详情延迟时保留会话、新建回第一页、双语和最小窗口缩放；定时回看用例验证页外任务、404、完整会话和成果预览。
+- `npm --prefix src/app/desktop run lint -- --ignore-pattern 'resources/local-host/**'`、`npm --prefix src/app/desktop run test` 和 `git diff --check` 通过，Vitest 共 18 项。未重打安装包，未重新验收跨平台或真实模型，现有演示未替换。
