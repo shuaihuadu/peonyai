@@ -11,4 +11,11 @@ namespace PeonyAI;
 public sealed record McpTestResult(
     bool Success,
     string Message,
-    IReadOnlyList<string> ToolNames);
+    IReadOnlyList<string> ToolNames)
+{
+    /// <summary>
+    /// 获取稳定的失败原因代码，供客户端选择提示文案；未提供原因时为 null。
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ErrorCode { get; init; }
+}

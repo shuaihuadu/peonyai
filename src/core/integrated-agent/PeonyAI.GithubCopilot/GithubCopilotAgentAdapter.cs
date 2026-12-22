@@ -167,9 +167,13 @@ public sealed class GithubCopilotAgentAdapter(IApprovalPolicy approvalPolicy) : 
                 writer.TryWrite(new RunCompletedEvent("Completed"));
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             writer.TryWrite(new RunFailedEvent("cancelled", "GitHub Copilot execution was cancelled."));
+        }
+        catch (OperationCanceledException)
+        {
+            writer.TryWrite(new RunFailedEvent("dependency_interrupted", "A GitHub Copilot dependency interrupted the operation."));
         }
         catch (Exception ex)
         {

@@ -1,5 +1,8 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
 namespace PeonyAI;
 
 /// <summary>
@@ -7,14 +10,27 @@ namespace PeonyAI;
 /// </summary>
 /// <param name="tasks">任务仓储。</param>
 /// <param name="events">任务事件存储。</param>
+/// <param name="logger">记录任务执行故障的运行日志。</param>
 /// <param name="environmentResolver">可选的外部运行时环境变量解析器。</param>
 public sealed class TaskExecutionCoordinator(
     ITaskRepository tasks,
     ITaskEventStore events,
-    ExternalAgentEnvironmentResolver? environmentResolver = null)
+    ExternalAgentEnvironmentResolver? environmentResolver,
+    ILogger<TaskExecutionCoordinator> logger)
 {
     private readonly ConcurrentDictionary<Guid, CancellationTokenSource> _runningTasks = new();
     private readonly ConcurrentDictionary<Guid, ConcurrentDictionary<Guid, Channel<TaskEventRecord>>> _subscribers = new();
+
+    /// <summary>
+    /// 创建不记录运行日志的任务执行协调器。
+    /// </summary>
+    /// <param name="tasks">任务仓储。</param>
+    /// <param name="events">任务事件存储。</param>
+    /// <param name="environmentResolver">外部运行时环境变量解析器；为空时不附加外部凭据。</param>
+    public TaskExecutionCoordinator(ITaskRepository tasks, ITaskEventStore events, ExternalAgentEnvironmentResolver? environmentResolver = null)
+        : this(tasks, events, environmentResolver, NullLogger<TaskExecutionCoordinator>.Instance)
+    {
+    }
 
     /// <summary>
     /// 在后台启动一次智能体执行并流式记录所有事件。
@@ -25,13 +41,16 @@ public sealed class TaskExecutionCoordinator(
     public void StartRun(AgentRunRequest request, IAgentAdapter? adapter, string agentId) =>
         _ = this.RunAsync(request, adapter, agentId);
 
-    /// <summary>执行任务，记录事件并等待终态。</summary>
+    /// <summary>
+    /// 执行任务，记录事件并等待最终状态。
+    /// </summary>
     /// <param name="request">任务执行请求。</param>
-    /// <param name="adapter">业务层选定的执行实例。</param>
+    /// <param name="adapter">业务层选定的执行实例；为空时记录智能体未注册的错误。</param>
     /// <param name="agentId">目标智能体标识。</param>
-    /// <param name="onTextDelta">可选的正文增量观察器。</param>
+    /// <param name="onTextDelta">接收新增文本的回调；为空时不通知调用方。</param>
     /// <param name="cancellationToken">调用方的取消令牌。</param>
-    /// <returns>任务终态与失败原因。</returns>
+    /// <returns>任务最终状态，以及失败或取消的原因；完成时原因为 <see langword="null"/>。</returns>
+    /// <remarks>执行取消后仍保存取消事件和最终状态，避免任务历史停留在运行中。</remarks>
     internal Task<(string Status, string? Error)> RunAsync(
         AgentRunRequest request, IAgentAdapter? adapter, string agentId,
         Action<string>? onTextDelta = null, CancellationToken cancellationToken = default)
@@ -132,6 +151,7 @@ public sealed class TaskExecutionCoordinator(
                 string error = $"Agent '{agentId}' is not registered.";
                 await this.PublishEventAsync(request.TaskId, new RunFailedEvent("agent_not_found", error), CancellationToken.None).ConfigureAwait(false);
                 await tasks.UpdateTaskStateAsync(request.TaskId, "failed", null, CancellationToken.None).ConfigureAwait(false);
+                logger.LogWarning("Task {TaskId} could not start because agent {AgentId} is not registered.", request.TaskId, agentId);
                 return ("failed", error);
             }
 
@@ -152,6 +172,7 @@ public sealed class TaskExecutionCoordinator(
             string finalStatus = "completed";
             string? runError = null;
             string? boundSessionId = null;
+            string? agentFailureReason = null;
 
             await foreach (AgentRunEvent runEvent in adapter.RunAsync(effectiveRequest, executionToken).ConfigureAwait(false))
             {
@@ -167,6 +188,14 @@ public sealed class TaskExecutionCoordinator(
                 {
                     finalStatus = "failed";
                     runError = failure.Message;
+                    agentFailureReason = failure.ErrorCode switch
+                    {
+                        "cancelled" => agentFailureReason ?? "agent_cancelled",
+                        "dependency_interrupted" => "dependency_interrupted",
+                        "model_client_error" => "model_client_error",
+                        "runtime_unavailable" => "runtime_unavailable",
+                        _ => "agent_reported_failure",
+                    };
                 }
 
                 await this.PublishEventAsync(request.TaskId, runEvent, CancellationToken.None).ConfigureAwait(false);
@@ -178,9 +207,14 @@ public sealed class TaskExecutionCoordinator(
 
             executionToken.ThrowIfCancellationRequested();
             await tasks.UpdateTaskStateAsync(request.TaskId, finalStatus, boundSessionId, CancellationToken.None).ConfigureAwait(false);
+            if (agentFailureReason is not null)
+            {
+                logger.LogWarning("Agent {AgentId} reported a failure for task {TaskId}: {Reason}.", agentId, request.TaskId, agentFailureReason);
+            }
+
             return (finalStatus, runError);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (executionToken.IsCancellationRequested)
         {
             const string Error = "Task execution was cancelled.";
             await this.PublishEventAsync(request.TaskId, new RunFailedEvent("cancelled", Error), CancellationToken.None).ConfigureAwait(false);
@@ -189,9 +223,13 @@ public sealed class TaskExecutionCoordinator(
         }
         catch (Exception ex)
         {
-            await this.PublishEventAsync(request.TaskId, new RunFailedEvent("unexpected_error", ex.Message), CancellationToken.None).ConfigureAwait(false);
+            bool dependencyInterrupted = ex is OperationCanceledException;
+            string errorCode = dependencyInterrupted ? "dependency_interrupted" : "unexpected_error";
+            string error = dependencyInterrupted ? "An agent dependency interrupted the operation." : ex.Message;
+            logger.LogError("Agent {AgentId} failed unexpectedly while running task {TaskId}: {ErrorType}.", agentId, request.TaskId, ex.GetType().Name);
+            await this.PublishEventAsync(request.TaskId, new RunFailedEvent(errorCode, error), CancellationToken.None).ConfigureAwait(false);
             await tasks.UpdateTaskStateAsync(request.TaskId, "failed", null, CancellationToken.None).ConfigureAwait(false);
-            return ("failed", ex.Message);
+            return ("failed", error);
         }
         finally
         {

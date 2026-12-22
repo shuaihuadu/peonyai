@@ -1,5 +1,6 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Net;
@@ -10,6 +11,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
 
 namespace PeonyAI.Tests;
 
@@ -21,8 +23,9 @@ public sealed class McpClientTests
     {
         // Arrange
         using WireServer server = new();
-        McpClientManager manager = new(new ClientFactory(server));
-        McpServerDefinition definition = CreateDefinition();
+        RecordingLogger<McpClientManager> logger = new();
+        McpClientManager manager = new(new ClientFactory(server), logger);
+        McpServerDefinition definition = CreateDefinition() with { Id = "protocol-probe-test" };
 
         // Act
         McpTestResult available = await manager.TestServerAsync(definition).ConfigureAwait(false);
@@ -31,9 +34,39 @@ public sealed class McpClientTests
 
         // Assert
         Assert.IsTrue(available.Success, available.Message);
+        Assert.IsNull(available.ErrorCode);
         CollectionAssert.AreEqual(new[] { "echo" }, available.ToolNames.ToArray());
         Assert.IsFalse(failed.Success);
+        Assert.AreEqual("mcp.connection_failed", failed.ErrorCode);
         Assert.HasCount(0, failed.ToolNames);
+        StringAssert.Contains(failed.Message, "Check the service settings");
+        Assert.DoesNotContain("Protocol test failure", failed.Message);
+        Assert.DoesNotContain(definition.Endpoint, failed.Message);
+        (LogLevel level, string message, Exception? exception) = logger.Entries.Single();
+        Assert.AreEqual(LogLevel.Warning, level);
+        StringAssert.Contains(message, definition.Id);
+        Assert.DoesNotContain("Protocol test failure", message);
+        Assert.DoesNotContain(definition.Endpoint, message);
+        Assert.IsNull(exception);
+    }
+
+    [TestMethod]
+    public async Task Probe_PropagatesCallerCancellationWithoutLoggingFailureAsync()
+    {
+        // Arrange
+        using WireServer server = new();
+        RecordingLogger<McpClientManager> logger = new();
+        McpClientManager manager = new(new ClientFactory(server), logger);
+        McpServerDefinition definition = CreateDefinition();
+        using CancellationTokenSource cancellation = new();
+        await cancellation.CancelAsync().ConfigureAwait(false);
+
+        // Act
+        Task ProbeAsync() => manager.TestServerAsync(definition, cancellation.Token);
+
+        // Assert
+        await Assert.ThrowsAsync<OperationCanceledException>(ProbeAsync).ConfigureAwait(false);
+        Assert.HasCount(0, logger.Entries);
     }
 
     [TestMethod]
@@ -186,6 +219,26 @@ public sealed class McpClientTests
     }
 
     private static McpServerDefinition CreateDefinition() => new("test", "Wire test", McpTransportType.Http, "http://localhost/mcp", true, DateTimeOffset.UtcNow);
+
+    internal sealed class RecordingLogger<TCategory> : ILogger<TCategory>
+    {
+        private readonly ConcurrentQueue<(LogLevel Level, string Message, Exception? Exception)> _entries = new();
+        private readonly TaskCompletionSource _firstEntry = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public (LogLevel Level, string Message, Exception? Exception)[] Entries => this._entries.ToArray();
+
+        public Task FirstEntry => this._firstEntry.Task;
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            this._entries.Enqueue((logLevel, formatter(state, exception), exception));
+            this._firstEntry.TrySetResult();
+        }
+    }
 
     private static Process? FindProcess(int id)
     {

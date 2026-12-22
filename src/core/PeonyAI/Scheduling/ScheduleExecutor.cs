@@ -1,5 +1,8 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
 namespace PeonyAI;
 
 /// <summary>
@@ -11,17 +14,36 @@ namespace PeonyAI;
 /// <param name="tasks">任务仓储。</param>
 /// <param name="schedules">定时计划仓储。</param>
 /// <param name="coordinator">任务执行与事件持久化协调器。</param>
+/// <param name="logger">记录无法启动的定时任务。</param>
 public sealed class ScheduleExecutor(
     IFolderRepository folders,
     AgentResolver agentResolver,
     IProfileRepository profileRepository,
     ITaskRepository tasks,
     IScheduleRepository schedules,
-    TaskExecutionCoordinator coordinator)
+    TaskExecutionCoordinator coordinator,
+    ILogger<ScheduleExecutor> logger)
 {
     private readonly ConcurrentDictionary<Guid, ScheduleRunRecord> _activeRuns = new();
 
-    /// <summary>列出当前宿主实际执行中的定时任务。</summary>
+    /// <summary>
+    /// 创建不输出运行日志的定时任务执行器。
+    /// </summary>
+    /// <param name="folders">文件夹仓储。</param>
+    /// <param name="agentResolver">业务智能体解析服务。</param>
+    /// <param name="profileRepository">用户身份仓储。</param>
+    /// <param name="tasks">任务仓储。</param>
+    /// <param name="schedules">定时计划仓储。</param>
+    /// <param name="coordinator">任务执行与事件持久化协调器。</param>
+    public ScheduleExecutor(IFolderRepository folders, AgentResolver agentResolver, IProfileRepository profileRepository,
+        ITaskRepository tasks, IScheduleRepository schedules, TaskExecutionCoordinator coordinator)
+        : this(folders, agentResolver, profileRepository, tasks, schedules, coordinator, NullLogger<ScheduleExecutor>.Instance)
+    {
+    }
+
+    /// <summary>
+    /// 列出当前宿主实际执行中的定时任务。
+    /// </summary>
     /// <returns>按开始时间倒序排序的执行记录。</returns>
     public IReadOnlyList<ScheduleRunRecord> ListActiveRuns() =>
         [.. this._activeRuns.Values.OrderByDescending(static run => run.ExecutedAt)];
@@ -31,7 +53,11 @@ public sealed class ScheduleExecutor(
     /// </summary>
     /// <param name="schedule">定时任务定义。</param>
     /// <param name="cancellationToken">取消令牌。</param>
-    /// <returns>落库的执行历史记录。</returns>
+    /// <returns>已保存的执行记录，包括未能启动的计划。</returns>
+    /// <remarks>
+    /// 目标目录或智能体不可用时，不创建任务，只保存失败记录。
+    /// 任务启动后，即使执行已取消，也会保存最终结果，供执行历史查询。
+    /// </remarks>
     public async Task<ScheduleRunRecord> ExecuteAsync(
         ScheduleDefinition schedule,
         CancellationToken cancellationToken = default)
@@ -41,9 +67,9 @@ public sealed class ScheduleExecutor(
         FolderInfo? folder = await folders.GetFolderAsync(schedule.FolderId, cancellationToken).ConfigureAwait(false);
         if (folder is null || !Directory.Exists(folder.Path))
         {
-            return await this.RecordResultAsync(
+            return await this.RecordStartFailureAsync(
                 schedule.Id,
-                "failed",
+                "folder_unavailable",
                 "Target folder does not exist.",
                 cancellationToken).ConfigureAwait(false);
         }
@@ -51,9 +77,9 @@ public sealed class ScheduleExecutor(
         (IAgentAdapter? adapter, string? defaultProviderId, string? defaultModelId) = await agentResolver.ResolveAsync(schedule.AgentId, cancellationToken).ConfigureAwait(false);
         if (adapter is null)
         {
-            return await this.RecordResultAsync(
+            return await this.RecordStartFailureAsync(
                 schedule.Id,
-                "failed",
+                "agent_unavailable",
                 $"Agent '{schedule.AgentId}' is not available.",
                 cancellationToken).ConfigureAwait(false);
         }
@@ -99,10 +125,13 @@ public sealed class ScheduleExecutor(
         }
     }
 
-    private Task<ScheduleRunRecord> RecordResultAsync(string scheduleId, string status, string summary, CancellationToken ct)
+    private async Task<ScheduleRunRecord> RecordStartFailureAsync(
+        string scheduleId, string reason, string summary, CancellationToken cancellationToken = default)
     {
-        ScheduleRunRecord run = new(NewRunId(), scheduleId, status, summary, DateTimeOffset.UtcNow);
-        return schedules.RecordScheduleRunAsync(run, summary, run.ExecutedAt, ct);
+        ScheduleRunRecord run = new(NewRunId(), scheduleId, "failed", summary, DateTimeOffset.UtcNow);
+        ScheduleRunRecord saved = await schedules.RecordScheduleRunAsync(run, summary, run.ExecutedAt, cancellationToken).ConfigureAwait(false);
+        logger.LogWarning("Schedule {ScheduleId} could not start: {Reason}.", scheduleId, reason);
+        return saved;
     }
 
     private static string NewRunId() => $"run-{Guid.CreateVersion7():N}";

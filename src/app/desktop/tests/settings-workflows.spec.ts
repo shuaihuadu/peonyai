@@ -168,6 +168,8 @@ test("editing a schedule keeps its identity and execution history", async () => 
         }];
         const writes: ScheduleDefinition[] = [];
         const runs: string[] = [];
+        let mcpProbeFails = false;
+        let modelProbeSucceeds = false;
         await page.route(`${hostUrl}/**`, async (route) => {
             const { pathname } = new URL(route.request().url());
             const method = route.request().method();
@@ -179,7 +181,18 @@ test("editing a schedule keeps its identity and execution history", async () => 
             if (pathname === "/api/profiles") body = [{ id: "profile", name: "Sample profile", role: "", tone: "concise", bio: "", isActive: true }];
             if (pathname === "/api/mcp") body = [{ id: "documents", name: "Documents", transportType: "Http", endpoint: "https://mcp.example", enabled: true, createdAt: timestamp }];
             if (pathname === "/api/mcp/documents/test" && method === "POST") {
-                body = { success: true, message: "Connected", toolNames: ["read_document"] };
+                body = mcpProbeFails
+                    ? { success: false, errorCode: "mcp.connection_timeout", message: "Host timeout message", toolNames: [] }
+                    : { success: true, message: "Connected", toolNames: ["read_document"] };
+            }
+            if (pathname === "/api/models/providers") {
+                body = [{ id: "sample-model", name: "Sample model", apiFormat: "OpenAIChatCompletions", endpointType: "OpenAI",
+                    authenticationMethod: "ApiKey", tenantId: null, clientId: null, baseUrl: null, defaultModel: "demo", enabled: true, updatedAt: timestamp }];
+            }
+            if (pathname === "/api/models/providers/sample-model/test" && method === "POST") {
+                body = modelProbeSucceeds
+                    ? { success: true, message: "Raw model reply" }
+                    : { success: false, errorCode: "model.connection_settings_missing", message: "Host settings message" };
             }
             if (pathname === "/api/schedules") {
                 body = schedules;
@@ -427,7 +440,12 @@ test("editing a schedule keeps its identity and execution history", async () => 
             await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
             await expect(page.getByLabel("服务名称")).toHaveValue("Sample MCP");
             await expect(page.getByText("已发现工具", { exact: true })).toBeVisible();
+            mcpProbeFails = true;
+            await page.getByRole("button", { name: "测试连接", exact: true }).click();
+            await expect(page.locator(".toast")).toHaveText("Documents: 连接失败。 连接测试超时。请确认服务已启动且可以访问。");
             await page.getByRole("button", { name: "切换为英语" }).click();
+            await page.getByRole("button", { name: "Test", exact: true }).click();
+            await expect(page.locator(".toast")).toHaveText("Documents: Connection failed. The connection test timed out. Check that the service is running and reachable.");
 
             await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
             expect(await pageFits()).toBe(true);
@@ -451,6 +469,16 @@ test("editing a schedule keeps its identity and execution history", async () => 
             await page.getByRole("button", { name: "File Safety", exact: true }).click();
             await expect(page.getByRole("heading", { name: "Back up files before changes" })).toBeVisible();
             expect(await pageFits()).toBe(true);
+            await page.getByRole("button", { name: "Models & Keys", exact: true }).click();
+            await page.getByRole("button", { name: "Test", exact: true }).click();
+            await expect(page.locator(".toast")).toHaveText("Connection failed: A required model setting or credential is missing.");
+            await page.getByRole("button", { name: "Switch to Simplified Chinese" }).click();
+            await page.getByRole("button", { name: "测试连接", exact: true }).click();
+            await expect(page.locator(".toast")).toHaveText("连接失败: 缺少必填的模型设置或凭据。");
+            modelProbeSucceeds = true;
+            await page.getByRole("button", { name: "测试连接", exact: true }).click();
+            await expect(page.locator(".toast")).toHaveText("连接成功: Raw model reply");
+            await page.getByRole("button", { name: "切换为英语" }).click();
             await page.getByRole("button", { name: "Home", exact: true }).click();
             await expect(page.getByPlaceholder("Tell Peony what you'd like to get done...")).toBeVisible();
             await page.getByRole("button", { name: "Switch to Simplified Chinese" }).click();

@@ -23,16 +23,19 @@ public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders
     /// <inheritdoc cref="ITaskRepository.GetTaskAsync" />
     public Task<TaskRecord?> GetAsync(Guid id, CancellationToken ct) => tasks.GetTaskAsync(id, ct);
 
-    /// <summary>创建任务并启动执行。</summary>
+    /// <summary>
+    /// 创建任务并在后台启动执行。
+    /// </summary>
     /// <param name="folderId">目录标识。</param>
     /// <param name="prompt">任务需求。</param>
-    /// <param name="agentId">智能体标识。</param>
+    /// <param name="agentId">智能体标识；为空或仅含空白时使用 Peony Agent。</param>
     /// <param name="executionMode">协作模式。</param>
-    /// <param name="modelProviderId">模型提供方。</param>
-    /// <param name="modelId">模型标识。</param>
-    /// <param name="contextFiles">上下文文件。</param>
+    /// <param name="modelProviderId">模型提供方标识；为 <see langword="null"/> 时使用智能体的默认设置。</param>
+    /// <param name="modelId">模型标识；为 <see langword="null"/> 时使用智能体的默认设置。</param>
+    /// <param name="contextFiles">附加给智能体的上下文文件；为 <see langword="null"/> 时不附加文件。</param>
     /// <param name="ct">取消令牌。</param>
-    /// <returns>新任务或缺失资源信息。</returns>
+    /// <returns>已创建的任务，不代表执行成功；找不到目录记录时返回缺失信息，不创建任务。</returns>
+    /// <remarks>先保存任务，再准备执行。准备失败时，已保存的任务不会撤销。</remarks>
     public async Task<OperationResult<TaskRecord>> CreateAsync(
         Guid folderId, string prompt, string? agentId, AgentExecutionMode executionMode,
         string? modelProviderId, string? modelId, IReadOnlyList<string>? contextFiles, CancellationToken ct)
@@ -125,12 +128,18 @@ public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders
             .ToArray();
     }
 
-    /// <summary>在任务绑定的文件夹中解析成果并按需读取预览。</summary>
+    /// <summary>
+    /// 在任务关联的目录中查找成果文件，并按需读取预览。
+    /// </summary>
     /// <param name="id">任务标识。</param>
     /// <param name="artifactId">已记录的成果标识。</param>
-    /// <param name="preview">是否读取预览内容。</param>
+    /// <param name="preview">是否读取预览；为 <see langword="false"/> 时只返回符合访问条件的文件路径。</param>
     /// <param name="ct">取消令牌。</param>
-    /// <returns>可用文件及预览，或空引用。</returns>
+    /// <returns>文件路径和可用的预览；找不到文件、路径不允许访问或读取文件失败时返回 <see langword="null"/>。</returns>
+    /// <remarks>
+    /// 不跟随目录内的符号链接。只预览不超过 128 KiB 的 Markdown、纯文本和 CSV 文件，其他文件只返回路径。
+    /// CSV 最多预览 100 行；预览时遇到无法解析的行，则改为返回原始文本。
+    /// </remarks>
     public async Task<TaskArtifactContent?> GetArtifactContentAsync(Guid id, string artifactId, bool preview, CancellationToken ct)
     {
         ArtifactInfo? artifact = (await this.ListArtifactsAsync(id, ct).ConfigureAwait(false))?.LastOrDefault(item => item.Id == artifactId);

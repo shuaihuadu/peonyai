@@ -10,6 +10,8 @@ using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using PeonyAI.Api.Extensions;
 using PeonyAI.Persistence.EntityFrameworkCore;
 using PeonyAI.Persistence.EntityFrameworkCore.PostgreSql;
@@ -47,6 +49,44 @@ public sealed class EntityFrameworkRepositoryTests
         {
             Directory.Delete(this._directory, recursive: true);
         }
+    }
+
+    [TestMethod]
+    [DataRow("[")]
+    [DataRow("[]")]
+    [DataRow("null")]
+    [DataRow("{\"folderId\":123,\"path\":true}")]
+    public async Task DefaultWorkspace_ReturnsNullForUnreadableSettingsAsync(string raw)
+    {
+        // Arrange
+        IAppSettingsStore settings = this._provider.GetRequiredService<IAppSettingsStore>();
+        IFolderRepository folders = this._provider.GetRequiredService<IFolderRepository>();
+        using WorkspaceService service = new(this._provider.GetRequiredService<IProfileRepository>(), folders, settings);
+        await settings.SetSettingAsync("default_workspace", raw).ConfigureAwait(false);
+
+        // Act
+        FolderInfo? folder = await service.GetDefaultWorkspaceAsync(CancellationToken.None).ConfigureAwait(false);
+
+        // Assert
+        Assert.IsNull(folder);
+    }
+
+    [TestMethod]
+    public async Task DefaultWorkspace_RegistersValidPathWhenFolderIdIsUnreadableAsync()
+    {
+        // Arrange
+        IAppSettingsStore settings = this._provider.GetRequiredService<IAppSettingsStore>();
+        IFolderRepository folders = this._provider.GetRequiredService<IFolderRepository>();
+        using WorkspaceService service = new(this._provider.GetRequiredService<IProfileRepository>(), folders, settings);
+        await settings.SetSettingAsync("default_workspace", JsonSerializer.Serialize(new { folderId = 123, path = this._directory })).ConfigureAwait(false);
+
+        // Act
+        FolderInfo? folder = await service.GetDefaultWorkspaceAsync(CancellationToken.None).ConfigureAwait(false);
+
+        // Assert
+        Assert.IsNotNull(folder);
+        Assert.AreEqual(this._directory, folder.Path);
+        Assert.AreEqual(folder, await folders.GetFolderAsync(folder.Id).ConfigureAwait(false));
     }
 
     [TestMethod]
@@ -660,6 +700,48 @@ public sealed class EntityFrameworkRepositoryTests
     }
 
     [TestMethod]
+    [DataRow("deleted")]
+    [DataRow("missing")]
+    [DataRow("cancelled")]
+    public async Task ModelProviderDelete_ClearsRuntimeCredentialOnlyAfterDeletionAsync(string outcome)
+    {
+        // Arrange
+        const string ProviderId = "provider-delete";
+        IModelProviderRepository repository = this._provider.GetRequiredService<IModelProviderRepository>();
+        if (outcome != "missing")
+        {
+            await repository.UpsertModelProviderAsync(new(ProviderId, "Provider", ModelApiFormat.OpenAIChatCompletions,
+                "https://example.com", "model", true, DateTimeOffset.UtcNow)).ConfigureAwait(false);
+        }
+
+        InMemoryModelSecretStore secrets = new();
+        secrets.SetSecret(ProviderId, "fixture-secret");
+        ModelProviderService service = new(repository, secrets, new(new(secrets, []), []));
+        using CancellationTokenSource cancellation = new();
+        if (outcome == "cancelled")
+        {
+            cancellation.Cancel();
+        }
+
+        // Act
+        Task<bool> deletion = service.DeleteAsync(ProviderId, cancellation.Token);
+
+        // Assert
+        if (outcome == "cancelled")
+        {
+            await Assert.ThrowsAsync<OperationCanceledException>(() => deletion).ConfigureAwait(false);
+        }
+        else
+        {
+            Assert.AreEqual(outcome == "deleted", await deletion.ConfigureAwait(false));
+        }
+
+        Assert.AreEqual(outcome != "deleted", secrets.HasSecret(ProviderId));
+        IReadOnlyList<ModelProviderConfig> providers = await repository.ListModelProvidersAsync().ConfigureAwait(false);
+        Assert.AreEqual(outcome == "cancelled", providers.Any(provider => provider.Id == ProviderId));
+    }
+
+    [TestMethod]
     public async Task ProvidersAgentsMcpAndSchedules_RoundTripAndDeleteAsync()
     {
         // Arrange
@@ -715,18 +797,75 @@ public sealed class EntityFrameworkRepositoryTests
     }
 
     [TestMethod]
+    public async Task ConfigurationServices_LogSavedAndDeletedConfigurationsWithoutContentsAsync()
+    {
+        // Arrange
+        const string Endpoint = "https://example.test/mcp";
+        const string Prompt = "Test schedule prompt";
+        using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
+        ServiceCollection services = new();
+        services.AddPeonyAISqliteStorage(this._databasePath);
+        services.AddPeonyAICoreServices(new HostRuntimeEndpoint("http://localhost", null), Path.Combine(this._directory, "checkpoints"));
+        McpClientTests.RecordingLogger<McpService> mcpLogger = new();
+        McpClientTests.RecordingLogger<ScheduleService> scheduleLogger = new();
+        services.AddSingleton<ILogger<McpService>>(mcpLogger);
+        services.AddSingleton<ILogger<ScheduleService>>(scheduleLogger);
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        FolderInfo folder = await provider.GetRequiredService<IFolderRepository>().UpsertFolderAsync(this._directory, "Schedule workspace").ConfigureAwait(false);
+        McpService mcp = provider.GetRequiredService<McpService>();
+        ScheduleService schedules = provider.GetRequiredService<ScheduleService>();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+
+        // Act
+        McpServerDefinition server = await mcp.SaveAsync(new("", "Test MCP", McpTransportType.Http, Endpoint, false, now), deadline.Token).ConfigureAwait(false);
+        ScheduleDefinition schedule = await schedules.SaveAsync(new("", "Test schedule", new(ScheduleTriggerKind.Daily, new TimeOnly(12, 0)),
+            "peony-agent", folder.Id, Prompt, false, null, now, "UTC"), deadline.Token).ConfigureAwait(false);
+        bool serverDeleted = await mcp.DeleteAsync(server.Id, deadline.Token).ConfigureAwait(false);
+        bool scheduleDeleted = await schedules.DeleteAsync(schedule.Id, deadline.Token).ConfigureAwait(false);
+        bool missingServerDeleted = await mcp.DeleteAsync(server.Id, deadline.Token).ConfigureAwait(false);
+        bool missingScheduleDeleted = await schedules.DeleteAsync(schedule.Id, deadline.Token).ConfigureAwait(false);
+
+        // Assert
+        Assert.IsTrue(serverDeleted);
+        Assert.IsTrue(scheduleDeleted);
+        Assert.IsFalse(missingServerDeleted);
+        Assert.IsFalse(missingScheduleDeleted);
+        AssertConfigurationLogs(mcpLogger.Entries, server.Id, Endpoint);
+        AssertConfigurationLogs(scheduleLogger.Entries, schedule.Id, Prompt);
+    }
+
+    private static void AssertConfigurationLogs((LogLevel Level, string Message, Exception? Exception)[] entries, string id, string privateContent)
+    {
+        Assert.HasCount(2, entries);
+        StringAssert.Contains(entries[0].Message, "saved");
+        StringAssert.Contains(entries[1].Message, "deleted");
+        foreach ((LogLevel level, string message, Exception? exception) in entries)
+        {
+            Assert.AreEqual(LogLevel.Information, level);
+            StringAssert.Contains(message, id);
+            Assert.DoesNotContain(privateContent, message);
+            Assert.IsNull(exception);
+        }
+    }
+
+    [TestMethod]
     [DataRow(false, "success")]
     [DataRow(true, "success")]
     [DataRow(false, "failed")]
     [DataRow(false, "cancelled")]
-    public async Task ScheduleRun_TracksActivityAndPersistsTaskEventsAsync(bool timed, string expectedStatus)
+    [DataRow(false, "dependency_interrupted")]
+    public async Task ScheduleRun_TracksActivityAndPersistsTaskEventsAsync(bool timed, string outcome)
     {
         // Arrange
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
         ServiceCollection services = new();
         services.AddPeonyAISqliteStorage(this._databasePath);
         services.AddPeonyAICoreServices(new HostRuntimeEndpoint("http://localhost", null), Path.Combine(this._directory, "checkpoints"));
-        GatedScheduleAgent adapter = new(expectedStatus == "failed");
+        bool dependencyInterrupted = outcome == "dependency_interrupted";
+        string expectedStatus = dependencyInterrupted ? "failed" : outcome;
+        GatedScheduleAgent adapter = new(outcome == "failed", dependencyInterrupted);
+        McpClientTests.RecordingLogger<TaskExecutionCoordinator> logger = new();
+        services.AddSingleton<ILogger<TaskExecutionCoordinator>>(logger);
         services.AddSingleton<IAgentAdapter>(adapter);
         await using ServiceProvider provider = services.BuildServiceProvider();
         ScheduleService service = provider.GetRequiredService<ScheduleService>();
@@ -780,13 +919,34 @@ public sealed class EntityFrameworkRepositoryTests
         Assert.AreEqual(active.Id, completed.Id);
         Assert.AreEqual(request.TaskId, completed.TaskId);
         Assert.AreEqual(expectedStatus, completed.Status);
-        Assert.AreEqual(expectedStatus switch
+        Assert.AreEqual(outcome switch
         {
             "success" => "Full scheduled response",
             "failed" => "Report failed.",
+            "dependency_interrupted" => "An agent dependency interrupted the operation.",
             _ => "Task execution was cancelled.",
         }, completed.Summary);
+        if (expectedStatus == "failed")
+        {
+            (LogLevel level, string message, Exception? exception) = logger.Entries.Single();
+            Assert.AreEqual(dependencyInterrupted ? LogLevel.Error : LogLevel.Warning, level);
+            StringAssert.Contains(message, request.TaskId.ToString());
+            Assert.DoesNotContain(completed.Summary, message);
+            Assert.IsNull(exception);
+        }
+        else
+        {
+            Assert.HasCount(0, logger.Entries);
+        }
+
         IReadOnlyList<TaskEventRecord> events = await this._provider.GetRequiredService<ITaskEventStore>().ListTaskEventsAsync(request.TaskId).ConfigureAwait(false);
+        if (dependencyInterrupted)
+        {
+            string payload = events.Single(item => item.EventType == nameof(RunFailedEvent)).PayloadJson;
+            StringAssert.Contains(payload, "dependency_interrupted");
+            Assert.DoesNotContain("Test dependency interrupted", payload);
+        }
+
         StringAssert.Contains(events.Single(item => item.EventType == "UserMessageEvent").PayloadJson, schedule.Prompt);
         StringAssert.Contains(events.Single(item => item.EventType == nameof(TextDeltaEvent)).PayloadJson, "Full scheduled response");
         IReadOnlyList<ArtifactInfo>? artifacts = await provider.GetRequiredService<TaskService>().ListArtifactsAsync(request.TaskId, deadline.Token).ConfigureAwait(false);
@@ -795,7 +955,49 @@ public sealed class EntityFrameworkRepositoryTests
         Assert.AreEqual(expectedStatus == "success" ? "completed" : expectedStatus, task?.Status);
     }
 
-    private sealed class GatedScheduleAgent(bool fail) : IAgentAdapter
+    [TestMethod]
+    public async Task ScheduleRunner_LogsBackgroundFailureWhenHistoryCannotBeSavedAsync()
+    {
+        // Arrange
+        using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
+        ServiceCollection services = new();
+        services.AddPeonyAISqliteStorage(this._databasePath);
+        services.AddPeonyAICoreServices(new HostRuntimeEndpoint("http://localhost", null), Path.Combine(this._directory, "checkpoints"));
+        GatedScheduleAgent adapter = new(fail: false);
+        adapter.Finish.SetResult();
+        McpClientTests.RecordingLogger<ScheduleRunnerService> logger = new();
+        services.AddSingleton<IAgentAdapter>(adapter);
+        services.AddSingleton<ILogger<ScheduleRunnerService>>(logger);
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        ScheduleRunnerService runner = provider.GetServices<IHostedService>().OfType<ScheduleRunnerService>().Single();
+        FolderInfo folder = await provider.GetRequiredService<IFolderRepository>().UpsertFolderAsync(this._directory, "Schedule workspace").ConfigureAwait(false);
+        DateTimeOffset due = new(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
+        ScheduleDefinition schedule = await provider.GetRequiredService<ScheduleService>().SaveAsync(
+            new("review", "Review", new(ScheduleTriggerKind.Daily, new TimeOnly(12, 0)), adapter.Descriptor.Id, folder.Id,
+                "Create the report", true, null, due, "UTC"), deadline.Token).ConfigureAwait(false);
+        await using (SqliteConnection connection = new(new SqliteConnectionStringBuilder { DataSource = this._databasePath }.ToString()))
+        {
+            await connection.OpenAsync(deadline.Token).ConfigureAwait(false);
+            await using SqliteCommand command = connection.CreateCommand();
+            command.CommandText = "CREATE TRIGGER reject_run BEFORE INSERT ON schedule_runs BEGIN SELECT RAISE(ABORT, 'Test history write failure'); END;";
+            await command.ExecuteNonQueryAsync(deadline.Token).ConfigureAwait(false);
+        }
+
+        // Act
+        IReadOnlyList<string> triggered = await runner.TickAsync(due, deadline.Token).ConfigureAwait(false);
+        await logger.FirstEntry.WaitAsync(deadline.Token).ConfigureAwait(false);
+
+        // Assert
+        Assert.AreEqual(schedule.Id, triggered.Single());
+        (LogLevel level, string message, Exception? exception) = logger.Entries.Single();
+        Assert.AreEqual(LogLevel.Error, level);
+        StringAssert.Contains(message, schedule.Id);
+        StringAssert.Contains(message, nameof(DbUpdateException));
+        Assert.DoesNotContain("Test history write failure", message);
+        Assert.IsNull(exception);
+    }
+
+    private sealed class GatedScheduleAgent(bool fail, bool interrupt = false) : IAgentAdapter
     {
         public AgentDescriptor Descriptor { get; } = new("schedule-test", "Schedule test", "", AgentOrigin.External, "#000000", new(true, false, false, false));
         public TaskCompletionSource<AgentRunRequest> Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -810,6 +1012,11 @@ public sealed class EntityFrameworkRepositoryTests
             yield return new ArtifactProducedEvent(new("report", "Report", "report.md", ArtifactType.Markdown));
             this.Started.TrySetResult(request);
             await this.Finish.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            if (interrupt)
+            {
+                throw new OperationCanceledException("Test dependency interrupted");
+            }
+
             if (fail)
             {
                 yield return new RunFailedEvent("report_failed", "Report failed.");

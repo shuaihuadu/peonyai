@@ -13,6 +13,7 @@ public interface IApprovalBroker
     /// <param name="request">确认请求详情。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>用户的确认决策。</returns>
+    /// <remarks>取消时停止等待，之后不能再为该请求提交决定。</remarks>
     Task<ApprovalDecision> RequestApprovalAsync(ApprovalRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -20,6 +21,6 @@ public interface IApprovalBroker
     /// </summary>
     /// <param name="approvalId">审批唯一标识。</param>
     /// <param name="decision">用户决策结果。</param>
-    /// <returns>如果找到对应挂起请求并成功唤醒，返回 <see langword="true"/>；否则返回 <see langword="false"/>。</returns>
+    /// <returns>决定已被接受时返回 <see langword="true"/>；请求不存在、已处理或已取消时返回 <see langword="false"/>。</returns>
     bool SubmitDecision(Guid approvalId, ApprovalDecision decision);
 }

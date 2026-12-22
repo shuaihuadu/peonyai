@@ -452,9 +452,13 @@ public sealed class AcpAgentAdapter : IAgentAdapter
                 }
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             writer.TryWrite(new RunFailedEvent("cancelled", "ACP execution was cancelled."));
+        }
+        catch (OperationCanceledException)
+        {
+            writer.TryWrite(new RunFailedEvent("dependency_interrupted", "An ACP dependency interrupted the operation."));
         }
         catch (Exception ex)
         {

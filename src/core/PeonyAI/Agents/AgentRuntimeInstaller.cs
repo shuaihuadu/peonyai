@@ -1,5 +1,8 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
 namespace PeonyAI;
 
 /// <summary>
@@ -11,13 +14,15 @@ namespace PeonyAI;
 /// <param name="processRunner">可选的外部进程运行器。</param>
 /// <param name="descriptors">可选的运行时安装包描述符集合（由各外部适配器插件自注册）。</param>
 /// <param name="strategies">可选的安装策略集合。</param>
+/// <param name="logger">记录安装结果和设置读取故障；为空时不输出日志。</param>
 public sealed partial class AgentRuntimeInstaller(
     RuntimeEnvironmentService? runtimeEnvironmentService = null,
     IHttpClientFactory? httpClientFactory = null,
     IAppSettingsStore? store = null,
     IExternalProcessRunner? processRunner = null,
     IEnumerable<IntegratedAgentPackageDescriptor>? descriptors = null,
-    IEnumerable<IIntegratedAgentInstaller>? strategies = null)
+    IEnumerable<IIntegratedAgentInstaller>? strategies = null,
+    ILogger<AgentRuntimeInstaller>? logger = null)
 {
     private const string PreferredExecutablesSettingsKey = "preferred_agent_executables";
     private static readonly TimeSpan registryCacheTtl = TimeSpan.FromMinutes(10);
@@ -41,6 +46,23 @@ public sealed partial class AgentRuntimeInstaller(
         httpClientFactory,
         strategies);
     private readonly ConcurrentDictionary<string, (string Version, DateTimeOffset FetchedAt)> _latestVersionCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ILogger<AgentRuntimeInstaller> _logger = logger ?? NullLogger<AgentRuntimeInstaller>.Instance;
+
+    /// <summary>
+    /// 创建不输出运行日志的外部智能体运行时安装器。
+    /// </summary>
+    /// <param name="runtimeEnvironmentService">本机运行环境解析服务；为空时不读取用户自定义路径。</param>
+    /// <param name="httpClientFactory">HTTP 客户端工厂；为空时由安装策略创建客户端。</param>
+    /// <param name="store">设置存储；为空时不保存首选执行路径。</param>
+    /// <param name="processRunner">外部进程运行器；为空时使用默认运行器。</param>
+    /// <param name="descriptors">附加的运行时安装描述；为空时只使用内置描述。</param>
+    /// <param name="strategies">附加的安装策略；为空时只使用内置策略。</param>
+    public AgentRuntimeInstaller(RuntimeEnvironmentService? runtimeEnvironmentService, IHttpClientFactory? httpClientFactory,
+        IAppSettingsStore? store, IExternalProcessRunner? processRunner, IEnumerable<IntegratedAgentPackageDescriptor>? descriptors,
+        IEnumerable<IIntegratedAgentInstaller>? strategies)
+        : this(runtimeEnvironmentService, httpClientFactory, store, processRunner, descriptors, strategies, logger: null)
+    {
+    }
 
     /// <summary>
     /// 在宿主启动时从本地存储加载已记录的外部智能体首选可执行文件路径，防止被 PATH 中靠前的旧副本遮蔽。
@@ -78,9 +100,9 @@ public sealed partial class AgentRuntimeInstaller(
                 }
             }
         }
-        catch (JsonException)
+        catch (JsonException exception)
         {
-            // Ignore malformed persisted executable map.
+            this._logger.LogWarning("Preferred agent executable settings could not be read: {ErrorType}.", exception.GetType().Name);
         }
     }
 
@@ -88,7 +110,7 @@ public sealed partial class AgentRuntimeInstaller(
     /// 查询指定外部智能体是否支持通过内置包管理器一键安装最新版。
     /// </summary>
     /// <param name="agentId">智能体标识。</param>
-    /// <param name="packageName">对应的 npm 包名。</param>
+    /// <param name="packageName">对应的 npm 包名；不支持 npm 安装时为空字符串。</param>
     /// <returns>支持一键安装时返回 <see langword="true"/>。</returns>
     public static bool TryGetNpmPackage(string agentId, out string packageName)
     {
@@ -112,7 +134,8 @@ public sealed partial class AgentRuntimeInstaller(
     /// </summary>
     /// <param name="agentId">智能体标识。</param>
     /// <param name="cancellationToken">取消令牌。</param>
-    /// <returns>安装结果。</returns>
+    /// <returns>安装结果；内置运行时无需安装，返回成功；需要手工安装或不支持自动安装时返回失败和提示。</returns>
+    /// <remarks>安装成功后清除版本查询缓存；若安装策略返回了可执行文件路径，则将它设为首选路径。</remarks>
     public async Task<IntegratedAgentInstallResult> InstallLatestAsync(string agentId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(agentId);
@@ -150,6 +173,12 @@ public sealed partial class AgentRuntimeInstaller(
             {
                 await this.PinPreferredExecutableAsync(descriptor.ExecutableName, installedBinary, cancellationToken).ConfigureAwait(false);
             }
+
+            this._logger.LogInformation("Runtime installation for agent {AgentId} succeeded.", normalized);
+        }
+        else
+        {
+            this._logger.LogWarning("Runtime installation for agent {AgentId} failed.", normalized);
         }
 
         return result;

@@ -124,9 +124,13 @@ public sealed class PeonyAgentAdapter(
 
                     eventChannel.Writer.TryWrite(new RunCompletedEvent("Completed"));
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException) when (runToken.IsCancellationRequested)
                 {
                     eventChannel.Writer.TryWrite(new RunFailedEvent("cancelled", "Task execution was cancelled."));
+                }
+                catch (OperationCanceledException)
+                {
+                    eventChannel.Writer.TryWrite(new RunFailedEvent("dependency_interrupted", "An agent dependency interrupted the operation."));
                 }
                 catch (Exception ex)
                 {

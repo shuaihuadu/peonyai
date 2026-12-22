@@ -208,9 +208,13 @@ export interface SkillDescriptor {
     enabled: boolean;
 }
 
-export interface McpTestResult {
+interface ConnectionTestResult {
     success: boolean;
     message: string;
+    errorCode?: string;
+}
+
+export interface McpTestResult extends ConnectionTestResult {
     toolNames: string[];
 }
 
@@ -407,7 +411,7 @@ export const hostClient = {
             },
         ),
     testModelProvider: (id: string) =>
-        requestJson<{ success: boolean; message: string }>(
+        requestJson<ConnectionTestResult>(
             `/api/models/providers/${encodeURIComponent(id)}/test`,
             { method: "POST" },
         ),

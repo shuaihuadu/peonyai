@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AgentIcon } from "../components/agent-icon";
-import { resources } from "../shared/i18n/resources";
+import { connectionTestFailureDetail, resources } from "../shared/i18n/resources";
 import { viewCopy } from "../shared/i18n/view-copy";
 import {
     hostClient,
@@ -1884,9 +1884,10 @@ export function SettingsView({ service }: { service: LocalService }) {
                                                             await hostClient.testModelProvider(
                                                                 p.id,
                                                             );
-                                                        showToast(
-                                                            `${res.success ? t.models.testSuccess : t.models.testFailure}: ${res.message}`,
-                                                        );
+                                                            const messages = resources[useAppStore.getState().locale].models;
+                                                            showToast(res.success
+                                                                ? `${messages.testSuccess}: ${res.message}`
+                                                                : `${messages.testFailure}: ${connectionTestFailureDetail(messages.testFailureDetails, res.errorCode)}`);
                                                     } catch (error) {
                                                         showToast(
                                                             error instanceof
@@ -1911,6 +1912,9 @@ export function SettingsView({ service }: { service: LocalService }) {
                                                 className="btn-ghost-danger"
                                                 type="button"
                                                 onClick={async () => {
+                                                    await hostClient.deleteModelProvider(
+                                                        p.id,
+                                                    );
                                                     if (
                                                         window.peonyai
                                                             ?.deleteSecret
@@ -1919,9 +1923,6 @@ export function SettingsView({ service }: { service: LocalService }) {
                                                             `model:${p.id}`,
                                                         );
                                                     }
-                                                    await hostClient.deleteModelProvider(
-                                                        p.id,
-                                                    );
                                                     await queryClient.invalidateQueries(
                                                         {
                                                             queryKey: [

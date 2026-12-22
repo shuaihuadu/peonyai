@@ -2,14 +2,17 @@
 
 namespace PeonyAI;
 
-/// <summary>定义定时任务何时执行。</summary>
+/// <summary>
+/// 定义定时任务何时执行。
+/// </summary>
 /// <param name="Kind">触发方式。</param>
-/// <param name="Time">日历规则的本地执行时间。</param>
-/// <param name="Date">一次性规则的本地执行日期。</param>
-/// <param name="Weekdays">每周规则选中的星期。</param>
-/// <param name="DayOfMonth">每月规则的执行日期。</param>
-/// <param name="StartAt">间隔规则的起算时刻。</param>
-/// <param name="IntervalMinutes">间隔规则的分钟数。</param>
+/// <param name="Time">日历规则必填的本地时间，精确到分钟；间隔规则留空。</param>
+/// <param name="Date">仅一次性规则填写的本地日期。</param>
+/// <param name="Weekdays">仅每周规则填写，至少选一个星期几，且不能重复。</param>
+/// <param name="DayOfMonth">仅每月规则填写，取 1 至 31。</param>
+/// <param name="StartAt">仅间隔规则填写的起算时刻，精确到分钟。</param>
+/// <param name="IntervalMinutes">仅间隔规则填写的分钟数，必须大于 0。</param>
+/// <remarks>保存计划时，与所选规则无关的字段必须留空。</remarks>
 public sealed record ScheduleTrigger(
     ScheduleTriggerKind Kind,
     TimeOnly? Time = null,

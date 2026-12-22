@@ -1,5 +1,7 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Client;
 
 namespace PeonyAI;
@@ -8,14 +10,25 @@ namespace PeonyAI;
 /// 负责测试本机 Stdio 或远程 HTTP MCP 服务的连通性并探测其公开的工具列表。
 /// </summary>
 /// <param name="httpClientFactory">HTTP 客户端工厂。</param>
-public sealed class McpClientManager(IHttpClientFactory httpClientFactory)
+/// <param name="logger">记录 MCP 连接测试的故障。</param>
+public sealed class McpClientManager(IHttpClientFactory httpClientFactory, ILogger<McpClientManager> logger)
 {
     /// <summary>
-    /// 对指定 MCP 服务执行一次握手与 `tools/list` 探测。
+    /// 创建不输出运行日志的 MCP 客户端管理器。
+    /// </summary>
+    /// <param name="httpClientFactory">HTTP 客户端工厂。</param>
+    public McpClientManager(IHttpClientFactory httpClientFactory)
+        : this(httpClientFactory, NullLogger<McpClientManager>.Instance)
+    {
+    }
+
+    /// <summary>
+    /// 测试指定 MCP 服务能否连接，并读取它公开的工具列表。
     /// </summary>
     /// <param name="server">MCP 服务定义。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>连通性测试与探测到的工具列表。</returns>
+    /// <remarks>连接或读取工具列表失败时返回可公开的提示，不透传服务端错误正文。测试限时 15 秒；调用方取消时不返回测试结果。</remarks>
     public async Task<McpTestResult> TestServerAsync(
         McpServerDefinition server,
         CancellationToken cancellationToken = default)
@@ -32,7 +45,16 @@ public sealed class McpClientManager(IHttpClientFactory httpClientFactory)
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
-            return new(false, exception.Message, []);
+            bool timedOut = timeoutCts.IsCancellationRequested;
+            logger.LogWarning("MCP connection test failed for server {ServerId}: {ErrorType}; timed out: {TimedOut}.",
+                server.Id, exception.GetType().Name, timedOut);
+            string message = timedOut
+                ? "The MCP connection test timed out. Check that the service is running and reachable."
+                : "Could not connect to the MCP service or list its tools. Check the service settings and try again.";
+            return new(false, message, [])
+            {
+                ErrorCode = timedOut ? "mcp.connection_timeout" : "mcp.connection_failed",
+            };
         }
     }
 

@@ -404,6 +404,7 @@ test("model providers and default agent save, edit and reload through real Elect
             ["OpenAIResponses", "Azure", "AzureCli"],
             ["OpenAIChatCompletions", "Azure", "ClientSecret"],
         ];
+        const providerIds = new Map<string, string>();
         for (const [apiFormat, endpointType, authenticationMethod] of cases) {
             const name = `${apiFormat}-${endpointType}-${authenticationMethod}`;
             const deployment =
@@ -469,6 +470,7 @@ test("model providers and default agent save, edit and reload through real Elect
             const createdResponse = await creation;
             expect(createdResponse.status()).toBe(200);
             const provider = await createdResponse.json();
+            providerIds.set(name, provider.id);
             expect(provider).toMatchObject({
                 name,
                 apiFormat,
@@ -633,6 +635,39 @@ test("model providers and default agent save, edit and reload through real Elect
         );
         expect(Object.keys(JSON.parse(encrypted))).toHaveLength(5);
         expect(encrypted).not.toContain(secret);
+
+        for (const [name, missing] of [
+            ["OpenAIResponses-OpenAI-ApiKey", true],
+            ["AnthropicMessages-Anthropic-ApiKey", false],
+        ] as const) {
+            const id = providerIds.get(name)!;
+            const url = `${baseUrl}/api/models/providers/${encodeURIComponent(id)}`;
+            if (missing) {
+                const removedOutsideRenderer = await fetch(url, {
+                    method: "DELETE",
+                    headers: { "X-PeonyAI-Token": token },
+                });
+                expect(removedOutsideRenderer.status).toBe(204);
+            }
+
+            const row = page.locator(".pref-row").filter({
+                has: page.getByRole("heading", {
+                    name: `${name} · updated-deployment`,
+                    exact: true,
+                }),
+            });
+            const deletion = page.waitForResponse(
+                (response) => response.url() === url && response.request().method() === "DELETE",
+            );
+            await row.getByRole("button", { name: "删除", exact: true }).click();
+            expect((await deletion).status()).toBe(missing ? 404 : 204);
+            await expect(row).toHaveCount(missing ? 1 : 0);
+            const hasSecret = await page.evaluate(async (providerId) => {
+                const stored = await window.peonyai!.loadAllSecrets();
+                return Object.hasOwn(stored, `model:${providerId}`);
+            }, id);
+            expect(hasSecret).toBe(missing);
+        }
     } finally {
         await application?.close();
         if (host.exitCode === null) {

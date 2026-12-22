@@ -528,7 +528,9 @@ public sealed class WebApiIntegrationTests
         Assert.AreEqual(clientSecret.AuthenticationMethod, reloaded.AuthenticationMethod);
         Assert.AreEqual(clientSecret.TenantId, reloaded.TenantId);
         Assert.AreEqual(clientSecret.ClientId, reloaded.ClientId);
+        Assert.AreEqual(HttpStatusCode.OK, missingSecret.StatusCode);
         Assert.IsFalse(connection.RootElement.GetProperty("success").GetBoolean());
+        Assert.AreEqual("model.connection_settings_missing", connection.RootElement.GetProperty("errorCode").GetString());
         StringAssert.Contains(connection.RootElement.GetProperty("message").GetString()!, "required");
         Assert.AreEqual(HttpStatusCode.OK, cli.StatusCode);
     }

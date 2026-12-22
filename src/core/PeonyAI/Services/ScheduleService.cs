@@ -1,19 +1,38 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
 namespace PeonyAI;
 
-/// <summary>定时任务配置与手动执行服务。</summary>
+/// <summary>
+/// 管理定时计划并支持手动执行。
+/// </summary>
 /// <param name="store">定时任务仓储。</param>
 /// <param name="executor">计划执行器。</param>
-public sealed class ScheduleService(IScheduleRepository store, ScheduleExecutor executor)
+/// <param name="logger">记录计划配置变更。</param>
+public sealed class ScheduleService(IScheduleRepository store, ScheduleExecutor executor, ILogger<ScheduleService> logger)
 {
+    /// <summary>
+    /// 创建不输出运行日志的定时计划服务。
+    /// </summary>
+    /// <param name="store">定时任务仓储。</param>
+    /// <param name="executor">计划执行器。</param>
+    public ScheduleService(IScheduleRepository store, ScheduleExecutor executor)
+        : this(store, executor, NullLogger<ScheduleService>.Instance)
+    {
+    }
+
     /// <inheritdoc cref="IScheduleRepository.ListSchedulesAsync" />
     public Task<IReadOnlyList<ScheduleDefinition>> ListAsync(CancellationToken ct) => store.ListSchedulesAsync(ct);
 
-    /// <summary>创建或保存定时任务。</summary>
+    /// <summary>
+    /// 校验并保存定时计划。
+    /// </summary>
     /// <param name="schedule">计划配置。</param>
     /// <param name="ct">取消令牌。</param>
     /// <returns>保存后的配置。</returns>
+    /// <remarks>没有提供时区时使用本机时区。无法识别的时区和无效的触发规则不会保存。</remarks>
     public Task<ScheduleDefinition> SaveAsync(ScheduleDefinition schedule, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(schedule);
@@ -41,16 +60,28 @@ public sealed class ScheduleService(IScheduleRepository store, ScheduleExecutor 
             Id = string.IsNullOrWhiteSpace(schedule.Id) ? $"sch-{Guid.CreateVersion7():N}" : schedule.Id,
             TimeZoneId = timeZoneId,
         };
-        return store.UpsertScheduleAsync(normalized, ct);
+        return this.SaveConfigurationAsync(normalized, ct);
     }
 
     /// <inheritdoc cref="IScheduleRepository.DeleteScheduleAsync" />
-    public Task<bool> DeleteAsync(string id, CancellationToken ct) => store.DeleteScheduleAsync(id, ct);
+    public async Task<bool> DeleteAsync(string id, CancellationToken ct)
+    {
+        bool deleted = await store.DeleteScheduleAsync(id, ct).ConfigureAwait(false);
+        if (deleted)
+        {
+            logger.LogInformation("Schedule {ScheduleId} configuration was deleted.", id);
+        }
 
-    /// <summary>执行指定定时任务。</summary>
+        return deleted;
+    }
+
+    /// <summary>
+    /// 手动执行指定定时计划并等待结果。
+    /// </summary>
     /// <param name="id">计划标识。</param>
     /// <param name="ct">取消令牌。</param>
     /// <returns>执行记录；计划不存在时为 null。</returns>
+    /// <remarks>停用计划只影响自动触发，不阻止手动执行。</remarks>
     public async Task<ScheduleRunRecord?> RunAsync(string id, CancellationToken ct)
     {
         IReadOnlyList<ScheduleDefinition> schedules = await store.ListSchedulesAsync(ct).ConfigureAwait(false);
@@ -65,6 +96,13 @@ public sealed class ScheduleService(IScheduleRepository store, ScheduleExecutor 
 
     /// <inheritdoc cref="ScheduleExecutor.ListActiveRuns" />
     public IReadOnlyList<ScheduleRunRecord> ListActiveRuns() => executor.ListActiveRuns();
+
+    private async Task<ScheduleDefinition> SaveConfigurationAsync(ScheduleDefinition schedule, CancellationToken cancellationToken = default)
+    {
+        ScheduleDefinition saved = await store.UpsertScheduleAsync(schedule, cancellationToken).ConfigureAwait(false);
+        logger.LogInformation("Schedule {ScheduleId} configuration was saved; enabled: {Enabled}.", saved.Id, saved.Enabled);
+        return saved;
+    }
 
     private static bool IsValidTrigger(ScheduleTrigger? trigger)
     {

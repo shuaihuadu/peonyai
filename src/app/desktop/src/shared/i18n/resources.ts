@@ -1,5 +1,7 @@
 export type AppLocale = "zh-CN" | "en-US";
 
+type ConnectionTestMessages = { fallback: string } & Record<string, string>;
+
 export interface UiDictionary {
     rail: {
         home: string;
@@ -107,6 +109,7 @@ export interface UiDictionary {
         mcpNoTools: string;
         mcpConnected: string;
         mcpConnectionFailed: string;
+        mcpFailureDetails: ConnectionTestMessages;
         mcpTesting: string;
     };
     schedules: {
@@ -193,6 +196,7 @@ export interface UiDictionary {
         removed: string;
         testSuccess: string;
         testFailure: string;
+        testFailureDetails: ConnectionTestMessages;
     };
 }
 
@@ -332,6 +336,10 @@ export const resources: Record<AppLocale, UiDictionary> = {
             mcpNoTools: "未发现工具。",
             mcpConnected: "连接成功",
             mcpConnectionFailed: "连接失败。",
+            mcpFailureDetails: {
+                fallback: "无法连接 MCP 服务或读取工具列表。请检查服务设置后重试。",
+                "mcp.connection_timeout": "连接测试超时。请确认服务已启动且可以访问。",
+            },
             mcpTesting: "正在测试…",
             navConnectors: "外部连接",
         },
@@ -419,6 +427,15 @@ export const resources: Record<AppLocale, UiDictionary> = {
             removed: "已移除模型提供方",
             testSuccess: "连接成功",
             testFailure: "连接失败",
+            testFailureDetails: {
+                fallback: "请检查服务地址、模型和认证设置。",
+                "model.connection_cli_unavailable": "未找到 Azure CLI 凭据。请运行 az login 登录。",
+                "model.connection_identity_failed": "身份验证失败。请检查配置的身份和权限。",
+                "model.connection_unauthorized": "身份验证被拒绝。请检查配置的凭据。",
+                "model.connection_forbidden": "访问被拒绝。请检查权限和网络访问限制。",
+                "model.connection_not_found": "找不到服务端点或模型部署。",
+                "model.connection_settings_missing": "缺少必填的模型设置或凭据。",
+            },
         },
     },
     "en-US": {
@@ -557,6 +574,10 @@ export const resources: Record<AppLocale, UiDictionary> = {
             mcpNoTools: "No tools found.",
             mcpConnected: "Connected",
             mcpConnectionFailed: "Connection failed.",
+            mcpFailureDetails: {
+                fallback: "Could not connect to the MCP service or list its tools. Check the service settings and try again.",
+                "mcp.connection_timeout": "The connection test timed out. Check that the service is running and reachable.",
+            },
             mcpTesting: "Testing…",
             navConnectors: "Connections",
         },
@@ -646,6 +667,21 @@ export const resources: Record<AppLocale, UiDictionary> = {
             removed: "Model provider removed",
             testSuccess: "Connection succeeded",
             testFailure: "Connection failed",
+            testFailureDetails: {
+                fallback: "Check the endpoint, model, and authentication settings.",
+                "model.connection_cli_unavailable": "Azure CLI credentials are unavailable. Sign in with az login.",
+                "model.connection_identity_failed": "Authentication failed. Check the configured identity and permissions.",
+                "model.connection_unauthorized": "Authentication was rejected. Check the configured credentials.",
+                "model.connection_forbidden": "Access was denied. Check permissions and network restrictions.",
+                "model.connection_not_found": "Endpoint or model deployment was not found.",
+                "model.connection_settings_missing": "A required model setting or credential is missing.",
+            },
         },
     },
 };
+
+export function connectionTestFailureDetail(messages: ConnectionTestMessages, errorCode?: string): string {
+    return errorCode && Object.hasOwn(messages, errorCode)
+        ? (messages[errorCode] ?? messages.fallback)
+        : messages.fallback;
+}

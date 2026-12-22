@@ -150,7 +150,7 @@ public static class PeonyAIServiceCollectionExtensions
 
     private static Task<ProviderCultureResult?> ResolveErrorCultureAsync(HttpContext context)
     {
-        foreach (var language in context.Request.GetTypedHeaders().AcceptLanguage.OrderByDescending(static language => language.Quality ?? 1))
+        foreach (Microsoft.Net.Http.Headers.StringWithQualityHeaderValue language in context.Request.GetTypedHeaders().AcceptLanguage.OrderByDescending(static language => language.Quality ?? 1))
         {
             if (language.Quality == 0)
             {

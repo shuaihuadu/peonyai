@@ -1,15 +1,31 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Client;
 
 namespace PeonyAI;
 
-/// <summary>为可交互的内置智能体执行注册受审批的 MCP 工具。</summary>
+/// <summary>
+/// 为可交互的内置智能体执行注册受审批的 MCP 工具。
+/// </summary>
 /// <param name="store">本地 MCP 配置仓储。</param>
 /// <param name="manager">MCP 客户端管理器。</param>
 /// <param name="broker">操作审批代理。</param>
-public sealed class PeonyMcpTools(IMcpServerRepository store, McpClientManager manager, IApprovalBroker broker)
+/// <param name="logger">记录任务无法加载 MCP 工具的故障。</param>
+public sealed class PeonyMcpTools(IMcpServerRepository store, McpClientManager manager, IApprovalBroker broker, ILogger<PeonyMcpTools> logger)
 {
+    /// <summary>
+    /// 创建不输出运行日志的 MCP 工具注册服务。
+    /// </summary>
+    /// <param name="store">本地 MCP 配置仓储。</param>
+    /// <param name="manager">MCP 客户端管理器。</param>
+    /// <param name="broker">操作审批代理。</param>
+    public PeonyMcpTools(IMcpServerRepository store, McpClientManager manager, IApprovalBroker broker)
+        : this(store, manager, broker, NullLogger<PeonyMcpTools>.Instance)
+    {
+    }
+
     internal async Task AddToolsAsync(AgentRunRequest request, IList<AITool> tools, PeonyMcpToolSession session,
         Action<AgentRunEvent> emit, CancellationToken cancellationToken)
     {
@@ -40,8 +56,10 @@ public sealed class PeonyMcpTools(IMcpServerRepository store, McpClientManager m
                     tools.Add(new ApprovedTool($"mcp_{++index}", server.Name, tool, request.TaskId, broker, emit));
                 }
             }
-            catch (Exception) when (!cancellationToken.IsCancellationRequested)
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
+                logger.LogWarning("MCP tool discovery failed for server {ServerId} in task {TaskId}: {ErrorType}.",
+                    server.Id, request.TaskId, exception.GetType().Name);
                 emit(new StepUpdatedEvent($"mcp-{server.Id}", "MCP service unavailable", server.Name, true));
             }
         }

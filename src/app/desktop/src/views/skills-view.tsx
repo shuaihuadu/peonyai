@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { resources } from "../shared/i18n/resources";
+import { connectionTestFailureDetail, resources } from "../shared/i18n/resources";
 import { viewCopy } from "../shared/i18n/view-copy";
 import { hostClient, type McpTestResult, type McpTransportType } from "../shared/network/host-client";
 import { useAppStore, type SkillsSection } from "../stores/app-store";
@@ -16,7 +16,7 @@ export function SkillsView() {
   const [mcpName, setMcpName] = useState("");
   const [mcpType, setMcpType] = useState<McpTransportType>("Stdio");
   const [mcpEndpoint, setMcpEndpoint] = useState("");
-  const [mcpResults, setMcpResults] = useState<Record<string, McpTestResult | null>>({});
+  const [mcpResults, setMcpResults] = useState<Partial<Record<string, McpTestResult | null>>>({});
 
   const skillsQuery = useQuery({ queryKey: ["skills"], queryFn: hostClient.listSkills });
   const pathsQuery = useQuery({ queryKey: ["skill-paths"], queryFn: hostClient.listSkillPaths });
@@ -356,11 +356,17 @@ export function SkillsView() {
                         disabled={result === null}
                         onClick={async () => {
                           setMcpResults((current) => ({ ...current, [m.id]: null }));
-                          const result = await hostClient.testMcpServer(m.id).catch((error: unknown): McpTestResult => ({
-                            success: false, message: String(error), toolNames: [],
-                          }));
-                          setMcpResults((current) => ({ ...current, [m.id]: result }));
-                          showToast(result.success ? `${m.name}: ${t.skills.mcpConnected}` : `${m.name}: ${t.skills.mcpConnectionFailed} ${result.message}`);
+                          try {
+                            const result = await hostClient.testMcpServer(m.id);
+                            setMcpResults((current) => ({ ...current, [m.id]: result }));
+                            const messages = resources[useAppStore.getState().locale].skills;
+                            showToast(result.success
+                              ? `${m.name}: ${messages.mcpConnected}`
+                              : `${m.name}: ${messages.mcpConnectionFailed} ${connectionTestFailureDetail(messages.mcpFailureDetails, result.errorCode)}`);
+                          } catch (error) {
+                            setMcpResults((current) => ({ ...current, [m.id]: undefined }));
+                            showToast(error instanceof Error ? error.message : String(error));
+                          }
                         }}
                       >
                         {result === null ? t.skills.mcpTesting : t.common.test}

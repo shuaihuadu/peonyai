@@ -1,5 +1,7 @@
 // Copyright (c) ShuaiHua Du. All rights reserved.
 
+using Microsoft.Extensions.Logging;
+
 namespace PeonyAI.Tests;
 
 /// <summary>
@@ -101,14 +103,18 @@ public sealed class ArchitectureRefactorTests
     /// 验证 <see cref="AgentRuntimeInstaller"/> 支持通过插件描述符与自定义安装策略扩展新运行时，无需修改核心代码。
     /// </summary>
     [TestMethod]
-    public async Task AgentRuntimeInstaller_SupportsCustomDescriptorAndStrategyAsync()
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task AgentRuntimeInstaller_SupportsCustomDescriptorAndLogsStrategyResultAsync(bool installSucceeds)
     {
         // Arrange
         IntegratedAgentPackageDescriptor descriptor = new("custom-cli", "custom-kind", "custom-pkg", "custom-bin");
-        FakeInstallerStrategy strategy = new();
+        FakeInstallerStrategy strategy = new(installSucceeds);
+        McpClientTests.RecordingLogger<AgentRuntimeInstaller> logger = new();
         AgentRuntimeInstaller installer = new(
             descriptors: [descriptor],
-            strategies: [strategy]);
+            strategies: [strategy],
+            logger: logger);
 
         // Act
         IntegratedAgentInstallResult installResult = await installer.InstallLatestAsync("custom-cli");
@@ -118,13 +124,18 @@ public sealed class ArchitectureRefactorTests
         IReadOnlyDictionary<string, IntegratedAgentUpdateCheckResult> updates = await installer.CheckUpdatesAsync([status]);
 
         // Assert
-        Assert.IsTrue(installResult.Success);
+        Assert.AreEqual(installSucceeds, installResult.Success);
         Assert.IsTrue(updates.ContainsKey("custom-cli"));
         Assert.IsTrue(updates["custom-cli"].HasUpdate);
         Assert.AreEqual("2.0.0", updates["custom-cli"].LatestVersion);
+        (LogLevel level, string message, Exception? exception) = logger.Entries.Single();
+        Assert.AreEqual(installSucceeds ? LogLevel.Information : LogLevel.Warning, level);
+        StringAssert.Contains(message, descriptor.AgentId);
+        Assert.DoesNotContain("Custom strategy details", message);
+        Assert.IsNull(exception);
     }
 
-    private sealed class FakeInstallerStrategy : IIntegratedAgentInstaller
+    private sealed class FakeInstallerStrategy(bool installSucceeds) : IIntegratedAgentInstaller
     {
         public bool CanHandle(IntegratedAgentPackageDescriptor descriptor) =>
             string.Equals(descriptor.InstallKind, "custom-kind", StringComparison.OrdinalIgnoreCase);
@@ -134,7 +145,7 @@ public sealed class ArchitectureRefactorTests
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult<(IntegratedAgentInstallResult, string?)>(
-                (new IntegratedAgentInstallResult(true, descriptor.AgentId, "Installed via custom strategy."), null));
+                (new IntegratedAgentInstallResult(installSucceeds, descriptor.AgentId, "Custom strategy details."), null));
         }
 
         public Task<string?> FetchLatestVersionAsync(
