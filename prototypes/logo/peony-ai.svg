@@ -1,23 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-228.5 -227.375 453 453" role="img" aria-labelledby="bloom-title">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-228.5 -227.375 453 453" role="img" aria-labelledby="bloom-title" style="--bloom-pace: .52">
   <title id="bloom-title">Peony AI logo with evenly arranged petals</title>
   <style>
+    :is(.petal-ring, #flower-core) > use {
+      transform-origin: 0 0;
+      rotate: var(--petal-angle, 0deg);
+    }
+
     @media (prefers-reduced-motion: no-preference) {
-      .bloom-layer {
-        transform-origin: 0 0;
-        animation: 8s ease-in-out var(--bloom-delay) infinite backwards unfold;
+      :is(.petal-ring, #flower-core) > use {
+        animation: calc(var(--bloom-duration, 1.8s) * var(--bloom-pace)) cubic-bezier(.38, 0, .42, 1)
+          calc((var(--ring-delay, 0s) + var(--petal-delay, 0s)) * var(--bloom-pace)) both unfold;
       }
 
-      .core-halo { animation: 4s ease-in-out infinite ignition; }
+      :is(.petal-ring, #flower-core) > use:nth-child(4n + 2) { --petal-delay: .075s; --petal-lean: 4deg; }
+      :is(.petal-ring, #flower-core) > use:nth-child(4n + 3) { --petal-delay: .14s; --petal-lean: -3deg; }
+      :is(.petal-ring, #flower-core) > use:nth-child(4n + 4) { --petal-delay: .04s; --petal-lean: 2deg; }
+      #stamens { animation: calc(2.4s * var(--bloom-pace)) ease-out calc(.55s * var(--bloom-pace)) both reveal; }
+      .core-halo { animation: calc(3.2s * var(--bloom-pace)) ease-in-out calc(.1s * var(--bloom-pace)) both ignition; }
     }
 
     @keyframes unfold {
-      0%, 100% { rotate: -3deg; scale: .87; }
-      45% { rotate: 0deg; scale: 1; }
-      64% { rotate: .5deg; scale: .99; }
+      from {
+        opacity: var(--bud-opacity, 0);
+        transform: translateY(var(--petal-root, -9px)) rotate(var(--petal-lean, -4deg)) scale(var(--bud-width, calc(var(--bud-length) + .1)), var(--bud-length)) translateY(calc(-1 * var(--petal-root, -9px)));
+      }
+      52% { opacity: 1; }
+      to {
+        opacity: 1;
+        transform: translateY(var(--petal-root, -9px)) rotate(0deg) scale(1, 1) translateY(calc(-1 * var(--petal-root, -9px)));
+      }
+    }
+
+    @keyframes reveal {
+      from { opacity: .25; }
+      to { opacity: 1; }
     }
 
     @keyframes ignition {
-      50% { opacity: .16; }
+      0% { opacity: 0; }
+      100% { opacity: .16; }
     }
   </style>
 
@@ -100,68 +121,68 @@
   </defs>
 
   <g id="petals" aria-hidden="true">
-    <g class="bloom-layer" style="--bloom-delay: .6s" transform="rotate(5) scale(1.063)">
+    <g class="petal-ring" style="--ring-delay: 3.82s; --bud-length: .66" transform="rotate(5) scale(1.063)">
       <use href="#petal-0"/>
-      <use href="#petal-0" transform="rotate(32.727273)"/>
-      <use href="#petal-0" transform="rotate(65.454545)"/>
-      <use href="#petal-0" transform="rotate(98.181818)"/>
-      <use href="#petal-0" transform="rotate(130.909091)"/>
-      <use href="#petal-0" transform="rotate(163.636364)"/>
-      <use href="#petal-0" transform="rotate(196.363636)"/>
-      <use href="#petal-0" transform="rotate(229.090909)"/>
-      <use href="#petal-0" transform="rotate(261.818182)"/>
-      <use href="#petal-0" transform="rotate(294.545455)"/>
-      <use href="#petal-0" transform="rotate(327.272727)"/>
+      <use href="#petal-0" style="--petal-angle: 32.727273deg"/>
+      <use href="#petal-0" style="--petal-angle: 65.454545deg"/>
+      <use href="#petal-0" style="--petal-angle: 98.181818deg"/>
+      <use href="#petal-0" style="--petal-angle: 130.909091deg"/>
+      <use href="#petal-0" style="--petal-angle: 163.636364deg"/>
+      <use href="#petal-0" style="--petal-angle: 196.363636deg"/>
+      <use href="#petal-0" style="--petal-angle: 229.090909deg"/>
+      <use href="#petal-0" style="--petal-angle: 261.818182deg"/>
+      <use href="#petal-0" style="--petal-angle: 294.545455deg"/>
+      <use href="#petal-0" style="--petal-angle: 327.272727deg"/>
     </g>
-    <g class="bloom-layer" style="--bloom-delay: .48s" transform="rotate(22) scale(.849)">
+    <g class="petal-ring" style="--ring-delay: 3.02s; --bud-length: .61" transform="rotate(22) scale(.849)">
       <use href="#petal-1"/>
-      <use href="#petal-1" transform="rotate(36)"/>
-      <use href="#petal-1" transform="rotate(72)"/>
-      <use href="#petal-1" transform="rotate(108)"/>
-      <use href="#petal-1" transform="rotate(144)"/>
-      <use href="#petal-1" transform="rotate(180)"/>
-      <use href="#petal-1" transform="rotate(216)"/>
-      <use href="#petal-1" transform="rotate(252)"/>
-      <use href="#petal-1" transform="rotate(288)"/>
-      <use href="#petal-1" transform="rotate(324)"/>
+      <use href="#petal-1" style="--petal-angle: 36deg"/>
+      <use href="#petal-1" style="--petal-angle: 72deg"/>
+      <use href="#petal-1" style="--petal-angle: 108deg"/>
+      <use href="#petal-1" style="--petal-angle: 144deg"/>
+      <use href="#petal-1" style="--petal-angle: 180deg"/>
+      <use href="#petal-1" style="--petal-angle: 216deg"/>
+      <use href="#petal-1" style="--petal-angle: 252deg"/>
+      <use href="#petal-1" style="--petal-angle: 288deg"/>
+      <use href="#petal-1" style="--petal-angle: 324deg"/>
     </g>
-    <g class="bloom-layer" style="--bloom-delay: .36s" transform="rotate(2) scale(.638)">
+    <g class="petal-ring" style="--ring-delay: 2.22s; --bud-length: .47" transform="rotate(2) scale(.638)">
       <use href="#petal-2"/>
-      <use href="#petal-2" transform="rotate(40)"/>
-      <use href="#petal-2" transform="rotate(80)"/>
-      <use href="#petal-2" transform="rotate(120)"/>
-      <use href="#petal-2" transform="rotate(160)"/>
-      <use href="#petal-2" transform="rotate(200)"/>
-      <use href="#petal-2" transform="rotate(240)"/>
-      <use href="#petal-2" transform="rotate(280)"/>
-      <use href="#petal-2" transform="rotate(320)"/>
+      <use href="#petal-2" style="--petal-angle: 40deg"/>
+      <use href="#petal-2" style="--petal-angle: 80deg"/>
+      <use href="#petal-2" style="--petal-angle: 120deg"/>
+      <use href="#petal-2" style="--petal-angle: 160deg"/>
+      <use href="#petal-2" style="--petal-angle: 200deg"/>
+      <use href="#petal-2" style="--petal-angle: 240deg"/>
+      <use href="#petal-2" style="--petal-angle: 280deg"/>
+      <use href="#petal-2" style="--petal-angle: 320deg"/>
     </g>
-    <g class="bloom-layer" style="--bloom-delay: .24s" transform="rotate(18) scale(.436)">
+    <g class="petal-ring" style="--ring-delay: 1.42s; --bud-length: .43" transform="rotate(18) scale(.436)">
       <use href="#petal-3"/>
-      <use href="#petal-3" transform="rotate(45)"/>
-      <use href="#petal-3" transform="rotate(90)"/>
-      <use href="#petal-3" transform="rotate(135)"/>
-      <use href="#petal-3" transform="rotate(180)"/>
-      <use href="#petal-3" transform="rotate(225)"/>
-      <use href="#petal-3" transform="rotate(270)"/>
-      <use href="#petal-3" transform="rotate(315)"/>
+      <use href="#petal-3" style="--petal-angle: 45deg"/>
+      <use href="#petal-3" style="--petal-angle: 90deg"/>
+      <use href="#petal-3" style="--petal-angle: 135deg"/>
+      <use href="#petal-3" style="--petal-angle: 180deg"/>
+      <use href="#petal-3" style="--petal-angle: 225deg"/>
+      <use href="#petal-3" style="--petal-angle: 270deg"/>
+      <use href="#petal-3" style="--petal-angle: 315deg"/>
     </g>
-    <g class="bloom-layer" style="--bloom-delay: .12s" transform="rotate(4) scale(.284)">
+    <g class="petal-ring" style="--ring-delay: .62s; --bud-length: .40" transform="rotate(4) scale(.284)">
       <use href="#petal-4"/>
-      <use href="#petal-4" transform="rotate(51.428571)"/>
-      <use href="#petal-4" transform="rotate(102.857143)"/>
-      <use href="#petal-4" transform="rotate(154.285714)"/>
-      <use href="#petal-4" transform="rotate(205.714286)"/>
-      <use href="#petal-4" transform="rotate(257.142857)"/>
-      <use href="#petal-4" transform="rotate(308.571429)"/>
+      <use href="#petal-4" style="--petal-angle: 51.428571deg"/>
+      <use href="#petal-4" style="--petal-angle: 102.857143deg"/>
+      <use href="#petal-4" style="--petal-angle: 154.285714deg"/>
+      <use href="#petal-4" style="--petal-angle: 205.714286deg"/>
+      <use href="#petal-4" style="--petal-angle: 257.142857deg"/>
+      <use href="#petal-4" style="--petal-angle: 308.571429deg"/>
     </g>
   </g>
 
-  <g id="flower-core" class="bloom-layer" style="--bloom-delay: 0s" aria-hidden="true" stroke="none">
-    <use href="#core-leaf" transform="rotate(-90)"/>
+  <g id="flower-core" style="--bloom-duration: 1.4s; --bud-length: .58; --bud-width: .86; --bud-opacity: 1; --petal-root: 0px" aria-hidden="true" stroke="none">
+    <use href="#core-leaf" style="--petal-angle: -90deg"/>
     <use href="#core-leaf"/>
-    <use href="#core-leaf" transform="rotate(90)"/>
-    <use href="#core-leaf" transform="rotate(180)"/>
+    <use href="#core-leaf" style="--petal-angle: 90deg"/>
+    <use href="#core-leaf" style="--petal-angle: 180deg"/>
     <circle cx="0" cy="2" r="12" fill="url(#core-gold)"/>
     <circle cx="0" cy="2" r="12" fill="url(#core-glint)" opacity="0.952637"/>
     <circle class="core-halo" cx="0" cy="2" r="31" fill="url(#core-halo)" opacity="0"/>
