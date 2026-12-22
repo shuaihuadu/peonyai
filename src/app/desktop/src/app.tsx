@@ -124,7 +124,7 @@ export function App() {
             title="Peony AI"
             onClick={() => setActiveView("home")}
           >
-            <img src="./logo.svg" alt="Peony AI" width="28" height="28" />
+            <img src="./logo.svg" alt="Peony AI" width="32" height="32" />
           </button>
         </div>
 
