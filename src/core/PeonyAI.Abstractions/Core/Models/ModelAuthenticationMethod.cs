@@ -26,4 +26,9 @@ public enum ModelAuthenticationMethod
     /// 明确不发送身份凭据，仅适用于自定义端点。
     /// </summary>
     None = 3,
+
+    /// <summary>
+    /// 使用 Azure SDK 从宿主环境选择可用的身份凭据。
+    /// </summary>
+    DefaultAzureCredential = 4,
 }

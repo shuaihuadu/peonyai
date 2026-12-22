@@ -39,6 +39,7 @@ internal static class ApiProblemDetailsFactory
             {
                 ErrorKind.InvalidRequest => StatusCodes.Status400BadRequest,
                 ErrorKind.NotFound => StatusCodes.Status404NotFound,
+                ErrorKind.Conflict => StatusCodes.Status409Conflict,
                 _ => StatusCodes.Status500InternalServerError,
             },
             Title = message?.Title,

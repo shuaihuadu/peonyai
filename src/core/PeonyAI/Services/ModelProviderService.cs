@@ -157,7 +157,10 @@ public sealed class ModelProviderService(
             logger.LogWarning("Model provider {ProviderId} connection test failed: {ErrorType}.", id, ex.GetType().Name);
             (string errorCode, string message) = ex switch
             {
-                CredentialUnavailableException => ("model.connection_cli_unavailable", "Azure CLI credentials are unavailable. Sign in with az login."),
+                CredentialUnavailableException when config.AuthenticationMethod == ModelAuthenticationMethod.DefaultAzureCredential =>
+                    ("model.connection_default_azure_credential_unavailable", "No default Azure credential is available. Configure an Azure identity for the host or choose another authentication method."),
+                CredentialUnavailableException when config.AuthenticationMethod == ModelAuthenticationMethod.AzureCli =>
+                    ("model.connection_cli_unavailable", "Azure CLI credentials are unavailable. Sign in with az login."),
                 AuthenticationFailedException => ("model.connection_identity_failed", "Authentication failed. Check the configured identity and permissions."),
                 ClientResultException { Status: 401 } => ("model.connection_unauthorized", "Authentication was rejected. Check the configured credentials."),
                 ClientResultException { Status: 403 } => ("model.connection_forbidden", "Access was denied. Check permissions and network restrictions."),

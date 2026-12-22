@@ -130,3 +130,21 @@ flowchart TD
 - 未使用真实云端凭据调用 OpenAI、Anthropic、Google 或 Azure，不声明某个 Claude/DeepSeek 部署可用；需 Owner 已有实际端点及授权后验证。
 - PostgreSQL 与 SQL Server 已验证当前模型/初始迁移一致性及编译，但未连接真实服务器执行建库；SQLite 实际建库不能替代这两种服务器数据库验证。旧数据升级不在当前范围。
 - 未执行全部不相关后端测试、跨平台安装包与完整 Electron 套件；未提交、推送或创建 PR。
+
+## 8. Azure 默认凭据
+
+在「设置 → 模型与密钥」新建模型配置并选择 Azure 时，默认选中「Azure 默认凭据」（`DefaultAzureCredential`），可以切换为其他认证方式。SDK 按自己的顺序尝试当前宿主环境可用的凭据；Azure CLI 只是其中一种。已有 Azure 配置继续使用保存的认证方式，非 Azure 默认选项和 HTTP 省略认证字段的行为不变。
+
+| 可复用能力 | 处理方式 |
+| --- | --- |
+| [模型认证策略注册](../../../src/core/PeonyAI/PeonyAIBuilderExtensions.cs)和[现有 Azure CLI 策略](../../../src/core/PeonyAI/Models/AzureCliModelAuthenticationStrategy.cs) | 新增一个独立的 SDK 凭据策略，复用 `TokenModelAuthentication` 和现有请求认证，不改协议适配。 |
+| [模型配置校验](../../../src/core/PeonyAI/Models/ChatClientFactory.cs)和[设置页](../../../src/app/desktop/src/views/settings-view.tsx) | 仅在 Azure 下展示新增选项，不传应用内的密钥、租户、客户端或订阅字段。后端独立校验端点和字段，复用测试连接及凭据失效流程。 |
+| [认证方式持久化](../../../src/providers/persistence/PeonyAI.Persistence.EntityFrameworkCore/Configurations/ModelProviderConfiguration.cs) | 使用现有字符串列和新增枚举值，保留原字段及序号，不需要结构迁移。保存新值后，回退旧版前须先将对应配置切回旧版认识的认证方式。 |
+
+只向支持的 Azure 公有云官方资源域名发送自动取得的令牌，不接入自定义代理、主权云或应用内登录。实施边界见[任务简报](azure-default-credential/ai-task-brief.md)。
+
+### 8.1. 实施验证
+
+- `dotnet build PeonyAI.slnx --configuration Release` 和 `dotnet test --project tests/PeonyAI.Tests/PeonyAI.Tests.csproj --configuration Release` 通过，167 项测试通过。覆盖官方端点和身份字段校验、三种协议的受控令牌请求、临时 SQLite 认证配置写入与重读，以及三种数据库的 EF 模型与迁移一致性。
+- 桌面构建和 lint 通过，18 项 Vitest 通过。聚焦的真实 Electron 用例通过，覆盖新建 Azure 的默认选择、八组认证配置保存与重开、默认凭据不可用时的提示、双语选项及窄窗口深色布局。测试使用隔离宿主和临时数据库，不调用真实 Azure 或本机登录。
+- 未验证实际 Azure 身份和部署权限，也未运行跨平台安装包验证。现有开发与安装版配置未迁移或重启。

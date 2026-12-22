@@ -13,4 +13,7 @@ public enum ErrorKind
 
     /// <summary>表示意外的内部失败。</summary>
     Internal,
+
+    /// <summary>表示当前资源状态与请求冲突。</summary>
+    Conflict,
 }

@@ -80,6 +80,19 @@ public sealed class ChatClientFactory(ModelConnectionResolver connectionResolver
             return (PeonyErrors.InvalidAzureEndpoint, "Azure OpenAI requires an HTTPS resource endpoint without a path, query or credentials.");
         }
 
+        if (config.AuthenticationMethod == ModelAuthenticationMethod.DefaultAzureCredential)
+        {
+            if (!IsPublicAzureResource(endpoint))
+            {
+                return (PeonyErrors.InvalidAzureEndpoint, "Default Azure credentials require an official public Azure resource endpoint on the default HTTPS port.");
+            }
+
+            if (config.TenantId is not null || config.ClientId is not null || config.SubscriptionId is not null)
+            {
+                return (PeonyErrors.UnsupportedModelProvider, "Default Azure credentials do not accept explicit tenant, client or subscription IDs.");
+            }
+        }
+
         if (string.IsNullOrWhiteSpace(config.DefaultModel))
         {
             return (PeonyErrors.DeploymentRequired, "Azure OpenAI deployment name is required.");
@@ -105,6 +118,11 @@ public sealed class ChatClientFactory(ModelConnectionResolver connectionResolver
 
         return null;
     }
+
+    private static bool IsPublicAzureResource(Uri endpoint) => endpoint.IsDefaultPort && endpoint.HostNameType == UriHostNameType.Dns
+        && (endpoint.IdnHost.EndsWith(".openai.azure.com", StringComparison.OrdinalIgnoreCase)
+            || endpoint.IdnHost.EndsWith(".cognitiveservices.azure.com", StringComparison.OrdinalIgnoreCase)
+            || endpoint.IdnHost.EndsWith(".services.ai.azure.com", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// 清除指定提供方在所有策略中的客户端与令牌缓存引用。

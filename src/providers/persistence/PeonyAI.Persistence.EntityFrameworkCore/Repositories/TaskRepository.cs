@@ -33,7 +33,7 @@ internal sealed class TaskRepository(IPeonyAIDbContextFactory dbContextFactory) 
     }
 
     /// <inheritdoc />
-    public async Task<TaskRecord> CreateTaskAsync(Guid folderId, string title, string agentId, AgentExecutionMode executionMode, string status, CancellationToken cancellationToken = default)
+    public async Task<TaskRecord> CreateTaskAsync(Guid? folderId, string title, string agentId, AgentExecutionMode executionMode, string status, CancellationToken cancellationToken = default)
     {
         DateTimeOffset now = DateTimeOffset.UtcNow;
         TaskEntity entity = new()

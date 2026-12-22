@@ -2,6 +2,7 @@
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using TaskReplyHistory = PeonyAI.TaskService.TaskReplyHistory;
 
 namespace PeonyAI;
 
@@ -18,8 +19,8 @@ public sealed class TaskExecutionCoordinator(
     ExternalAgentEnvironmentResolver? environmentResolver,
     ILogger<TaskExecutionCoordinator> logger)
 {
-    private readonly ConcurrentDictionary<Guid, CancellationTokenSource> _runningTasks = new();
-    private readonly ConcurrentDictionary<Guid, ConcurrentDictionary<Guid, Channel<TaskEventRecord>>> _subscribers = new();
+    private readonly ConcurrentDictionary<Guid, ActiveRun> _runningTasks = new();
+    private readonly ConcurrentDictionary<Guid, TaskEventDispatch> _dispatchByTask = new();
 
     /// <summary>
     /// 创建不记录运行日志的任务执行协调器。
@@ -38,8 +39,9 @@ public sealed class TaskExecutionCoordinator(
     /// <param name="request">任务执行请求。</param>
     /// <param name="adapter">业务层选定的执行实例；为空时记录未注册错误。</param>
     /// <param name="agentId">目标智能体标识。</param>
-    public void StartRun(AgentRunRequest request, IAgentAdapter? adapter, string agentId) =>
-        _ = this.RunAsync(request, adapter, agentId);
+    /// <returns>是否接受执行；重新生成期间不会开始普通执行。</returns>
+    public bool StartRun(AgentRunRequest request, IAgentAdapter? adapter, string agentId) =>
+        this.TryStartRun(request, adapter, agentId, null, default) is not null;
 
     /// <summary>
     /// 执行任务，记录事件并等待最终状态。
@@ -53,19 +55,116 @@ public sealed class TaskExecutionCoordinator(
     /// <remarks>执行取消后仍保存取消事件和最终状态，避免任务历史停留在运行中。</remarks>
     internal Task<(string Status, string? Error)> RunAsync(
         AgentRunRequest request, IAgentAdapter? adapter, string agentId,
-        Action<string>? onTextDelta = null, CancellationToken cancellationToken = default)
+        Action<string>? onTextDelta = null, CancellationToken cancellationToken = default) =>
+        this.TryStartRun(request, adapter, agentId, onTextDelta, cancellationToken)
+        ?? Task.FromResult<(string, string?)>(("failed", "Reply regeneration is already running."));
+
+    private Task<(string Status, string? Error)>? TryStartRun(
+        AgentRunRequest request, IAgentAdapter? adapter, string agentId,
+        Action<string>? onTextDelta, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        ArgumentException.ThrowIfNullOrWhiteSpace(agentId);
+        return this.TryStartRun(request.TaskId, request.Prompt, request.ContextFiles, agentId,
+            adapter is null ? null : token => this.PrepareWorkspaceRunAsync(request, adapter, token), onTextDelta, cancellationToken);
+    }
 
-        CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        CancellationToken executionToken = cts.Token;
-        while (!this._runningTasks.TryAdd(request.TaskId, cts))
+    internal bool StartTextChat(Guid taskId, string agentId, string prompt, PeonyAgentAdapter adapter, string? providerId, string? modelId)
+    {
+        return this.TryStartRun(taskId, prompt, null, agentId, async token =>
         {
-            this.Cancel(request.TaskId);
+            TaskReplyHistory history = TaskReplyHistory.Read(await events.ListTaskEventsAsync(taskId, cancellationToken: token).ConfigureAwait(false));
+            return adapter.RunTextAsync(providerId, modelId, history.Conversation, token);
+        }, null, default) is not null;
+    }
+
+    private async ValueTask<IAsyncEnumerable<AgentRunEvent>> PrepareWorkspaceRunAsync(AgentRunRequest request, IAgentAdapter adapter, CancellationToken cancellationToken)
+    {
+        if (environmentResolver is not null)
+        {
+            IReadOnlyDictionary<string, string>? envVars = await environmentResolver
+                .ResolveAsync(adapter.Descriptor.Id, request, cancellationToken).ConfigureAwait(false);
+            if (envVars is not null)
+            {
+                request = request with { EnvironmentVariables = envVars };
+            }
         }
 
-        return Task.Run(() => this.ExecuteCoreAsync(request, adapter, agentId, cts, executionToken, onTextDelta), CancellationToken.None);
+        return adapter.RunAsync(request, cancellationToken);
+    }
+
+    private Task<(string Status, string? Error)>? TryStartRun(
+        Guid taskId, string prompt, IReadOnlyList<string>? contextFiles, string agentId,
+        Func<CancellationToken, ValueTask<IAsyncEnumerable<AgentRunEvent>>>? prepareRun,
+        Action<string>? onTextDelta, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(agentId);
+
+        ActiveRun run = new(false, cancellationToken);
+        ActiveRun? replaced = null;
+        while (!this._runningTasks.TryAdd(taskId, run))
+        {
+            if (!this._runningTasks.TryGetValue(taskId, out ActiveRun? previous))
+            {
+                continue;
+            }
+
+            if (previous.IsRegeneration)
+            {
+                run.Dispose();
+                return null;
+            }
+
+            if (this._runningTasks.TryUpdate(taskId, run, previous))
+            {
+                previous.Cancel();
+                replaced = previous;
+                break;
+            }
+        }
+
+        return Task.Run(async () =>
+        {
+            if (replaced is not null)
+            {
+                await replaced.Completion.Task.ConfigureAwait(false);
+            }
+
+            return await this.ExecuteCoreAsync(taskId, prompt, contextFiles, agentId, prepareRun, run, onTextDelta).ConfigureAwait(false);
+        }, CancellationToken.None);
+    }
+
+    internal async Task<bool> TryStartRegenerationAsync(
+        Guid taskId, TaskReplyHistory history, PeonyAgentAdapter adapter, string? providerId, string? modelId,
+        CancellationToken cancellationToken = default)
+    {
+        ActiveRun run = new(true);
+        if (!this._runningTasks.TryAdd(taskId, run))
+        {
+            run.Dispose();
+            return false;
+        }
+
+        bool started = false;
+        try
+        {
+            IReadOnlyList<TaskEventRecord> newer = await events.ListTaskEventsAsync(taskId, history.LastExecutionSeq, cancellationToken).ConfigureAwait(false);
+            if (newer.Any(item => item.EventType != TaskReplyHistory.FeedbackChanged))
+            {
+                return false;
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            _ = Task.Run(() => this.ExecuteRegenerationAsync(taskId, history, adapter, providerId, modelId, run), CancellationToken.None);
+            started = true;
+            return true;
+        }
+        finally
+        {
+            if (!started)
+            {
+                this.FinishRun(taskId, run);
+            }
+        }
     }
 
     /// <summary>
@@ -75,17 +174,7 @@ public sealed class TaskExecutionCoordinator(
     /// <returns>如果找到运行中的任务并触发取消，返回 <see langword="true"/>。</returns>
     public bool Cancel(Guid taskId)
     {
-        if (!this._runningTasks.TryRemove(taskId, out CancellationTokenSource? cts))
-        {
-            return false;
-        }
-
-        using (cts)
-        {
-            cts.Cancel();
-        }
-
-        return true;
+        return this._runningTasks.TryGetValue(taskId, out ActiveRun? run) && run.Cancel();
     }
 
     /// <summary>
@@ -102,14 +191,28 @@ public sealed class TaskExecutionCoordinator(
     {
         Guid subscriptionId = Guid.NewGuid();
         Channel<TaskEventRecord> channel = Channel.CreateUnbounded<TaskEventRecord>();
-        ConcurrentDictionary<Guid, Channel<TaskEventRecord>> taskSubscribers =
-            this._subscribers.GetOrAdd(taskId, static _ => new ConcurrentDictionary<Guid, Channel<TaskEventRecord>>());
+        ConcurrentDictionary<Guid, Channel<TaskEventRecord>> taskSubscribers = this.GetDispatch(taskId).Subscribers;
         taskSubscribers[subscriptionId] = channel;
 
         try
         {
             long lastSentSeq = afterSeq;
             IReadOnlyList<TaskEventRecord> history = await events.ListTaskEventsAsync(taskId, afterSeq, cancellationToken).ConfigureAwait(false);
+            if (!this._runningTasks.ContainsKey(taskId))
+            {
+                TaskEventRecord? boundary = history.LastOrDefault(IsReplyBoundary);
+                if (boundary is null && afterSeq > 0)
+                {
+                    IReadOnlyList<TaskEventRecord> fullHistory = await events.ListTaskEventsAsync(taskId, cancellationToken: cancellationToken).ConfigureAwait(false);
+                    boundary = fullHistory.LastOrDefault(IsReplyBoundary);
+                }
+
+                if (boundary?.EventType == TaskReplyHistory.RegenerationStarted)
+                {
+                    await this.FinishInterruptedRegenerationAsync(taskId, boundary.Seq, cancellationToken).ConfigureAwait(false);
+                }
+            }
+
             foreach (TaskEventRecord item in history)
             {
                 lastSentSeq = item.Seq;
@@ -134,47 +237,63 @@ public sealed class TaskExecutionCoordinator(
         }
     }
 
-    private async Task<(string Status, string? Error)> ExecuteCoreAsync(
-        AgentRunRequest request, IAgentAdapter? adapter, string agentId, CancellationTokenSource cts,
-        CancellationToken executionToken, Action<string>? onTextDelta)
+    private static bool IsReplyBoundary(TaskEventRecord record) => record.EventType is
+        "UserMessageEvent" or nameof(RunCompletedEvent) or nameof(RunFailedEvent) or TaskReplyHistory.RegenerationStarted;
+
+    private async Task FinishInterruptedRegenerationAsync(Guid taskId, long markerSeq, CancellationToken cancellationToken)
     {
+        ActiveRun recovery = new(true);
+        if (!this._runningTasks.TryAdd(taskId, recovery))
+        {
+            recovery.Dispose();
+            return;
+        }
+
+        try
+        {
+            IReadOnlyList<TaskEventRecord> newer = await events.ListTaskEventsAsync(taskId, markerSeq, cancellationToken).ConfigureAwait(false);
+            if (!newer.Any(IsReplyBoundary))
+            {
+                await this.PublishEventAsync(taskId, new RunFailedEvent("dependency_interrupted", "Reply regeneration was interrupted."), cancellationToken).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            this.FinishRun(taskId, recovery);
+        }
+    }
+
+    private async Task<(string Status, string? Error)> ExecuteCoreAsync(
+        Guid taskId, string prompt, IReadOnlyList<string>? contextFiles, string agentId,
+        Func<CancellationToken, ValueTask<IAsyncEnumerable<AgentRunEvent>>>? prepareRun, ActiveRun run, Action<string>? onTextDelta)
+    {
+        CancellationToken executionToken = run.Token;
         try
         {
             string userMessage = JsonSerializer.Serialize(new
             {
-                content = request.Prompt,
-                contextFiles = request.ContextFiles,
+                content = prompt,
+                contextFiles,
             }, JsonDefaults.Web);
-            await this.PublishEventAsync(request.TaskId, "UserMessageEvent", userMessage, CancellationToken.None).ConfigureAwait(false);
-            if (adapter is null)
+            await this.PublishEventAsync(taskId, "UserMessageEvent", userMessage, CancellationToken.None).ConfigureAwait(false);
+            if (prepareRun is null)
             {
                 string error = $"Agent '{agentId}' is not registered.";
-                await this.PublishEventAsync(request.TaskId, new RunFailedEvent("agent_not_found", error), CancellationToken.None).ConfigureAwait(false);
-                await tasks.UpdateTaskStateAsync(request.TaskId, "failed", null, CancellationToken.None).ConfigureAwait(false);
-                logger.LogWarning("Task {TaskId} could not start because agent {AgentId} is not registered.", request.TaskId, agentId);
+                await this.PublishEventAsync(taskId, new RunFailedEvent("agent_not_found", error), CancellationToken.None).ConfigureAwait(false);
+                await tasks.UpdateTaskStateAsync(taskId, "failed", null, CancellationToken.None).ConfigureAwait(false);
+                logger.LogWarning("Task {TaskId} could not start because agent {AgentId} is not registered.", taskId, agentId);
                 return ("failed", error);
             }
 
-            await tasks.UpdateTaskStateAsync(request.TaskId, "running", null, CancellationToken.None).ConfigureAwait(false);
-
-            AgentRunRequest effectiveRequest = request;
-            if (environmentResolver is not null)
-            {
-                IReadOnlyDictionary<string, string>? envVars = await environmentResolver
-                    .ResolveAsync(adapter.Descriptor.Id, request, executionToken)
-                    .ConfigureAwait(false);
-                if (envVars is not null)
-                {
-                    effectiveRequest = request with { EnvironmentVariables = envVars };
-                }
-            }
+            await tasks.UpdateTaskStateAsync(taskId, "running", null, CancellationToken.None).ConfigureAwait(false);
+            IAsyncEnumerable<AgentRunEvent> stream = await prepareRun(executionToken).ConfigureAwait(false);
 
             string finalStatus = "completed";
             string? runError = null;
             string? boundSessionId = null;
             string? agentFailureReason = null;
 
-            await foreach (AgentRunEvent runEvent in adapter.RunAsync(effectiveRequest, executionToken).ConfigureAwait(false))
+            await foreach (AgentRunEvent runEvent in stream.ConfigureAwait(false))
             {
                 if (runEvent is SessionBoundEvent sessionBound)
                 {
@@ -182,7 +301,7 @@ public sealed class TaskExecutionCoordinator(
                 }
                 else if (runEvent is ApprovalRequiredEvent)
                 {
-                    await tasks.UpdateTaskStateAsync(request.TaskId, "approval", boundSessionId, CancellationToken.None).ConfigureAwait(false);
+                    await tasks.UpdateTaskStateAsync(taskId, "approval", boundSessionId, CancellationToken.None).ConfigureAwait(false);
                 }
                 else if (runEvent is RunFailedEvent failure)
                 {
@@ -198,7 +317,7 @@ public sealed class TaskExecutionCoordinator(
                     };
                 }
 
-                await this.PublishEventAsync(request.TaskId, runEvent, CancellationToken.None).ConfigureAwait(false);
+                await this.PublishEventAsync(taskId, runEvent, CancellationToken.None).ConfigureAwait(false);
                 if (runEvent is TextDeltaEvent delta)
                 {
                     onTextDelta?.Invoke(delta.Delta);
@@ -206,10 +325,10 @@ public sealed class TaskExecutionCoordinator(
             }
 
             executionToken.ThrowIfCancellationRequested();
-            await tasks.UpdateTaskStateAsync(request.TaskId, finalStatus, boundSessionId, CancellationToken.None).ConfigureAwait(false);
+            await tasks.UpdateTaskStateAsync(taskId, finalStatus, boundSessionId, CancellationToken.None).ConfigureAwait(false);
             if (agentFailureReason is not null)
             {
-                logger.LogWarning("Agent {AgentId} reported a failure for task {TaskId}: {Reason}.", agentId, request.TaskId, agentFailureReason);
+                logger.LogWarning("Agent {AgentId} reported a failure for task {TaskId}: {Reason}.", agentId, taskId, agentFailureReason);
             }
 
             return (finalStatus, runError);
@@ -217,8 +336,8 @@ public sealed class TaskExecutionCoordinator(
         catch (OperationCanceledException) when (executionToken.IsCancellationRequested)
         {
             const string Error = "Task execution was cancelled.";
-            await this.PublishEventAsync(request.TaskId, new RunFailedEvent("cancelled", Error), CancellationToken.None).ConfigureAwait(false);
-            await tasks.UpdateTaskStateAsync(request.TaskId, "cancelled", null, CancellationToken.None).ConfigureAwait(false);
+            await this.PublishEventAsync(taskId, new RunFailedEvent("cancelled", Error), CancellationToken.None).ConfigureAwait(false);
+            await tasks.UpdateTaskStateAsync(taskId, "cancelled", null, CancellationToken.None).ConfigureAwait(false);
             return ("cancelled", Error);
         }
         catch (Exception ex)
@@ -226,18 +345,49 @@ public sealed class TaskExecutionCoordinator(
             bool dependencyInterrupted = ex is OperationCanceledException;
             string errorCode = dependencyInterrupted ? "dependency_interrupted" : "unexpected_error";
             string error = dependencyInterrupted ? "An agent dependency interrupted the operation." : ex.Message;
-            logger.LogError("Agent {AgentId} failed unexpectedly while running task {TaskId}: {ErrorType}.", agentId, request.TaskId, ex.GetType().Name);
-            await this.PublishEventAsync(request.TaskId, new RunFailedEvent(errorCode, error), CancellationToken.None).ConfigureAwait(false);
-            await tasks.UpdateTaskStateAsync(request.TaskId, "failed", null, CancellationToken.None).ConfigureAwait(false);
+            logger.LogError("Agent {AgentId} failed unexpectedly while running task {TaskId}: {ErrorType}.", agentId, taskId, ex.GetType().Name);
+            await this.PublishEventAsync(taskId, new RunFailedEvent(errorCode, error), CancellationToken.None).ConfigureAwait(false);
+            await tasks.UpdateTaskStateAsync(taskId, "failed", null, CancellationToken.None).ConfigureAwait(false);
             return ("failed", error);
         }
         finally
         {
-            if (this._runningTasks.TryRemove(new KeyValuePair<Guid, CancellationTokenSource>(request.TaskId, cts)))
+            this.FinishRun(taskId, run);
+        }
+    }
+
+    private async Task ExecuteRegenerationAsync(Guid taskId, TaskReplyHistory history, PeonyAgentAdapter adapter, string? providerId, string? modelId, ActiveRun run)
+    {
+        try
+        {
+            string payload = JsonSerializer.Serialize(new { questionSeq = history.LatestQuestionSeq }, JsonDefaults.Web);
+            await this.PublishEventAsync(taskId, TaskReplyHistory.RegenerationStarted, payload, CancellationToken.None).ConfigureAwait(false);
+            await foreach (AgentRunEvent item in adapter.RunTextAsync(providerId, modelId, history.Conversation, run.Token).ConfigureAwait(false))
             {
-                cts.Dispose();
+                run.Token.ThrowIfCancellationRequested();
+                await this.PublishEventAsync(taskId, item, CancellationToken.None).ConfigureAwait(false);
             }
         }
+        catch (OperationCanceledException) when (run.Token.IsCancellationRequested)
+        {
+            await this.PublishEventAsync(taskId, new RunFailedEvent("cancelled", "Reply regeneration was cancelled."), CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError("Could not regenerate reply for task {TaskId}: {ErrorType}.", taskId, exception.GetType().Name);
+            await this.PublishEventAsync(taskId, new RunFailedEvent("agent_execution_error", "Could not regenerate the reply."), CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            this.FinishRun(taskId, run);
+        }
+    }
+
+    private void FinishRun(Guid taskId, ActiveRun run)
+    {
+        this._runningTasks.TryRemove(new(taskId, run));
+        run.Dispose();
+        run.Completion.TrySetResult();
     }
 
     private Task PublishEventAsync(Guid taskId, AgentRunEvent runEvent, CancellationToken cancellationToken)
@@ -247,15 +397,62 @@ public sealed class TaskExecutionCoordinator(
         return this.PublishEventAsync(taskId, eventType, payload, cancellationToken);
     }
 
-    private async Task PublishEventAsync(Guid taskId, string eventType, string payload, CancellationToken cancellationToken)
+    internal async Task PublishEventAsync(Guid taskId, string eventType, string payload, CancellationToken cancellationToken)
     {
-        TaskEventRecord record = await events.AppendTaskEventAsync(taskId, eventType, payload, cancellationToken).ConfigureAwait(false);
-
-        if (this._subscribers.TryGetValue(taskId, out ConcurrentDictionary<Guid, Channel<TaskEventRecord>>? taskSubscribers))
+        TaskEventDispatch dispatch = this.GetDispatch(taskId);
+        await dispatch.WriteGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            foreach (Channel<TaskEventRecord> channel in taskSubscribers.Values)
+            TaskEventRecord record = await events.AppendTaskEventAsync(taskId, eventType, payload, cancellationToken).ConfigureAwait(false);
+            foreach (Channel<TaskEventRecord> channel in dispatch.Subscribers.Values)
             {
                 channel.Writer.TryWrite(record);
+            }
+        }
+        finally
+        {
+            dispatch.WriteGate.Release();
+        }
+    }
+
+    private TaskEventDispatch GetDispatch(Guid taskId) => this._dispatchByTask.GetOrAdd(taskId, static _ => new TaskEventDispatch());
+
+    private sealed class TaskEventDispatch
+    {
+        internal ConcurrentDictionary<Guid, Channel<TaskEventRecord>> Subscribers { get; } = new();
+        internal SemaphoreSlim WriteGate { get; } = new(1);
+    }
+
+    private sealed class ActiveRun(bool isRegeneration, CancellationToken cancellationToken = default) : IDisposable
+    {
+        private readonly CancellationTokenSource _source = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        private readonly object _gate = new();
+        private bool _disposed;
+
+        internal bool IsRegeneration => isRegeneration;
+        internal CancellationToken Token => this._source.Token;
+        internal TaskCompletionSource Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        internal bool Cancel()
+        {
+            lock (this._gate)
+            {
+                if (this._disposed || this._source.IsCancellationRequested)
+                {
+                    return false;
+                }
+
+                this._source.Cancel();
+                return true;
+            }
+        }
+
+        public void Dispose()
+        {
+            lock (this._gate)
+            {
+                this._disposed = true;
+                this._source.Dispose();
             }
         }
     }

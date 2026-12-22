@@ -4,6 +4,12 @@
   <resheader name="version"><value>2.0</value></resheader>
   <data name="task.prompt_required.title" xml:space="preserve"><value>缺少提示词</value></data>
   <data name="task.prompt_required.detail" xml:space="preserve"><value>请输入提示词。</value></data>
+  <data name="task.reply_unavailable.title" xml:space="preserve"><value>暂时无法重新生成</value></data>
+  <data name="task.workspace_required.title" xml:space="preserve"><value>需要选择文件夹</value></data>
+  <data name="task.workspace_required.detail" xml:space="preserve"><value>无文件夹时，只能使用 Peony 或应用内自定义智能体进行纯文本对话，不能引用文件或直接代办。</value></data>
+  <data name="task.reply_unavailable.detail" xml:space="preserve"><value>请选择支持此操作的任务的最新回复，并等当前执行结束后重试。</value></data>
+  <data name="task.invalid_reply_feedback.title" xml:space="preserve"><value>无效的回复反馈</value></data>
+  <data name="task.invalid_reply_feedback.detail" xml:space="preserve"><value>请选择点赞、点踩或清除反馈。</value></data>
   <data name="agent.name_required.title" xml:space="preserve"><value>缺少智能体名称</value></data>
   <data name="agent.name_required.detail" xml:space="preserve"><value>请输入智能体名称。</value></data>
   <data name="folder.path_required.title" xml:space="preserve"><value>缺少目录路径</value></data>

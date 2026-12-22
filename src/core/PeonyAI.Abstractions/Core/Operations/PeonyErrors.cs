@@ -8,6 +8,15 @@ public static class PeonyErrors
     /// <summary>获取提示词缺失错误。</summary>
     public static ErrorDescriptor PromptRequired { get; } = new("task.prompt_required", ErrorKind.InvalidRequest);
 
+    /// <summary>获取当前请求需要绑定目录的错误。</summary>
+    public static ErrorDescriptor TaskWorkspaceRequired { get; } = new("task.workspace_required", ErrorKind.InvalidRequest);
+
+    /// <summary>获取当前回复不可重新生成的错误。</summary>
+    public static ErrorDescriptor TaskReplyUnavailable { get; } = new("task.reply_unavailable", ErrorKind.Conflict);
+
+    /// <summary>获取无效的回复反馈错误。</summary>
+    public static ErrorDescriptor InvalidTaskReplyFeedback { get; } = new("task.invalid_reply_feedback", ErrorKind.InvalidRequest);
+
     /// <summary>获取智能体名称缺失错误。</summary>
     public static ErrorDescriptor AgentNameRequired { get; } = new("agent.name_required", ErrorKind.InvalidRequest);
 

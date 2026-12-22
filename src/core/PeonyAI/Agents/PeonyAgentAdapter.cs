@@ -161,6 +161,43 @@ public sealed class PeonyAgentAdapter(
         }
     }
 
+    internal async IAsyncEnumerable<AgentRunEvent> RunTextAsync(
+        string? providerId, string? requestedModel, IReadOnlyList<ChatMessage> conversation,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<ModelProviderConfig> providers = await store.ListModelProvidersAsync(cancellationToken).ConfigureAwait(false);
+        ModelProviderConfig? provider = ResolveProvider(providers, providerId);
+        if (provider is null)
+        {
+            yield return new RunFailedEvent("model_provider_missing", "No enabled model provider is configured.");
+            yield break;
+        }
+
+        string modelId = string.IsNullOrWhiteSpace(requestedModel) ? provider.DefaultModel : requestedModel.Trim();
+        using IChatClient? client = this.TryCreateClient(provider, modelId, out string? clientError);
+        if (client is null)
+        {
+            yield return new RunFailedEvent("model_client_error", clientError ?? "Failed to create model client.");
+            yield break;
+        }
+
+        ChatOptions options = new() { Instructions = this._instructions };
+        bool hasText = false;
+        await foreach (ChatResponseUpdate update in client.GetStreamingResponseAsync(conversation, options, cancellationToken).ConfigureAwait(false))
+        {
+            string? text = update.Text;
+            if (!string.IsNullOrEmpty(text))
+            {
+                hasText |= !string.IsNullOrWhiteSpace(text);
+                yield return new TextDeltaEvent(text);
+            }
+        }
+
+        yield return hasText
+            ? new RunCompletedEvent("Completed")
+            : new RunFailedEvent("empty_response", "The model returned no text.");
+    }
+
     private async Task<IReadOnlyList<SkillDescriptor>> LoadActiveSkillsAsync(
         CancellationToken cancellationToken)
     {

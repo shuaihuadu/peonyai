@@ -702,6 +702,14 @@ textarea {
     flex-shrink: 0;
     gap: 2px;
 }
+.alternate-reply {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    border-block-start: 1px solid var(--border);
+    padding-block-start: 12px;
+}
 :is(
     .msg-response-actions,
     :is(.msg-user, .msg-assistant-body) .response-markdown,
@@ -729,6 +737,10 @@ textarea {
     &:hover:not(:disabled) {
         background: var(--bg-hover);
         color: var(--text);
+    }
+    &[aria-pressed="true"] {
+        background: var(--bg-hover);
+        color: var(--accent);
     }
     &:focus-visible {
         outline: 2px solid var(--accent);

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { LoaderCircle, Plug } from "lucide-react";
 import { AgentIcon } from "../components/agent-icon";
 import { connectionTestFailureDetail, resources } from "../shared/i18n/resources";
 import { viewCopy } from "../shared/i18n/view-copy";
@@ -55,6 +56,7 @@ const AUTHENTICATION_METHODS: ModelAuthenticationMethod[] = [
     "AzureCli",
     "ClientSecret",
     "None",
+    "DefaultAzureCredential",
 ];
 
 const initialsOf = (name: string): string => {
@@ -373,7 +375,8 @@ export function SettingsView({ service }: { service: LocalService }) {
                 : editingProvider?.authenticationMethod;
         const tenantId =
             providerEndpointType === "Azure" &&
-            providerAuthenticationMethod !== "ApiKey"
+            (providerAuthenticationMethod === "AzureCli" ||
+                providerAuthenticationMethod === "ClientSecret")
                 ? providerTenantId.trim() || null
                 : null;
         const clientId =
@@ -435,14 +438,10 @@ export function SettingsView({ service }: { service: LocalService }) {
                         !editingProvider ||
                         credentialsChanged),
             );
-            if (credentialsChanged) {
+            if (credentialsChanged || !requiresSecret) {
                 await window.peonyai?.deleteSecret(`model:${saved.id}`);
             }
-            if (
-                providerAuthenticationMethod === "AzureCli" ||
-                providerAuthenticationMethod === "None"
-            ) {
-                await window.peonyai?.deleteSecret(`model:${saved.id}`);
+            if (!requiresSecret) {
                 await hostClient.setModelSecret(saved.id, null);
             } else if (providerSecret.trim()) {
                 if (
@@ -1573,19 +1572,27 @@ export function SettingsView({ service }: { service: LocalService }) {
                                                             ][0],
                                                         );
                                                     if (
-                                                        endpoint !== "Azure" &&
-                                                        (providerAuthenticationMethod ===
-                                                            "AzureCli" ||
-                                                            providerAuthenticationMethod ===
-                                                                "ClientSecret")
-                                                    )
+                                                        endpoint === "Azure" &&
+                                                        !editingProvider
+                                                    ) {
                                                         setProviderAuthenticationMethod(
-                                                            "ApiKey",
+                                                            "DefaultAzureCredential",
                                                         );
-                                                    if (
-                                                        endpoint !== "Custom" &&
-                                                        providerAuthenticationMethod ===
-                                                            "None"
+                                                        setProviderSecret("");
+                                                        setProviderTenantId("");
+                                                        setProviderSubscriptionId("");
+                                                        setProviderClientId("");
+                                                    } else if (
+                                                        (endpoint !== "Azure" &&
+                                                            (providerAuthenticationMethod ===
+                                                                "AzureCli" ||
+                                                                providerAuthenticationMethod ===
+                                                                    "ClientSecret" ||
+                                                                providerAuthenticationMethod ===
+                                                                    "DefaultAzureCredential")) ||
+                                                        (endpoint !== "Custom" &&
+                                                            providerAuthenticationMethod ===
+                                                                "None")
                                                     )
                                                         setProviderAuthenticationMethod(
                                                             "ApiKey",
@@ -1682,6 +1689,11 @@ export function SettingsView({ service }: { service: LocalService }) {
                                                         setProviderClientId("");
                                                     }}
                                                 >
+                                                    {providerEndpointType === "Azure" && (
+                                                        <option value="DefaultAzureCredential">
+                                                            {t.models.defaultAzureCredential}
+                                                        </option>
+                                                    )}
                                                     <option value="ApiKey">
                                                         {t.models.apiKey}
                                                     </option>
@@ -1714,8 +1726,8 @@ export function SettingsView({ service }: { service: LocalService }) {
                                                 </select>
                                             </div>
                                             {providerEndpointType === "Azure" &&
-                                                providerAuthenticationMethod !==
-                                                    "ApiKey" && (
+                                                (providerAuthenticationMethod === "AzureCli" ||
+                                                    providerAuthenticationMethod === "ClientSecret") && (
                                                     <div className="form-field">
                                                         <label htmlFor="provider-tenant">
                                                             {providerAuthenticationMethod ===
@@ -1875,6 +1887,7 @@ export function SettingsView({ service }: { service: LocalService }) {
                                                     testingProviderId !==
                                                         null || savingProvider
                                                 }
+                                                aria-busy={testingProviderId === p.id}
                                                 className="btn-secondary"
                                                 type="button"
                                                 onClick={async () => {
@@ -1902,6 +1915,11 @@ export function SettingsView({ service }: { service: LocalService }) {
                                                     }
                                                 }}
                                             >
+                                                {testingProviderId === p.id ? (
+                                                    <LoaderCircle aria-hidden="true" className="size-3.5 shrink-0 motion-safe:animate-spin" />
+                                                ) : (
+                                                    <Plug aria-hidden="true" className="size-3.5 shrink-0" />
+                                                )}
                                                 {t.common.test}
                                             </button>
                                             <button

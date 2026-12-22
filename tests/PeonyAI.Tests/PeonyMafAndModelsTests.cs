@@ -3,6 +3,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Azure.Core;
 using Microsoft.Extensions.AI;
 using PeonyAI.Models;
 
@@ -204,6 +205,72 @@ public sealed class PeonyMafAndModelsTests
     }
 
     [TestMethod]
+    [DataRow("openai.azure.com")]
+    [DataRow("cognitiveservices.azure.com")]
+    [DataRow("services.ai.azure.com")]
+    public void DefaultAzureCredential_RequiresOfficialAzureResourceAndNoExplicitIdentity(string domain)
+    {
+        // Arrange
+        ModelProviderConfig provider = new("azure-default", "Azure", ModelApiFormat.OpenAIResponses,
+            $"https://resource.{domain}", "deployment", true, DateTimeOffset.UtcNow)
+        {
+            EndpointType = ModelEndpointType.Azure,
+            AuthenticationMethod = ModelAuthenticationMethod.DefaultAzureCredential,
+        };
+
+        // Act
+        ChatClientFactory.ValidateConfiguration(provider);
+
+        // Assert
+        ModelProviderConfig[] invalid =
+        [
+            provider with { EndpointType = ModelEndpointType.Custom },
+            provider with { BaseUrl = $"https://{domain}" },
+            provider with { BaseUrl = $"https://spoof{domain}" },
+            provider with { BaseUrl = $"https://resource.{domain}.example.com" },
+            provider with { BaseUrl = $"https://resource.{domain}:8443" },
+            provider with { TenantId = "11111111-1111-1111-1111-111111111111" },
+            provider with { ClientId = "22222222-2222-2222-2222-222222222222" },
+            provider with { SubscriptionId = "33333333-3333-3333-3333-333333333333" },
+        ];
+        foreach (ModelProviderConfig config in invalid)
+        {
+            Assert.ThrowsExactly<ArgumentException>(() => ChatClientFactory.ValidateConfiguration(config));
+        }
+    }
+
+    [TestMethod]
+    [DataRow(ModelApiFormat.OpenAIChatCompletions, "/openai/v1/chat/completions")]
+    [DataRow(ModelApiFormat.OpenAIResponses, "/openai/v1/responses")]
+    [DataRow(ModelApiFormat.AnthropicMessages, "/anthropic/v1/messages")]
+    public async Task DefaultAzureCredential_UsesBearerTokenInsteadOfSavedSecretAsync(ModelApiFormat format, string route)
+    {
+        // Arrange
+        ModelProviderConfig provider = new("azure-default", "Azure", format,
+            "https://resource.openai.azure.com", "deployment", true, DateTimeOffset.UtcNow)
+        {
+            EndpointType = ModelEndpointType.Azure,
+            AuthenticationMethod = ModelAuthenticationMethod.DefaultAzureCredential,
+        };
+        InMemoryModelSecretStore secrets = new();
+        secrets.SetSecret(provider.Id, "old-secret");
+        using FakeAzureHandler handler = new();
+        FixedAzureCredential credential = new();
+        ChatClientFactory factory = CreateFactory(secrets, new FakeHttpClientFactory(handler),
+            TokenModelAuthentication.CreateDefaultAzureStrategy(() => credential));
+
+        // Act
+        using IChatClient client = factory.CreateClient(provider);
+        ChatResponse response = await client.GetResponseAsync("Hello").ConfigureAwait(false);
+
+        // Assert
+        Assert.AreEqual("OK", response.Text);
+        Assert.AreEqual(route, handler.Requests.Single().Path);
+        CollectionAssert.AreEqual(new[] { "Authorization:Bearer controlled-azure-token" }, handler.Credentials.Single());
+        CollectionAssert.AreEqual(new[] { "https://cognitiveservices.azure.com/.default" }, credential.Scopes);
+    }
+
+    [TestMethod]
     [DataRow(ModelApiFormat.OpenAIChatCompletions, ModelEndpointType.OpenAI, "/v1/chat/completions", "Authorization")]
     [DataRow(ModelApiFormat.OpenAIResponses, ModelEndpointType.OpenAI, "/v1/responses", "Authorization")]
     [DataRow(ModelApiFormat.AnthropicMessages, ModelEndpointType.Anthropic, "/v1/messages", "x-api-key")]
@@ -373,11 +440,27 @@ public sealed class PeonyMafAndModelsTests
         Assert.IsTrue(handler.Credentials.All(credentials => credentials.Count == 1));
     }
 
-    private static ChatClientFactory CreateFactory(IModelSecretStore secrets, IHttpClientFactory httpFactory) => new(
+    private static ChatClientFactory CreateFactory(IModelSecretStore secrets, IHttpClientFactory httpFactory,
+        IModelAuthenticationStrategy? defaultAzureStrategy = null) => new(
         new ModelConnectionResolver(secrets, [new NoneModelAuthenticationStrategy(), new ApiKeyModelAuthenticationStrategy(),
-            new AzureCliModelAuthenticationStrategy(), new ClientSecretModelAuthenticationStrategy()]),
+            new AzureCliModelAuthenticationStrategy(), new ClientSecretModelAuthenticationStrategy(),
+            .. defaultAzureStrategy is null ? [] : new[] { defaultAzureStrategy }]),
         [new OpenAIChatClientProvider(httpFactory), new OpenAIResponsesChatClientProvider(httpFactory),
             new ClaudeMessagesChatClientProvider(httpFactory), new GeminiGenerateContentChatClientProvider(httpFactory)]);
+
+    private sealed class FixedAzureCredential : TokenCredential
+    {
+        public string[] Scopes { get; private set; } = [];
+
+        public override AccessToken GetToken(TokenRequestContext requestContext, CancellationToken cancellationToken)
+        {
+            this.Scopes = requestContext.Scopes;
+            return new AccessToken("controlled-azure-token", DateTimeOffset.UtcNow.AddMinutes(5));
+        }
+
+        public override ValueTask<AccessToken> GetTokenAsync(TokenRequestContext requestContext, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(this.GetToken(requestContext, cancellationToken));
+    }
 
     private sealed class FakeAzureHandler : HttpMessageHandler
     {

@@ -15,7 +15,7 @@ partial class SqliteWorkspaceContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220140840_InitialWorkspace";
+    public override string LastMigrationId => "20261222083308_AllowFolderlessChat";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -539,7 +539,6 @@ partial class SqliteWorkspaceContextModelSnapshot : ModelSnapshot
                     .HasComment("外部运行时会话标识");
 
                 b.Property<string>("FolderId")
-                    .IsRequired()
                     .HasColumnType("TEXT")
                     .HasColumnName("folder_id")
                     .HasComment("文件夹标识");
@@ -767,7 +766,6 @@ partial class SqliteWorkspaceContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("FolderId")
                     .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired()
                     .HasConstraintName("fk_tasks_folders_folder_id");
             });
 

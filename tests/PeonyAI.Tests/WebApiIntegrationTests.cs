@@ -6,6 +6,10 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading.Channels;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using PeonyAI.Controllers;
@@ -441,6 +445,191 @@ public sealed class WebApiIntegrationTests
     }
 
     [TestMethod]
+    [DataRow("""{"prompt":"Hello"}""")]
+    [DataRow("""{"prompt":"Hello","folderId":null}""")]
+    public async Task FolderlessChat_CreateWithoutFolderAcceptsMissingOrNullIdAsync(string body)
+    {
+        // Arrange
+        using StringContent request = new(body, Encoding.UTF8, "application/json");
+
+        // Act
+        using HttpResponseMessage response = await this._client.PostAsync("/api/tasks", request).ConfigureAwait(false);
+        using HttpResponseMessage missingFolder = await this._client.PostAsJsonAsync("/api/tasks", new { prompt = "Hello", folderId = Guid.NewGuid() }).ConfigureAwait(false);
+
+        // Assert
+        Assert.AreEqual(HttpStatusCode.Accepted, response.StatusCode);
+        using JsonDocument created = JsonDocument.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
+        Assert.AreEqual(JsonValueKind.Null, created.RootElement.GetProperty("folderId").ValueKind);
+        Assert.AreEqual(HttpStatusCode.NotFound, missingFolder.StatusCode);
+    }
+
+    [TestMethod]
+    [DataRow("""{"prompt":"Hello","agentId":"codex"}""")]
+    [DataRow("""{"prompt":"Hello","contextFiles":["report.md"]}""")]
+    [DataRow("""{"prompt":"Hello","executionMode":"AutoHandle"}""")]
+    public async Task FolderlessChat_RejectsWorkspaceRequestsBeforeCreatingTaskAsync(string body)
+    {
+        using StringContent request = new(body, Encoding.UTF8, "application/json");
+        using HttpResponseMessage response = await this._client.PostAsync("/api/tasks", request).ConfigureAwait(false);
+
+        Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
+        using JsonDocument problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
+        Assert.AreEqual("task.workspace_required", problem.RootElement.GetProperty("code").GetString());
+        ServiceCollection services = new();
+        services.AddPeonyAISqliteStorage(Path.Combine(this._directory, "peonyai.db"));
+        using ServiceProvider provider = services.BuildServiceProvider();
+        Assert.IsEmpty(await provider.GetRequiredService<ITaskRepository>().ListTasksAsync().ConfigureAwait(false));
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task FolderlessChat_StreamsOriginalTextHistoryWithoutToolsAsync(bool customAgent)
+    {
+        using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(15));
+        Channel<JsonElement> requests = Channel.CreateUnbounded<JsonElement>();
+        int turn = 0;
+        WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using WebApplication model = builder.Build();
+        model.MapPost("/v1/chat/completions", async (HttpContext context) =>
+        {
+            using JsonDocument body = await JsonDocument.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted).ConfigureAwait(false);
+            int index = Interlocked.Increment(ref turn);
+            await requests.Writer.WriteAsync(body.RootElement.Clone(), context.RequestAborted).ConfigureAwait(false);
+            context.Response.ContentType = "text/event-stream";
+            await context.Response.WriteAsync($$"""
+                data: {"id":"turn-{{index}}","object":"chat.completion.chunk","created":1700000000,"model":"test-model","choices":[{"index":0,"delta":{"role":"assistant","content":"Reply {{index}}"},"finish_reason":null}]}
+
+
+                """, context.RequestAborted).ConfigureAwait(false);
+            await context.Response.Body.FlushAsync(context.RequestAborted).ConfigureAwait(false);
+            if (index == 4)
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, context.RequestAborted).ConfigureAwait(false);
+            }
+
+            await context.Response.WriteAsync("data: [DONE]\n\n", context.RequestAborted).ConfigureAwait(false);
+        });
+        await model.StartAsync(deadline.Token).ConfigureAwait(false);
+        ModelProviderConfig configuration = new("", "Local model", ModelApiFormat.OpenAIChatCompletions, $"{model.Urls.Single()}/v1", "test-model", true, DateTimeOffset.UtcNow)
+        {
+            AuthenticationMethod = ModelAuthenticationMethod.None,
+        };
+        using HttpResponseMessage configured = await this._client.PostAsJsonAsync("/api/models/providers", configuration, deadline.Token).ConfigureAwait(false);
+        configured.EnsureSuccessStatusCode();
+
+        const string CustomInstructions = "Reply as a custom editorial assistant.";
+        string? agentId = null;
+        if (customAgent)
+        {
+            using HttpResponseMessage createdAgent = await this._client.PostAsJsonAsync("/api/agents/custom", new UserDefinedAgent
+            {
+                Name = "Editorial assistant",
+                Instructions = CustomInstructions,
+            }, deadline.Token).ConfigureAwait(false);
+            createdAgent.EnsureSuccessStatusCode();
+            UserDefinedAgent? savedAgent = await createdAgent.Content.ReadFromJsonAsync<UserDefinedAgent>(cancellationToken: deadline.Token).ConfigureAwait(false);
+            Assert.IsNotNull(savedAgent);
+            agentId = savedAgent.Id;
+        }
+
+        using HttpResponseMessage created = await this._client.PostAsJsonAsync("/api/tasks", new { prompt = "First question", agentId }, deadline.Token).ConfigureAwait(false);
+        Assert.AreEqual(HttpStatusCode.Accepted, created.StatusCode);
+        TaskRecord? task = await created.Content.ReadFromJsonAsync<TaskRecord>(serializerOptions, deadline.Token).ConfigureAwait(false);
+        Assert.IsNotNull(task);
+        Assert.AreEqual(agentId ?? "peony-agent", task.AgentId);
+        string route = $"/api/tasks/{task.Id:D}";
+        ServiceCollection services = new();
+        services.AddPeonyAISqliteStorage(Path.Combine(this._directory, "peonyai.db"));
+        using ServiceProvider provider = services.BuildServiceProvider();
+        ITaskRepository tasks = provider.GetRequiredService<ITaskRepository>();
+        ITaskEventStore events = provider.GetRequiredService<ITaskEventStore>();
+
+        await AssertRequestAsync("First question").ConfigureAwait(false);
+        TaskEventRecord original = await WaitForTerminalAsync(0).ConfigureAwait(false);
+        using HttpResponseMessage regenerated = await PostWhenIdleAsync($"{route}/replies/{original.Seq}/regenerate", null).ConfigureAwait(false);
+        Assert.AreEqual(HttpStatusCode.Accepted, regenerated.StatusCode);
+        await AssertRequestAsync("First question").ConfigureAwait(false);
+        TaskEventRecord alternate = await WaitForTerminalAsync(original.Seq).ConfigureAwait(false);
+        using HttpResponseMessage feedback = await this._client.PutAsJsonAsync($"{route}/replies/{alternate.Seq}/feedback", new { feedback = "like" }, deadline.Token).ConfigureAwait(false);
+        Assert.AreEqual(HttpStatusCode.NoContent, feedback.StatusCode);
+        using HttpResponseMessage rejectedAttachment = await this._client.PostAsJsonAsync($"{route}/messages", new { prompt = "File", contextFiles = new[] { "private.txt" } }, deadline.Token).ConfigureAwait(false);
+        Assert.AreEqual(HttpStatusCode.BadRequest, rejectedAttachment.StatusCode);
+        using HttpResponseMessage restore = await this._client.PostAsync($"{route}/restore", null, deadline.Token).ConfigureAwait(false);
+        Assert.AreEqual(HttpStatusCode.BadRequest, restore.StatusCode);
+
+        using HttpResponseMessage continued = await PostWhenIdleAsync($"{route}/messages", "Follow-up").ConfigureAwait(false);
+        Assert.AreEqual(HttpStatusCode.Accepted, continued.StatusCode);
+        await AssertRequestAsync("First question", "Reply 1", "Follow-up").ConfigureAwait(false);
+        TaskEventRecord followUp = await WaitForTerminalAsync(alternate.Seq).ConfigureAwait(false);
+        TaskRecord? reopened = await this._client.GetFromJsonAsync<TaskRecord>(route, serializerOptions, deadline.Token).ConfigureAwait(false);
+        Assert.IsNotNull(reopened);
+        Assert.IsNull(reopened.FolderId);
+        Assert.IsNull(reopened.ExternalSessionId);
+
+        using HttpResponseMessage longRun = await PostWhenIdleAsync($"{route}/messages", "Cancel this turn").ConfigureAwait(false);
+        Assert.AreEqual(HttpStatusCode.Accepted, longRun.StatusCode);
+        await AssertRequestAsync("First question", "Reply 1", "Follow-up", "Reply 3", "Cancel this turn").ConfigureAwait(false);
+        using HttpResponseMessage cancelled = await this._client.PostAsync($"{route}/cancel", null, deadline.Token).ConfigureAwait(false);
+        Assert.AreEqual(HttpStatusCode.OK, cancelled.StatusCode);
+        TaskEventRecord cancelledEvent = await WaitForTerminalAsync(followUp.Seq, "cancelled").ConfigureAwait(false);
+        StringAssert.Contains(cancelledEvent.PayloadJson, "cancelled");
+
+        async Task AssertRequestAsync(params string[] expected)
+        {
+            JsonElement request = await requests.Reader.ReadAsync(deadline.Token).ConfigureAwait(false);
+            Assert.IsFalse(request.TryGetProperty("tools", out _));
+            Assert.DoesNotContain(this._directory, request.GetRawText());
+            if (customAgent)
+            {
+                Assert.IsTrue(request.GetProperty("messages").EnumerateArray().Any(message =>
+                    message.GetProperty("role").GetString() is "system" or "developer" &&
+                    message.GetProperty("content").GetString() == CustomInstructions));
+            }
+
+            CollectionAssert.AreEqual(expected, request.GetProperty("messages").EnumerateArray()
+                .Where(message => message.GetProperty("role").GetString() is "user" or "assistant")
+                .Select(message => message.GetProperty("content").GetString()).ToArray());
+        }
+
+        async Task<TaskEventRecord> WaitForTerminalAsync(long afterSeq, string status = "completed")
+        {
+            while (true)
+            {
+                IReadOnlyList<TaskEventRecord> history = await events.ListTaskEventsAsync(task.Id, afterSeq, deadline.Token).ConfigureAwait(false);
+                if (history.FirstOrDefault(item => item.EventType is nameof(RunCompletedEvent) or nameof(RunFailedEvent)) is { } terminal)
+                {
+                    Assert.AreEqual(status == "completed" ? nameof(RunCompletedEvent) : nameof(RunFailedEvent), terminal.EventType, terminal.PayloadJson);
+                    if ((await tasks.GetTaskAsync(task.Id, deadline.Token).ConfigureAwait(false))?.Status == status)
+                    {
+                        return terminal;
+                    }
+                }
+
+                await Task.Delay(TimeSpan.FromMilliseconds(20), deadline.Token).ConfigureAwait(false);
+            }
+        }
+
+        async Task<HttpResponseMessage> PostWhenIdleAsync(string path, string? prompt)
+        {
+            while (true)
+            {
+                HttpResponseMessage response = prompt is null
+                    ? await this._client.PostAsync(path, null, deadline.Token).ConfigureAwait(false)
+                    : await this._client.PostAsJsonAsync(path, new { prompt }, deadline.Token).ConfigureAwait(false);
+                if (response.StatusCode != HttpStatusCode.Conflict)
+                {
+                    return response;
+                }
+
+                response.Dispose();
+                await Task.Delay(TimeSpan.FromMilliseconds(20), deadline.Token).ConfigureAwait(false);
+            }
+        }
+    }
+
+    [TestMethod]
     public async Task Actions_PreserveRouteIdsEnumsLocationsAndOptionalBodiesAsync()
     {
         // Arrange
@@ -543,6 +732,7 @@ public sealed class WebApiIntegrationTests
     [DataRow(ModelApiFormat.OpenAIChatCompletions, ModelEndpointType.Custom, ModelAuthenticationMethod.None)]
     [DataRow(ModelApiFormat.OpenAIResponses, ModelEndpointType.Azure, ModelAuthenticationMethod.AzureCli)]
     [DataRow(ModelApiFormat.AnthropicMessages, ModelEndpointType.Azure, ModelAuthenticationMethod.ClientSecret)]
+    [DataRow(ModelApiFormat.OpenAIResponses, ModelEndpointType.Azure, ModelAuthenticationMethod.DefaultAzureCredential)]
     public async Task ModelProviders_AcceptStringEnumsWithSemanticJsonFieldNamesAsync(ModelApiFormat providerType, ModelEndpointType endpointType, ModelAuthenticationMethod authenticationMethod)
     {
         // Arrange
@@ -725,6 +915,250 @@ public sealed class WebApiIntegrationTests
         Assert.AreEqual(largePath, large?.Path);
         Assert.IsNull(large?.Text);
         Assert.IsNull(large?.Rows);
+    }
+
+    [TestMethod]
+    public async Task TaskReply_RegenerationFailurePreservesTheOriginalQuestionAndReplyAsync()
+    {
+        // Arrange
+        ServiceCollection services = new();
+        services.AddPeonyAISqliteStorage(Path.Combine(this._directory, "peonyai.db"));
+        using ServiceProvider provider = services.BuildServiceProvider();
+        FolderInfo folder = await provider.GetRequiredService<IFolderRepository>().UpsertFolderAsync(this._directory, "Replies").ConfigureAwait(false);
+        TaskRecord task = await provider.GetRequiredService<ITaskRepository>()
+            .CreateTaskAsync(folder.Id, "Replies", "peony", AgentExecutionMode.AutoHandle, "completed").ConfigureAwait(false);
+        ITaskEventStore events = provider.GetRequiredService<ITaskEventStore>();
+        TaskEventRecord question = await events.AppendTaskEventAsync(task.Id, "UserMessageEvent", """{"content":"Original question"}""").ConfigureAwait(false);
+        await events.AppendTaskEventAsync(task.Id, nameof(TextDeltaEvent), """{"delta":"Original reply"}""").ConfigureAwait(false);
+        TaskEventRecord reply = await events.AppendTaskEventAsync(task.Id, nameof(RunCompletedEvent), """{"summary":"Completed"}""").ConfigureAwait(false);
+        using CancellationTokenSource cancellation = new(TimeSpan.FromSeconds(15));
+
+        // Act
+        using HttpResponseMessage response = await this._client.PostAsync($"/api/tasks/{task.Id:D}/replies/{reply.Seq}/regenerate", null, cancellation.Token).ConfigureAwait(false);
+
+        // Assert
+        Assert.AreEqual(HttpStatusCode.Accepted, response.StatusCode);
+        IReadOnlyList<TaskEventRecord> history;
+        do
+        {
+            history = await events.ListTaskEventsAsync(task.Id, cancellationToken: cancellation.Token).ConfigureAwait(false);
+            if (history[^1].EventType != nameof(RunFailedEvent))
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(20), cancellation.Token).ConfigureAwait(false);
+            }
+        }
+        while (history[^1].EventType != nameof(RunFailedEvent));
+
+        Assert.HasCount(1, history.Where(item => item.EventType == "UserMessageEvent"));
+        StringAssert.Contains(history.Single(item => item.EventType == nameof(TextDeltaEvent)).PayloadJson, "Original reply");
+        using JsonDocument attempt = JsonDocument.Parse(history.Single(item => item.EventType == "ReplyRegenerationStartedEvent").PayloadJson);
+        Assert.AreEqual(question.Seq, attempt.RootElement.GetProperty("questionSeq").GetInt64());
+        StringAssert.Contains(history[^1].PayloadJson, "model_provider_missing");
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task TaskReply_RegenerationStreamsTextWithoutToolsAndKeepsOriginalStateAsync(bool cancel)
+    {
+        // Arrange
+        using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(15));
+        TaskCompletionSource<JsonElement> requestReceived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource finish = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using WebApplication model = builder.Build();
+        model.MapPost("/v1/chat/completions", async (HttpContext context) =>
+        {
+            using JsonDocument body = await JsonDocument.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted).ConfigureAwait(false);
+            context.Response.ContentType = "text/event-stream";
+            await context.Response.WriteAsync("data: {\"id\":\"alternate\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"test-model\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Alternate reply\"},\"finish_reason\":null}]}\n\n", context.RequestAborted).ConfigureAwait(false);
+            await context.Response.Body.FlushAsync(context.RequestAborted).ConfigureAwait(false);
+            requestReceived.TrySetResult(body.RootElement.Clone());
+            await finish.Task.WaitAsync(context.RequestAborted).ConfigureAwait(false);
+            await context.Response.WriteAsync("data: [DONE]\n\n", context.RequestAborted).ConfigureAwait(false);
+        });
+        await model.StartAsync(deadline.Token).ConfigureAwait(false);
+        ModelProviderConfig configuration = new("", "Local model", ModelApiFormat.OpenAIChatCompletions, $"{model.Urls.Single()}/v1", "test-model", true, DateTimeOffset.UtcNow)
+        {
+            AuthenticationMethod = ModelAuthenticationMethod.None,
+        };
+        using HttpResponseMessage configured = await this._client.PostAsJsonAsync("/api/models/providers", configuration, deadline.Token).ConfigureAwait(false);
+        configured.EnsureSuccessStatusCode();
+
+        ServiceCollection services = new();
+        services.AddPeonyAISqliteStorage(Path.Combine(this._directory, "peonyai.db"));
+        using ServiceProvider provider = services.BuildServiceProvider();
+        FolderInfo folder = await provider.GetRequiredService<IFolderRepository>().UpsertFolderAsync(this._directory, "Replies").ConfigureAwait(false);
+        ITaskRepository tasks = provider.GetRequiredService<ITaskRepository>();
+        TaskRecord task = await tasks.CreateTaskAsync(folder.Id, "Replies", "peony", AgentExecutionMode.AutoHandle, "completed").ConfigureAwait(false);
+        ITaskEventStore events = provider.GetRequiredService<ITaskEventStore>();
+        await events.AppendTaskEventAsync(task.Id, "UserMessageEvent", """{"content":"Earlier question"}""").ConfigureAwait(false);
+        await events.AppendTaskEventAsync(task.Id, nameof(TextDeltaEvent), """{"delta":"Earlier reply"}""").ConfigureAwait(false);
+        TaskEventRecord earlierReply = await events.AppendTaskEventAsync(task.Id, nameof(RunCompletedEvent), "{}").ConfigureAwait(false);
+        await events.AppendTaskEventAsync(task.Id, "UserMessageEvent", """{"content":"Latest question","contextFiles":["private.txt"]}""").ConfigureAwait(false);
+        await events.AppendTaskEventAsync(task.Id, nameof(TextDeltaEvent), """{"delta":"Original reply"}""").ConfigureAwait(false);
+        TaskEventRecord reply = await events.AppendTaskEventAsync(task.Id, nameof(RunCompletedEvent), "{}").ConfigureAwait(false);
+        string route = $"/api/tasks/{task.Id:D}";
+        string regenerateRoute = $"{route}/replies/{reply.Seq}/regenerate";
+
+        try
+        {
+            // Act
+            using HttpResponseMessage stale = await this._client.PostAsync($"{route}/replies/{earlierReply.Seq}/regenerate", null, deadline.Token).ConfigureAwait(false);
+            using HttpResponseMessage started = await this._client.PostAsync(regenerateRoute, null, deadline.Token).ConfigureAwait(false);
+            Assert.AreEqual(HttpStatusCode.Accepted, started.StatusCode);
+            await WaitForEventAsync(nameof(TextDeltaEvent)).ConfigureAwait(false);
+            JsonElement request = await requestReceived.Task.WaitAsync(deadline.Token).ConfigureAwait(false);
+            using HttpResponseMessage duplicate = await this._client.PostAsync(regenerateRoute, null, deadline.Token).ConfigureAwait(false);
+            using HttpResponseMessage followUp = await this._client.PostAsJsonAsync($"{route}/messages", new { prompt = "Follow-up" }, deadline.Token).ConfigureAwait(false);
+            using HttpResponseMessage feedback = await this._client.PutAsJsonAsync($"{route}/replies/{reply.Seq}/feedback", new { feedback = "like" }, deadline.Token).ConfigureAwait(false);
+            if (cancel)
+            {
+                using HttpResponseMessage cancelled = await this._client.PostAsync($"{route}/cancel", null, deadline.Token).ConfigureAwait(false);
+                Assert.AreEqual(HttpStatusCode.OK, cancelled.StatusCode);
+            }
+            else
+            {
+                finish.TrySetResult();
+            }
+
+            // Assert
+            TaskEventRecord terminal = await WaitForEventAsync(cancel ? nameof(RunFailedEvent) : nameof(RunCompletedEvent)).ConfigureAwait(false);
+            Assert.AreEqual(HttpStatusCode.Conflict, stale.StatusCode);
+            Assert.AreEqual(HttpStatusCode.Conflict, duplicate.StatusCode);
+            Assert.AreEqual(HttpStatusCode.Conflict, followUp.StatusCode);
+            Assert.AreEqual(HttpStatusCode.NoContent, feedback.StatusCode);
+            Assert.IsFalse(request.TryGetProperty("tools", out _));
+            Assert.DoesNotContain("private.txt", request.GetRawText());
+            CollectionAssert.AreEqual(new[] { "Earlier question", "Earlier reply", "Latest question" }, request.GetProperty("messages").EnumerateArray()
+                .Where(message => message.GetProperty("role").GetString() is "user" or "assistant")
+                .Select(message => message.GetProperty("content").GetString()).ToArray());
+            IReadOnlyList<TaskEventRecord> history = await events.ListTaskEventsAsync(task.Id, cancellationToken: deadline.Token).ConfigureAwait(false);
+            Assert.HasCount(2, history.Where(item => item.EventType == "UserMessageEvent"));
+            StringAssert.Contains(history.Single(item => item.Seq > reply.Seq && item.EventType == nameof(TextDeltaEvent)).PayloadJson, "Alternate reply");
+            Assert.AreEqual(task, await tasks.GetTaskAsync(task.Id, deadline.Token).ConfigureAwait(false));
+            if (cancel)
+            {
+                StringAssert.Contains(terminal.PayloadJson, "cancelled");
+            }
+            else
+            {
+                using HttpResponseMessage alternateFeedback = await this._client.PutAsJsonAsync($"{route}/replies/{terminal.Seq}/feedback", new { feedback = "dislike" }, deadline.Token).ConfigureAwait(false);
+                Assert.AreEqual(HttpStatusCode.NoContent, alternateFeedback.StatusCode);
+                IReadOnlyList<TaskEventRecord> saved = await events.ListTaskEventsAsync(task.Id, reply.Seq, deadline.Token).ConfigureAwait(false);
+                CollectionAssert.AreEqual(new[] { $"{{\"replySeq\":{reply.Seq},\"feedback\":\"like\"}}", $"{{\"replySeq\":{terminal.Seq},\"feedback\":\"dislike\"}}" },
+                    saved.Where(item => item.EventType == "ReplyFeedbackChangedEvent").Select(item => item.PayloadJson).ToArray());
+            }
+        }
+        finally
+        {
+            finish.TrySetResult();
+        }
+
+        async Task<TaskEventRecord> WaitForEventAsync(string eventType)
+        {
+            while (true)
+            {
+                IReadOnlyList<TaskEventRecord> history = await events.ListTaskEventsAsync(task.Id, reply.Seq, deadline.Token).ConfigureAwait(false);
+                if (history.FirstOrDefault(item => item.EventType == eventType) is { } record)
+                {
+                    return record;
+                }
+
+                if (history.FirstOrDefault(item => item.EventType == nameof(RunFailedEvent)) is { } failure)
+                {
+                    Assert.Fail(failure.PayloadJson);
+                }
+
+                await Task.Delay(TimeSpan.FromMilliseconds(20), deadline.Token).ConfigureAwait(false);
+            }
+        }
+    }
+
+    [TestMethod]
+    public async Task TaskReply_ResumingEventStreamClosesAnInterruptedRegenerationAsync()
+    {
+        // Arrange
+        ServiceCollection services = new();
+        services.AddPeonyAISqliteStorage(Path.Combine(this._directory, "peonyai.db"));
+        using ServiceProvider provider = services.BuildServiceProvider();
+        FolderInfo folder = await provider.GetRequiredService<IFolderRepository>().UpsertFolderAsync(this._directory, "Replies").ConfigureAwait(false);
+        ITaskRepository tasks = provider.GetRequiredService<ITaskRepository>();
+        TaskRecord task = await tasks.CreateTaskAsync(folder.Id, "Replies", "peony", AgentExecutionMode.AutoHandle, "completed").ConfigureAwait(false);
+        ITaskEventStore events = provider.GetRequiredService<ITaskEventStore>();
+        TaskEventRecord question = await events.AppendTaskEventAsync(task.Id, "UserMessageEvent", """{"content":"Question"}""").ConfigureAwait(false);
+        await events.AppendTaskEventAsync(task.Id, nameof(TextDeltaEvent), """{"delta":"Original reply"}""").ConfigureAwait(false);
+        await events.AppendTaskEventAsync(task.Id, nameof(RunCompletedEvent), "{}").ConfigureAwait(false);
+        await events.AppendTaskEventAsync(task.Id, "ReplyRegenerationStartedEvent", JsonSerializer.Serialize(new { questionSeq = question.Seq })).ConfigureAwait(false);
+        TaskEventRecord partial = await events.AppendTaskEventAsync(task.Id, nameof(TextDeltaEvent), """{"delta":"Partial alternate"}""").ConfigureAwait(false);
+        using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(15));
+
+        // Act
+        string route = $"/api/tasks/{task.Id:D}/events?afterSeq={partial.Seq}";
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            using HttpResponseMessage response = await this._client.GetAsync(route, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
+            await using Stream stream = await response.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
+            using StreamReader reader = new(stream);
+            StringAssert.StartsWith(await reader.ReadLineAsync(deadline.Token).ConfigureAwait(false), "id: ");
+            Assert.AreEqual("event: RunFailedEvent", await reader.ReadLineAsync(deadline.Token).ConfigureAwait(false));
+            StringAssert.Contains(await reader.ReadLineAsync(deadline.Token).ConfigureAwait(false), "dependency_interrupted");
+        }
+
+        // Assert
+        IReadOnlyList<TaskEventRecord> recovered = await events.ListTaskEventsAsync(task.Id, partial.Seq, deadline.Token).ConfigureAwait(false);
+        Assert.HasCount(1, recovered);
+        Assert.AreEqual(nameof(RunFailedEvent), recovered[0].EventType);
+        Assert.AreEqual(task, await tasks.GetTaskAsync(task.Id, deadline.Token).ConfigureAwait(false));
+    }
+
+    [TestMethod]
+    public async Task TaskReply_FeedbackPersistsChangesWithoutChangingTheExternalTaskAsync()
+    {
+        // Arrange
+        ServiceCollection services = new();
+        services.AddPeonyAISqliteStorage(Path.Combine(this._directory, "peonyai.db"));
+        using ServiceProvider provider = services.BuildServiceProvider();
+        FolderInfo folder = await provider.GetRequiredService<IFolderRepository>().UpsertFolderAsync(this._directory, "Feedback").ConfigureAwait(false);
+        ITaskRepository tasks = provider.GetRequiredService<ITaskRepository>();
+        TaskRecord task = await tasks.CreateTaskAsync(folder.Id, "Replies", "codex", AgentExecutionMode.AutoHandle, "completed").ConfigureAwait(false);
+        TaskRecord other = await tasks.CreateTaskAsync(folder.Id, "Other", "codex", AgentExecutionMode.AutoHandle, "completed").ConfigureAwait(false);
+        ITaskEventStore events = provider.GetRequiredService<ITaskEventStore>();
+        await events.AppendTaskEventAsync(task.Id, "UserMessageEvent", """{"content":"Question"}""").ConfigureAwait(false);
+        await events.AppendTaskEventAsync(task.Id, nameof(TextDeltaEvent), """{"delta":"External reply"}""").ConfigureAwait(false);
+        TaskEventRecord reply = await events.AppendTaskEventAsync(task.Id, nameof(RunCompletedEvent), """{"summary":"Completed"}""").ConfigureAwait(false);
+        string route = $"/api/tasks/{task.Id:D}/replies/{reply.Seq}";
+
+        // Act
+        using HttpResponseMessage like = await this._client.PutAsJsonAsync($"{route}/feedback", new { feedback = "like" }).ConfigureAwait(false);
+        using HttpResponseMessage dislike = await this._client.PutAsJsonAsync($"{route}/feedback", new { feedback = "dislike" }).ConfigureAwait(false);
+        using HttpResponseMessage cleared = await this._client.PutAsJsonAsync($"{route}/feedback", new { feedback = "none" }).ConfigureAwait(false);
+        using HttpResponseMessage invalid = await this._client.PutAsJsonAsync($"{route}/feedback", new { feedback = "invalid" }).ConfigureAwait(false);
+        using HttpResponseMessage wrongTask = await this._client.PutAsJsonAsync($"/api/tasks/{other.Id:D}/replies/{reply.Seq}/feedback", new { feedback = "like" }).ConfigureAwait(false);
+        using HttpResponseMessage unsupported = await this._client.PostAsync($"{route}/regenerate", null).ConfigureAwait(false);
+        using ServiceProvider reopened = services.BuildServiceProvider();
+        IReadOnlyList<TaskEventRecord> history = await reopened.GetRequiredService<ITaskEventStore>().ListTaskEventsAsync(task.Id, reply.Seq).ConfigureAwait(false);
+
+        // Assert
+        Assert.AreEqual(HttpStatusCode.NoContent, like.StatusCode);
+        Assert.AreEqual(HttpStatusCode.NoContent, dislike.StatusCode);
+        Assert.AreEqual(HttpStatusCode.NoContent, cleared.StatusCode);
+        Assert.AreEqual(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.AreEqual(HttpStatusCode.NotFound, wrongTask.StatusCode);
+        Assert.AreEqual(HttpStatusCode.Conflict, unsupported.StatusCode);
+        Assert.AreEqual(task, await tasks.GetTaskAsync(task.Id).ConfigureAwait(false));
+        Assert.HasCount(3, history);
+        Assert.IsTrue(history.All(item => item.EventType == "ReplyFeedbackChangedEvent"));
+        List<string?> feedbackValues = [];
+        foreach (TaskEventRecord record in history)
+        {
+            using JsonDocument payload = JsonDocument.Parse(record.PayloadJson);
+            Assert.AreEqual(reply.Seq, payload.RootElement.GetProperty("replySeq").GetInt64());
+            feedbackValues.Add(payload.RootElement.GetProperty("feedback").GetString());
+        }
+
+        CollectionAssert.AreEqual(new[] { "like", "dislike", "none" }, feedbackValues);
     }
 
     [TestMethod]

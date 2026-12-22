@@ -386,19 +386,10 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
             "Peony Agent（Test Provider · test-model）",
         );
         const responseActions = page.locator(".msg-response-actions");
-        await expect(responseActions.getByRole("button")).toHaveCount(4);
+        await expect(responseActions.getByRole("button")).toHaveCount(1);
         await expect(
             responseActions.locator("button > svg.lucide"),
-        ).toHaveCount(4);
-        await expect(
-            responseActions.getByRole("button", { name: "重新生成" }),
-        ).toBeDisabled();
-        await expect(
-            responseActions.getByRole("button", { name: "赞", exact: true }),
-        ).toBeDisabled();
-        await expect(
-            responseActions.getByRole("button", { name: "踩", exact: true }),
-        ).toBeDisabled();
+        ).toHaveCount(1);
         await expect(
             responseActions.getByRole("button", { name: "复制回复" }),
         ).toBeEnabled();
@@ -423,6 +414,9 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
         completed = true;
         await page.reload();
         await page.locator(".task-row").click();
+        await expect(responseActions.getByRole("button")).toHaveCount(3);
+        await expect(responseActions.getByRole("button", { name: "赞", exact: true })).toBeEnabled();
+        await expect(responseActions.getByRole("button", { name: "踩", exact: true })).toBeEnabled();
         await expect(response).toHaveCSS("font-size", "14px");
         await expect(response).toHaveCSS("line-height", "24.08px");
         await expect(response.locator("h1")).toHaveCSS("font-size", "26.25px");
@@ -682,6 +676,8 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
         );
         await expect(response.last().locator("h2")).toHaveText("第二轮回复");
         await expect(response.last().locator(diagramSvg)).toHaveCount(1);
+        await expect(responseActions.first().getByRole("button", { name: "重新生成" })).toHaveCount(0);
+        await expect(responseActions.last().getByRole("button", { name: "重新生成" })).toBeEnabled();
         await expect(page.locator(".msg-response-footer")).toHaveText([
             "First preparation",
             "Second preparation",

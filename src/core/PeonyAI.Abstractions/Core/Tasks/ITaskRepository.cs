@@ -31,7 +31,7 @@ public interface ITaskRepository
     /// <param name="status">初始状态。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>创建后的任务记录。</returns>
-    Task<TaskRecord> CreateTaskAsync(Guid folderId, string title, string agentId, AgentExecutionMode executionMode, string status, CancellationToken cancellationToken = default);
+    Task<TaskRecord> CreateTaskAsync(Guid? folderId, string title, string agentId, AgentExecutionMode executionMode, string status, CancellationToken cancellationToken = default);
 
     /// <summary>更新任务状态与可选外部会话标识。</summary>
     /// <param name="taskId">任务标识。</param>

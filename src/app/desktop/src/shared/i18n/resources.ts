@@ -64,6 +64,8 @@ export interface UiDictionary {
         nextTaskPage: string;
         taskPageLabel: (pageNumber: number, totalPages: number) => string;
         selectFolder: string;
+        noFolder: string;
+        agentNeedsFolder: string;
         addFolder: string;
         attachFile: string;
         drawerLabel: string;
@@ -90,7 +92,12 @@ export interface UiDictionary {
         responseCopied: string;
         likeResponse: string;
         dislikeResponse: string;
-        responseActionPending: string;
+        regenerateTextOnly: string;
+        alternateReply: string;
+        regeneratingReply: string;
+        replyRegenerationFailed: string;
+        replyRegenerationInterrupted: string;
+        replyRegenerationCancelled: string;
         modes: {
             PlanOnly: { label: string; desc: string };
             AskBeforeEdit: { label: string; desc: string };
@@ -187,6 +194,7 @@ export interface UiDictionary {
         apiKey: string;
         clientSecret: string;
         azureCli: string;
+        defaultAzureCredential: string;
         clientSecretAuth: string;
         empty: string;
         required: string;
@@ -269,6 +277,8 @@ export const resources: Record<AppLocale, UiDictionary> = {
             nextTaskPage: "下一页",
             taskPageLabel: (pageNumber, totalPages) => `第 ${pageNumber} / ${totalPages} 页`,
             selectFolder: "选择文件夹",
+            noFolder: "不使用文件夹",
+            agentNeedsFolder: "请先为这个智能体选择文件夹。",
             addFolder: "添加本地文件夹",
             attachFile: "引用文件",
             drawerLabel: "成果与文件",
@@ -296,7 +306,12 @@ export const resources: Record<AppLocale, UiDictionary> = {
             responseCopied: "回复已复制",
             likeResponse: "赞",
             dislikeResponse: "踩",
-            responseActionPending: "暂不可用",
+            regenerateTextOnly: "重新生成文本，不执行工具",
+            alternateReply: "备选回复",
+            regeneratingReply: "正在生成回复…",
+            replyRegenerationFailed: "未能生成备选回复，请重试。",
+            replyRegenerationInterrupted: "回复生成已中断，请重试。",
+            replyRegenerationCancelled: "已取消生成备选回复。",
             modes: {
                 PlanOnly: {
                     label: "仅分析建议",
@@ -418,6 +433,7 @@ export const resources: Record<AppLocale, UiDictionary> = {
             apiKey: "API Key",
             clientSecret: "客户端密钥值",
             azureCli: "Azure CLI",
+            defaultAzureCredential: "Azure 默认凭据",
             clientSecretAuth: "Entra ID（客户端密钥）",
             empty: "尚未配置模型提供方",
             required: "请填写名称与模型或部署名称",
@@ -430,6 +446,7 @@ export const resources: Record<AppLocale, UiDictionary> = {
             testFailureDetails: {
                 fallback: "请检查服务地址、模型和认证设置。",
                 "model.connection_cli_unavailable": "未找到 Azure CLI 凭据。请运行 az login 登录。",
+                "model.connection_default_azure_credential_unavailable": "未找到可用的 Azure 默认凭据。请配置 Azure 身份，或选择其他认证方式。",
                 "model.connection_identity_failed": "身份验证失败。请检查配置的身份和权限。",
                 "model.connection_unauthorized": "身份验证被拒绝。请检查配置的凭据。",
                 "model.connection_forbidden": "访问被拒绝。请检查权限和网络访问限制。",
@@ -506,6 +523,8 @@ export const resources: Record<AppLocale, UiDictionary> = {
             nextTaskPage: "Next page",
             taskPageLabel: (pageNumber, totalPages) => `Page ${pageNumber} of ${totalPages}`,
             selectFolder: "Select folder",
+            noFolder: "No folder",
+            agentNeedsFolder: "Choose a folder for this agent first.",
             addFolder: "Add local folder",
             attachFile: "Attach",
             drawerLabel: "Results & Files",
@@ -534,7 +553,12 @@ export const resources: Record<AppLocale, UiDictionary> = {
             responseCopied: "Response copied",
             likeResponse: "Like",
             dislikeResponse: "Dislike",
-            responseActionPending: "Not available yet",
+            regenerateTextOnly: "Regenerate text without running tools",
+            alternateReply: "Alternate reply",
+            regeneratingReply: "Generating reply…",
+            replyRegenerationFailed: "Could not generate an alternate reply. Try again.",
+            replyRegenerationInterrupted: "Reply generation was interrupted. Try again.",
+            replyRegenerationCancelled: "Alternate reply generation cancelled.",
             modes: {
                 PlanOnly: {
                     label: "Advice only",
@@ -656,6 +680,7 @@ export const resources: Record<AppLocale, UiDictionary> = {
             apiKey: "API Key",
             clientSecret: "Client secret value",
             azureCli: "Azure CLI",
+            defaultAzureCredential: "Azure default credential",
             clientSecretAuth: "Entra ID (client secret)",
             empty: "No model providers configured",
             required: "Enter a name and a model or deployment name",
@@ -670,6 +695,7 @@ export const resources: Record<AppLocale, UiDictionary> = {
             testFailureDetails: {
                 fallback: "Check the endpoint, model, and authentication settings.",
                 "model.connection_cli_unavailable": "Azure CLI credentials are unavailable. Sign in with az login.",
+                "model.connection_default_azure_credential_unavailable": "No default Azure credential is available. Configure an Azure identity or choose another authentication method.",
                 "model.connection_identity_failed": "Authentication failed. Check the configured identity and permissions.",
                 "model.connection_unauthorized": "Authentication was rejected. Check the configured credentials.",
                 "model.connection_forbidden": "Access was denied. Check permissions and network restrictions.",

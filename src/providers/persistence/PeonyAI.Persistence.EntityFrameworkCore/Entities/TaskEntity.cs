@@ -12,7 +12,7 @@ internal sealed class TaskEntity
 
     /// <summary>获取或设置任务所属文件夹的标识。</summary>
     [Comment("文件夹标识")]
-    public Guid FolderId { get; set; }
+    public Guid? FolderId { get; set; }
 
     /// <summary>获取或设置任务标题。</summary>
     [Required, Comment("任务标题")]

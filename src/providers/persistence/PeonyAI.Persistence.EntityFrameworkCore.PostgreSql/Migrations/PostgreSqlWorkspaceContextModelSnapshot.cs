@@ -16,7 +16,7 @@ partial class PostgreSqlWorkspaceContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220140904_InitialWorkspace";
+    public override string LastMigrationId => "20261222083309_AllowFolderlessChat";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -530,7 +530,7 @@ partial class PostgreSqlWorkspaceContextModelSnapshot : ModelSnapshot
                     .HasColumnName("external_session_id")
                     .HasComment("外部运行时会话标识");
 
-                b.Property<Guid>("FolderId")
+                b.Property<Guid?>("FolderId")
                     .HasColumnType("uuid")
                     .HasColumnName("folder_id")
                     .HasComment("文件夹标识");
@@ -755,7 +755,6 @@ partial class PostgreSqlWorkspaceContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("FolderId")
                     .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired()
                     .HasConstraintName("fk_tasks_folders_folder_id");
             });
 

@@ -16,7 +16,7 @@ namespace PeonyAI;
 /// <param name="UpdatedAt">获取最后更新时间。</param>
 public sealed record TaskRecord(
     Guid Id,
-    Guid FolderId,
+    Guid? FolderId,
     string Title,
     string AgentId,
     AgentExecutionMode ExecutionMode,

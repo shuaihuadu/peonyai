@@ -38,7 +38,7 @@ src/core/PeonyAI.Abstractions/
 ├── Models/
 │   ├── ModelApiFormat.cs           # 四种 API 格式
 │   ├── ModelEndpointType.cs        # 自定义、OpenAI、Anthropic、Google、Azure
-│   ├── ModelAuthenticationMethod.cs # 四种显式认证方式
+│   ├── ModelAuthenticationMethod.cs # 五种可选认证方式
 │   └── ModelProviderConfig.cs
 ├── Tools/
 │   ├── IBuiltInToolProvider.cs     # 系统内置 Tools 扩展契约
@@ -234,7 +234,7 @@ erDiagram
 
     tasks {
         TEXT id PK
-        TEXT folder_id FK
+        TEXT folder_id FK "可空；非空时仍随文件夹级联删除"
         TEXT title
         TEXT agent_id
         TEXT execution_mode
@@ -321,11 +321,11 @@ erDiagram
 
 另设 `app_settings` 表（`key TEXT PRIMARY KEY, value_json TEXT`）保存界面语言、主题、技能与常用工具开关、外部连接状态；模型元数据保存在 `model_providers`，所有 API Key、客户端密钥值与连接 Token 仅经 Electron `safeStorage` 加密持久化。
 
-`provider_kind` 保留原列名，以字符串保存四种 `ModelApiFormat`；新增整数列 `endpoint_kind` 保存 `ModelEndpointType`。`authentication_kind` 为 `ApiKey`、`AzureCli`、`ClientSecret` 或 `None`，默认 `ApiKey`；`tenant_id`、`subscription_id` 与 `client_id` 可为空。Azure CLI 可指定租户 ID 和订阅 ID；客户端密钥认证必须指定租户 ID、客户端 ID，并提交密钥值，不接受订阅 ID。Entra 认证仅用于 Azure，None 仅用于自定义非 Gemini 服务；其他支持组合使用 API Key。
+`provider_kind` 保留原列名，以字符串保存四种 `ModelApiFormat`；新增整数列 `endpoint_kind` 保存 `ModelEndpointType`。`authentication_kind` 为 `ApiKey`、`AzureCli`、`ClientSecret`、`None` 或 `DefaultAzureCredential`，HTTP 省略认证方式时仍按 `ApiKey` 处理；`tenant_id`、`subscription_id` 与 `client_id` 可为空。桌面端新建 Azure 配置时预选 `DefaultAzureCredential`，不接受这些身份字段。Azure CLI 可指定租户 ID 和订阅 ID；客户端密钥认证必须指定租户 ID、客户端 ID，并提交密钥值，不接受订阅 ID。Entra 认证仅用于 Azure，None 仅用于自定义非 Gemini 服务；其他支持组合使用 API Key。
 
 三种数据库 Provider 分别使用 EF CLI 从当前模型生成 `InitialWorkspace`，模型配置的协议格式、端点类型和认证方式均以字符串存储。当前版本不提供旧开发数据库的原地升级、旧枚举转换或旧格式回滚；需要重建旧开发库时须另行确认，不自动删除本机数据库或安全存储。边界见[模型协议实施范围](../04-implementation/model-api-formats/scope.md#4-当前数据模型与初始迁移)。
 
-秘密沿用 `model:{providerId}` 安全存储键，通过 `PUT /api/models/providers/{id}/secret` 的 `{ "secret": "..." }` 请求写入宿主进程内存，空值清除；响应只返回 `providerId` 与 `hasSecret`，不回显秘密。桌面端在本地服务首次连通或恢复后同步加密存储中的秘密；切换 Provider 类型、认证方式或 Entra 身份时清除旧凭据并失效 Azure 客户端缓存。Azure CLI 不需要保存秘密。安全存储不可用或 Linux 使用 `basic_text` 后端时拒绝保存，不使用明文降级。
+秘密沿用 `model:{providerId}` 安全存储键，通过 `PUT /api/models/providers/{id}/secret` 的 `{ "secret": "..." }` 请求写入宿主进程内存，空值清除；响应只返回 `providerId` 与 `hasSecret`，不回显秘密。桌面端在本地服务首次连通或恢复后同步加密存储中的秘密；切换认证方式或 Entra 身份时清除旧凭据并失效 Azure 客户端缓存。Azure CLI 和 Azure 默认凭据不需要保存秘密。安全存储不可用或 Linux 使用 `basic_text` 后端时拒绝保存，不使用明文降级。
 
 ## 4. 本地 HTTP + SSE API 契约
 
@@ -339,6 +339,7 @@ erDiagram
 | 文件夹         | `GET /api/folders` / `POST /api/folders` / `DELETE /api/folders/{id}`                                                                                                  | 管理常用本地文件夹                                      |
 | 文件浏览       | `GET /api/folders/{id}/files`                                                                                                                                          | 列出文件夹内文件（供输入框引用文件）                    |
 | 任务           | `GET /api/tasks` / `POST /api/tasks` / `POST /api/tasks/{id}/messages` / `POST /api/tasks/{id}/cancel`                                                                 | 任务列表、创建启动、多轮追问、取消执行                  |
+| 回复操作       | `POST /api/tasks/{id}/replies/{replySeq}/regenerate` / `PUT /api/tasks/{id}/replies/{replySeq}/feedback` | 重新生成文本备选、保存或清除单条回复的本机反馈 |
 | 实时流         | `GET /api/tasks/{id}/events`                                                                                                                                           | SSE 订阅任务实时事件流（支持 `afterSeq` 断线续传）      |
 | 审批           | `POST /api/approvals/{approvalId}`                                                                                                                                     | 提交确认决策（`allow_once` / `allow_session` / `deny`） |
 | 成果与恢复     | `GET /api/tasks/{id}/artifacts` / `GET /api/tasks/{id}/changes` / `POST /api/tasks/{id}/restore`                                                                       | 获取成果、文件改动差异与单文件/全部恢复                 |
@@ -351,6 +352,10 @@ erDiagram
 - 自有 REST 响应提供 `X-Request-Id`，有链路活动时也提供 `X-Trace-Id`，与 `ProblemDetails` 正文中的标识一致。SSE 和 Anthropic 兼容协议不参与此约定。
 - 自有 REST 不带 `api-version` 请求头时保留原有响应契约；发送 `api-version: 2026-12-20` 后，原本无正文的 `400`、`404`、`415` 转为本地化 `application/problem+json`，已有业务错误码不变。不支持的版本返回 `400` 和 `api.unsupported_version`。开发环境可在同一宿主令牌保护下读取 `/openapi/legacy.json` 和 `/openapi/2026-12-20.json`。
 - `GET /api/tasks/page` 接受 `pageNumber`（从 1 开始，默认 1）和 `pageSize`（1 至 100，默认 20），按更新时间及任务 ID 降序返回 `items`、`totalCount`、页码和页大小等分页信息。`GET /api/tasks` 仍返回数组。
+- `POST /api/tasks` 省略 `folderId` 或传 `null` 会创建纯文本对话；显式传入不存在的目录 ID 返回 `404`，不会降级为普通对话。无文件夹的创建和追问不能带附件，创建也不能使用外部 Agent 或直接代办。此类请求和无文件夹的文件恢复请求返回 `400` 和 `task.workspace_required`。
+- 纯文本对话仅向模型发送用户正文、已完成的原始回复和所选 Agent 的文本指令；备选回复、反馈及文件或工具事件不进入模型上下文。任务仍使用原有状态、SSE、取消和事件存储。数据库增量迁移保留既有目录关联和任务事件；存在未绑定对话时不得降级到目录必填的旧结构。
+- `replySeq` 是当前任务中已完成文本回复的完成事件序号。重新生成接受内置和自定义 Agent 的最新一轮，返回 `202`；任务或回复不存在返回 `404`，运行中、历史轮次或外部 Agent 返回 `409`。SSE 先发 `ReplyRegenerationStartedEvent`（包含 `questionSeq`），再发文本及结束事件，不追加用户消息或覆盖原回复。
+- 反馈接受 `{"feedback":"like"}`、`dislike` 或 `none`，成功返回 `204`，无效值返回 `400`，找不到回复返回 `404`。`ReplyFeedbackChangedEvent` 携带 `replySeq` 和 `feedback`，同一回复以最后一条为准；只写本地事件，不改变任务记录。
 - 自定义智能体创建和更新均要求名称非空白；失败时返回 `400` 和 `agent.name_required`，不写入数据。原请求及成功响应字段不变。
 
 ## 5. Electron 进程边界与启动时序
@@ -390,8 +395,8 @@ sequenceDiagram
   - 底部固定：**语言切换（EN / 中）**、**深浅主题切换**、**用户头像**（点击直达个人资料）
 - **主页**：
   - 可收起任务列表（256px）：`+ 新建任务 (⌘N)` + 按时间分组的任务（每条显示所用 Agent 标签与绑定文件夹名）
-  - 主任务画布：对话消息、可折叠步骤、内联确认卡片、成果快捷芯片、底部悬浮输入框（文件夹切换、引用文件、切换 Agent、协作模式切换、发送）
-  - 右侧按需抽屉（368px，默认收起）：`成果预览`（Markdown / 表格 / 用默认应用打开）与 `文件改动`（Diff / 单文件与全部恢复原样）
+    - 主任务画布：对话消息、可折叠步骤、内联确认卡片、成果快捷芯片及底部悬浮输入框。新建时默认「不使用文件夹」，可显式选择或添加文件夹。追问保留任务原有目录绑定；无文件夹时隐藏文件引用与协作模式。
+    - 工作区任务的右侧按需抽屉（368px，默认收起）：`成果预览`（Markdown / 表格 / 用默认应用打开）与 `文件改动`（Diff / 单文件与全部恢复原样）。普通对话不提供此入口。
 - **技能和工具**（左侧二级菜单 210px + 右侧全页）：
   - `技能列表` / `技能目录`（多路径增删与启停）/ `常用工具`（系统内置 Tools）/ `MCP 服务`（添加 Stdio 或 HTTP、测试、启停、移除）/ `外部连接`
 - **定时任务**（左侧二级菜单 210px + 右侧全页）：
@@ -408,6 +413,8 @@ sequenceDiagram
 5. **Phase 5（三平台打包与验收）**：完成 Windows（x64 `.exe`）、Linux（x64 `.AppImage` / `.deb` / `.rpm`）、macOS（arm64 / x64 `.dmg` / `.zip`）自包含打包、核心单元测试与端到端冒烟验证。
 
 ## 8. 决策更新
+
+- **2026-12-22，Azure 默认凭据**：桌面端新建 Azure 配置默认选用 `DefaultAzureCredential`，既有配置和显式 Azure CLI 逻辑不变。复用 SDK 凭据链、Azure 请求认证和安全错误提示；仅向三个官方公有云资源域名发送令牌，不跟随重定向，不保存应用密钥或身份字段。新增认证名称使用已有字符串列。该决策取代此前不开放自动凭据链的限制，边界与验证见[实施范围](../04-implementation/model-api-formats/scope.md#8-azure-默认凭据)。
 
 - **2026-12-14，模型格式与认证独立组合**：以 `ModelApiFormat` 与 `ModelEndpointType` 替代模型配置的旧 `ModelProviderType`，HTTP 字段为 `apiFormat`、`endpointType`、`authenticationMethod`，输出字符串并兼容数字输入，不保留旧 `type` 别名；其他业务的 `type` 字段不变。四种协议策略通过官方 SDK 返回 IChatClient，独立认证策略在每次请求及重试时获取令牌或应用密钥，连接解析器组合端点规则，不按 Claude、DeepSeek 等模型名分派。Azure 支持 Chat Completions、Responses、Messages 的配置组合，不表示所有部署均支持。连接测试及安全错误映射归 ModelProviderService。协议、端点或地址变更保留密钥；认证方式或身份元数据变更清除旧秘密并使认证缓存失效。旧数据库通过增量迁移明确转换，无法无损回退时拒绝回滚。该决策取代下方历史记录中的模型字段和 Azure 专用协议策略设计；验证证据与真实服务缺口见 [实施范围](../04-implementation/model-api-formats/scope.md#7-决策更新)。
 

@@ -107,12 +107,12 @@ src/webapi/
 
 - **API 格式策略**：`OpenAIChatCompletions`、`OpenAIResponses`、`AnthropicMessages`、`GeminiGenerateContent`，分别复用 OpenAI、Anthropic 与 Google 官方 SDK 的 `AsIChatClient`；支持消息、流式与工具调用，不按模型名称分派。
 - **端点规则**：`Custom`、`OpenAI`、`Anthropic`、`Google`、`Azure`，决定地址、路径和支持组合。OpenAI 可选择 Chat Completions 或 Responses；Azure 可选择这两种格式或 Anthropic Messages，不提供 Azure Gemini。自定义服务须实际兼容所选协议，不能由厂商或模型名推断。
-- **认证策略**：`None`、`ApiKey`、`AzureCli`、`ClientSecret`，独立获取凭据并逐请求、逐重试应用认证。无认证仅允许自定义非 Gemini 服务，不以伪密钥代替；其他厂商签名需按明确规范另行接入。
+- **认证策略**：`None`、`ApiKey`、`AzureCli`、`ClientSecret`、`DefaultAzureCredential`，独立获取凭据并逐请求、逐重试应用认证。无认证仅允许自定义非 Gemini 服务，不以伪密钥代替；其他厂商签名需按明确规范另行接入。
 - **装配与职责**：现有 DI 显式注册协议、认证策略，`ModelConnectionResolver` 解析连接，`ChatClientFactory` 选择协议并返回由调用者释放的客户端。重复注册、未知策略及非法组合明确失败，不静默回退。`ModelProviderService` 负责连接测试与错误脱敏；SDK 相关策略契约留在核心层。
 
 配置分别保存 `ApiFormat`、`EndpointType`、`AuthenticationMethod`、`DefaultModel` 与 `BaseUrl`。Azure 使用 HTTPS 资源根地址与部署名称，OpenAI 格式使用 `/openai/v1/`，Messages 使用 `/anthropic/v1/messages`；是否支持某模型由实际部署决定。旧模型配置通过增量 EF 迁移明确转换，保留 ID、地址、模型与认证；不能无损表示的新配置会阻止回滚，不重置用户库或安全存储键。
 
-Azure CLI 复用用户已完成的 `az login`，Peony AI 不代登录、不修改默认订阅；Entra ID 客户端密钥使用租户 ID、客户端 ID 与密钥值（不是密钥 ID）。Entra 身份须具备相应 Azure OpenAI 数据面权限，例如 `Cognitive Services OpenAI User`。本轮不支持 Workload Identity、Managed Identity 或 `DefaultAzureCredential`。认证方式、租户 ID 与客户端 ID 可持久化；API Key 与客户端密钥值仅在 Electron 安全存储中加密持久化，在宿主中仅保留进程内副本。安全存储不可用时拒绝保存秘密，不降级为明文或 Base64。
+Azure CLI 复用用户已完成的 `az login`，Peony AI 不代登录、不修改默认订阅；Entra ID 客户端密钥使用租户 ID、客户端 ID 与密钥值（不是密钥 ID）。桌面端新建 Azure 配置时默认选中 `DefaultAzureCredential`，由 SDK 按宿主环境选择可用身份，仅允许 Azure 公有云官方资源域名，不接收应用内的身份字段或密钥。已有配置不自动切换。Entra 身份须具备相应 Azure OpenAI 数据面权限，例如 `Cognitive Services OpenAI User`。认证方式及适用的身份字段可持久化；API Key 与客户端密钥值仅在 Electron 安全存储中加密持久化，在宿主中仅保留进程内副本。安全存储不可用时拒绝保存秘密，不降级为明文或 Base64。
 
 ### 3.3 外部 Agent 运行时适配机制
 
@@ -154,7 +154,7 @@ Azure CLI 复用用户已完成的 `az login`，Peony AI 不代登录、不修�
 ## 6. 安全边界
 
 1. **本机通信保护**：发布版内嵌宿主仅绑定 `127.0.0.1`，端口由系统在实际绑定时分配；Aspire 开发宿主使用可配置的回环端口。除 `/health` 外所有请求均校验 `X-PeonyAI-Token`。
-2. **目录边界控制**：所有文件工具强制校验 `Path.GetFullPath` 落在当前任务绑定文件夹内，越界操作必须审批。
+2. **目录边界控制**：工作区任务的文件工具强制校验 `Path.GetFullPath` 落在当前任务绑定文件夹内，越界操作必须审批。未绑定文件夹的对话直接使用 Peony 的模型文本流，不注册本机工具、Skills 或 MCP，不启动脚本或外部 Agent 进程，也不借用默认目录。
 3. **凭据隔离**：模型 API Key 与外部连接密钥仅经 Electron `safeStorage`（macOS Keychain / Windows DPAPI / Linux libsecret）加密保存，不落明文配置。
 4. **子进程可控**：所有脚本、MCP 进程与外部运行时子进程强制配置超时与取消回收，避免僵尸进程。
 

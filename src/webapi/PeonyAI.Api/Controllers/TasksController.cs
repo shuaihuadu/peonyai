@@ -74,6 +74,38 @@ public sealed class TasksController(TaskService service) : ControllerBase
         return this.TaskResponse(await service.SendMessageAsync(id, request.Prompt, request.ContextFiles, ct).ConfigureAwait(false));
     }
 
+    /// <summary>为当前任务的最新答复生成一个文本备选。</summary>
+    /// <param name="id">任务标识。</param>
+    /// <param name="replySeq">目标回复的完成事件序号。</param>
+    /// <param name="cancellationToken">取消请求校验的令牌。</param>
+    /// <returns>已接受的任务、资源缺失或当前不能重新生成。</returns>
+    [HttpPost("{id:guid}/replies/{replySeq:long}/regenerate")]
+    [ProducesResponseType<TaskRecord>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> RegenerateReplyAsync(Guid id, long replySeq, CancellationToken cancellationToken) =>
+        this.TaskResponse(await service.RegenerateReplyAsync(id, replySeq, cancellationToken).ConfigureAwait(false));
+
+    /// <summary>修改任务中一条已完成回复的本机反馈。</summary>
+    /// <param name="id">任务标识。</param>
+    /// <param name="replySeq">目标回复的完成事件序号。</param>
+    /// <param name="request">明确的反馈状态。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>确认收到反馈，或返回请求错误。</returns>
+    [HttpPut("{id:guid}/replies/{replySeq:long}/feedback")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> SetReplyFeedbackAsync(Guid id, long replySeq, [FromBody] SetReplyFeedbackRequest request, CancellationToken cancellationToken)
+    {
+        OperationResult<bool> result = await service.SetReplyFeedbackAsync(id, replySeq, request.Feedback, cancellationToken).ConfigureAwait(false);
+        return result.Error is not null ? this.ErrorResponse(result.Error) : result.IsMissing ? this.NotFound() : this.NoContent();
+    }
+
+    /// <summary>指定回复的新反馈状态。</summary>
+    /// <param name="Feedback">可取 like、dislike 或 none；none 清除反馈。</param>
+    public sealed record SetReplyFeedbackRequest(string? Feedback);
+
     /// <summary>取消任务。</summary>
     /// <param name="id">任务标识。</param>
     /// <returns>取消结果。</returns>
@@ -142,9 +174,14 @@ public sealed class TasksController(TaskService service) : ControllerBase
     public async Task<IActionResult> RestoreAsync(Guid id, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] RestoreTaskChangesRequest? request, CancellationToken ct)
     {
         OperationResult<int> result = await service.RestoreAsync(id, request?.ChangeId, ct).ConfigureAwait(false);
+        if (result.Error is not null)
+        {
+            return this.ErrorResponse(result.Error);
+        }
+
         if (result.IsMissing)
         {
-            return result.Error is null ? this.NotFound() : this.ErrorResponse(result.Error);
+            return this.NotFound();
         }
 
         return this.Ok(new { restored = result.Value });
@@ -152,9 +189,14 @@ public sealed class TasksController(TaskService service) : ControllerBase
 
     private IActionResult TaskResponse(OperationResult<TaskRecord> result)
     {
+        if (result.Error is not null)
+        {
+            return this.ErrorResponse(result.Error);
+        }
+
         if (result.IsMissing)
         {
-            return result.Error is null ? this.NotFound() : this.ErrorResponse(result.Error);
+            return this.NotFound();
         }
 
         return this.Accepted($"/api/tasks/{result.Value!.Id}", result.Value);

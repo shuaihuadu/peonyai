@@ -244,12 +244,12 @@ public sealed class EntityFrameworkRepositoryTests
         // Assert
         Assert.IsTrue(first.DatabaseCreated);
         Assert.IsFalse(first.IsUpToDate);
-        Assert.HasCount(1, first.AppliedMigrations);
-        Assert.AreEqual(1, first.TotalAppliedInDatabase);
+        Assert.HasCount(2, first.AppliedMigrations);
+        Assert.AreEqual(2, first.TotalAppliedInDatabase);
         Assert.IsFalse(repeated.DatabaseCreated);
         Assert.IsTrue(repeated.IsUpToDate);
         Assert.HasCount(0, repeated.AppliedMigrations);
-        Assert.AreEqual(1, repeated.TotalAppliedInDatabase);
+        Assert.AreEqual(2, repeated.TotalAppliedInDatabase);
         Assert.AreEqual(updatedProfile, (await provider.GetRequiredService<IProfileRepository>().ListProfilesAsync().ConfigureAwait(false)).Single());
         Assert.AreEqual(skill with { Enabled = false }, (await provider.GetRequiredService<ISkillPathRepository>().ListSkillPathsAsync().ConfigureAwait(false)).Single());
         SkillService service = new(provider.GetRequiredService<ISkillPathRepository>(), new SkillDirectoryScanner(provider.GetRequiredService<ISkillPathRepository>(), provider.GetRequiredService<IAppSettingsStore>()));
@@ -258,7 +258,7 @@ public sealed class EntityFrameworkRepositoryTests
     }
 
     [TestMethod]
-    public async Task InitialMigration_UsesCurrentColumnsAndPreservesDataOnRepeatAsync()
+    public async Task FolderlessChat_SqliteMigrationPreservesDataAndRejectsLossyDowngradeAsync()
     {
         // Arrange
         string path = Path.Combine(this._directory, "initial-migration.db");
@@ -286,18 +286,38 @@ public sealed class EntityFrameworkRepositoryTests
         DatabaseMigrationResult result = await provider.GetRequiredService<DatabaseMigrator>().MigrateAsync().ConfigureAwait(false);
 
         // Assert
-        Assert.HasCount(0, result.AppliedMigrations);
-        Assert.AreEqual(1, result.TotalAppliedInDatabase);
+        Assert.HasCount(1, result.AppliedMigrations);
+        Assert.AreEqual(2, result.TotalAppliedInDatabase);
         Assert.AreEqual(modelProvider, (await provider.GetRequiredService<IModelProviderRepository>().ListModelProvidersAsync().ConfigureAwait(false)).Single());
         Assert.AreEqual(folder, await provider.GetRequiredService<IFolderRepository>().GetFolderAsync(folder.Id).ConfigureAwait(false));
         Assert.AreEqual(task, await provider.GetRequiredService<ITaskRepository>().GetTaskAsync(task.Id).ConfigureAwait(false));
         Assert.AreEqual(taskEvent, (await provider.GetRequiredService<ITaskEventStore>().ListTaskEventsAsync(task.Id).ConfigureAwait(false)).Single());
         Assert.AreEqual(change, (await provider.GetRequiredService<IFileChangeRepository>().ListFileChangesAsync(task.Id).ConfigureAwait(false)).Single());
 
-        Assert.HasCount(1, (await context.Database.GetAppliedMigrationsAsync().ConfigureAwait(false)).ToArray());
         Assert.AreEqual("OpenAIResponses", await context.Database.SqlQuery<string>($"SELECT api_format AS Value FROM model_providers WHERE id = 'provider'").SingleAsync().ConfigureAwait(false));
         Assert.AreEqual("OpenAI", await context.Database.SqlQuery<string>($"SELECT endpoint_type AS Value FROM model_providers WHERE id = 'provider'").SingleAsync().ConfigureAwait(false));
         Assert.AreEqual("ApiKey", await context.Database.SqlQuery<string>($"SELECT authentication_method AS Value FROM model_providers WHERE id = 'provider'").SingleAsync().ConfigureAwait(false));
+
+        IMigrator schema = context.GetService<IMigrator>();
+        await schema.MigrateAsync(initialMigration).ConfigureAwait(false);
+        Assert.HasCount(1, (await context.Database.GetAppliedMigrationsAsync().ConfigureAwait(false)).ToArray());
+        await schema.MigrateAsync().ConfigureAwait(false);
+
+        ITaskRepository tasks = provider.GetRequiredService<ITaskRepository>();
+        ITaskEventStore events = provider.GetRequiredService<ITaskEventStore>();
+        TaskRecord chat = await tasks.CreateTaskAsync(null, "Chat", "peony", AgentExecutionMode.PlanOnly, "completed").ConfigureAwait(false);
+        TaskEventRecord chatEvent = await events.AppendTaskEventAsync(chat.Id, "Created", "{}").ConfigureAwait(false);
+        Microsoft.Data.Sqlite.SqliteException failure = await Assert.ThrowsAsync<Microsoft.Data.Sqlite.SqliteException>(
+            () => schema.MigrateAsync(initialMigration)).ConfigureAwait(false);
+        StringAssert.Contains(failure.Message, "no_folderless_tasks");
+        Assert.HasCount(2, (await context.Database.GetAppliedMigrationsAsync().ConfigureAwait(false)).ToArray());
+        Assert.AreEqual(chat, await tasks.GetTaskAsync(chat.Id).ConfigureAwait(false));
+        Assert.AreEqual(chatEvent, (await events.ListTaskEventsAsync(chat.Id).ConfigureAwait(false)).Single());
+        Assert.AreEqual(taskEvent, (await events.ListTaskEventsAsync(task.Id).ConfigureAwait(false)).Single());
+        await Assert.ThrowsAsync<DbUpdateException>(() => tasks.CreateTaskAsync(Guid.NewGuid(), "Invalid", "peony", AgentExecutionMode.PlanOnly, "queued")).ConfigureAwait(false);
+        Assert.IsTrue(await provider.GetRequiredService<IFolderRepository>().DeleteFolderAsync(folder.Id).ConfigureAwait(false));
+        Assert.IsNull(await tasks.GetTaskAsync(task.Id).ConfigureAwait(false));
+        Assert.AreEqual(chat, await tasks.GetTaskAsync(chat.Id).ConfigureAwait(false));
     }
 
     [TestMethod]
@@ -372,7 +392,7 @@ public sealed class EntityFrameworkRepositoryTests
         Assert.AreEqual("default-profile", (await provider.GetRequiredService<IProfileRepository>().ListProfilesAsync().ConfigureAwait(false)).Single().Id);
         Assert.AreEqual("default-skills", (await provider.GetRequiredService<ISkillPathRepository>().ListSkillPathsAsync().ConfigureAwait(false)).Single().Id);
         await using SqliteContext finalContext = new(options);
-        Assert.HasCount(1, (await finalContext.Database.GetAppliedMigrationsAsync().ConfigureAwait(false)).ToArray());
+        Assert.HasCount(2, (await finalContext.Database.GetAppliedMigrationsAsync().ConfigureAwait(false)).ToArray());
     }
 
     [TestMethod]
@@ -443,7 +463,13 @@ public sealed class EntityFrameworkRepositoryTests
         }, entities.Select(entity => entity.GetTableName()).ToArray());
         Assert.IsFalse(string.IsNullOrWhiteSpace(script));
         Assert.IsFalse(context.Database.HasPendingModelChanges(), "The EF model must match existing migrations.");
-        Assert.HasCount(1, context.Database.GetMigrations().ToArray());
+        string[] migrations = context.Database.GetMigrations().ToArray();
+        Assert.HasCount(2, migrations);
+        StringAssert.EndsWith(migrations[^1], "_AllowFolderlessChat");
+        IEntityType tasks = entities.Single(entity => entity.GetTableName() == "tasks");
+        IForeignKey taskFolder = tasks.GetForeignKeys().Single();
+        Assert.IsTrue(taskFolder.Properties.Single().IsNullable);
+        Assert.AreEqual(DeleteBehavior.Cascade, taskFolder.DeleteBehavior);
         IEntityType modelProvider = entities.Single(entity => entity.GetTableName() == "model_providers");
         foreach ((string propertyName, string columnName) in new[]
         {
@@ -1067,7 +1093,7 @@ public sealed class EntityFrameworkRepositoryTests
 
         // Assert
         Assert.AreEqual(0, repeatedExitCode, repeatedOutput);
-        Assert.HasCount(1, before);
+        Assert.HasCount(2, before);
         CollectionAssert.AreEqual(before, after);
         Assert.AreEqual(edited, (await profiles.ListProfilesAsync().ConfigureAwait(false)).Single());
         Assert.AreEqual(originalSkill with { Enabled = false }, (await skills.ListSkillPathsAsync().ConfigureAwait(false)).Single());

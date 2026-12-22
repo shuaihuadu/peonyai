@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Copy, Eye, ExternalLink, ThumbsDown, ThumbsUp, RotateCcw } from "lucide-react";
+import { ChevronLeft, ChevronRight, Eye, ExternalLink } from "lucide-react";
 import { ResponseMarkdown } from "../components/response-markdown";
 import { resources } from "../shared/i18n/resources";
 import { viewCopy } from "../shared/i18n/view-copy";
@@ -8,29 +8,12 @@ import {
     hostClient,
     type ApprovalAction,
     type ExecutionMode,
+    type ReplyFeedback,
     type StreamedTaskEvent,
 } from "../shared/network/host-client";
 import { useAppStore } from "../stores/app-store";
-
-interface TimelineEntry {
-    key: string;
-    type: "step" | "text" | "approval" | "error";
-    title?: string;
-    body: string;
-    detail?: string;
-    approvalId?: string;
-    singleUseApproval?: boolean;
-    preview?: string;
-    resolved?: boolean;
-}
-
-interface ConversationTurn {
-    key: string;
-    userMessage?: string;
-    entries: TimelineEntry[];
-    preparation?: string;
-    completed: boolean;
-}
+import { ReplyActions } from "./reply-actions";
+import { readTaskConversation } from "./task-conversation";
 
 const taskPageSize = 20;
 
@@ -60,7 +43,7 @@ export function HomeView() {
     const t = resources[locale];
     const copy = viewCopy[locale];
     const [taskPageNumber, setTaskPageNumber] = useState(1);
-    const [draftFolderId, setDraftFolderId] = useState<string>("");
+    const [draftFolderId, setDraftFolderId] = useState<string | null>(null);
     const [draftAgentId, setDraftAgentId] = useState<string>("peony-agent");
     const [draftMode, setDraftMode] = useState<ExecutionMode>("AskBeforeEdit");
     const [prompt, setPrompt] = useState("");
@@ -72,16 +55,14 @@ export function HomeView() {
     const [eventsByTask, setEventsByTask] = useState<
         Record<string, StreamedTaskEvent[]>
     >({});
+    const [launchingReply, setLaunchingReply] = useState<string>();
+    const [pendingFeedback, setPendingFeedback] = useState<ReadonlySet<number>>(new Set());
     const scrollRef = useRef<HTMLDivElement | null>(null);
     const taskListRef = useRef<HTMLDivElement | null>(null);
 
     const foldersQuery = useQuery({
         queryKey: ["folders"],
         queryFn: hostClient.listFolders,
-    });
-    const workspaceQuery = useQuery({
-        queryKey: ["workspace-settings"],
-        queryFn: hostClient.getWorkspaceSettings,
     });
     const tasksQuery = useQuery({
         queryKey: ["tasks", "page", taskPageNumber],
@@ -110,35 +91,33 @@ export function HomeView() {
     const tasks = taskPage?.items ?? [];
     const activeTask = activeTaskQuery.data ?? null;
 
-    const defaultFolderId = workspaceQuery.data?.defaultFolderId ?? "";
-    const activeFolderId =
-        activeTask?.folderId ??
-        (draftFolderId || defaultFolderId || folders[0]?.id || "");
+    const activeFolderId = selectedTaskId ? activeTask?.folderId ?? null : draftFolderId;
     const activeFolder = folders.find((f) => f.id === activeFolderId) ?? null;
+    const hasTaskWorkspace = Boolean(activeTask?.folderId);
+    const drawerVisible = hasTaskWorkspace && drawerOpen;
 
     const filesQuery = useQuery({
         queryKey: ["folder-files", activeFolderId],
-        queryFn: () => hostClient.listFolderFiles(activeFolderId),
-        enabled: Boolean(activeFolderId),
+        queryFn: activeFolderId ? () => hostClient.listFolderFiles(activeFolderId) : skipToken,
     });
 
     const changesQuery = useQuery({
         queryKey: ["task-changes", activeTask?.id],
         queryFn: () => hostClient.listFileChanges(activeTask!.id),
-        enabled: Boolean(activeTask?.id),
+        enabled: hasTaskWorkspace,
         refetchInterval: activeTask?.status === "running" ? 3000 : false,
     });
 
     const artifactQuery = useQuery({
         queryKey: ["task-artifacts", activeTask?.id],
         queryFn: () => hostClient.listTaskArtifacts(activeTask!.id),
-        enabled: Boolean(activeTask?.id && drawerOpen && drawerTab === "artifacts"),
+        enabled: drawerVisible && drawerTab === "artifacts",
     });
     const selectedArtifactId = previewSelection?.taskId === activeTask?.id ? previewSelection?.artifactId : undefined;
     const previewQuery = useQuery({
         queryKey: ["task-artifact-preview", activeTask?.id, selectedArtifactId],
         queryFn: () => hostClient.getTaskArtifactContent(activeTask!.id, selectedArtifactId!, true),
-        enabled: Boolean(activeTask?.id && selectedArtifactId && drawerOpen && drawerTab === "artifacts"),
+        enabled: Boolean(selectedArtifactId && drawerVisible && drawerTab === "artifacts"),
         retry: false,
     });
 
@@ -185,18 +164,34 @@ export function HomeView() {
         if (!activeTask?.id) return;
         const controller = new AbortController();
         const taskId = activeTask.id;
+        let lastSeq = 0;
+        let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
-        void hostClient
+        const connect = () => void hostClient
             .streamTaskEvents(
                 taskId,
-                0,
+                lastSeq,
                 (evt) => {
+                    if (controller.signal.aborted || evt.seq <= lastSeq) return;
+                    lastSeq = evt.seq;
                     setEventsByTask((prev) => {
                         const current = prev[taskId] ?? [];
                         if (current.some((item) => item.seq === evt.seq))
                             return prev;
                         return { ...prev, [taskId]: [...current, evt] };
                     });
+                    if (evt.eventType === "ReplyRegenerationStartedEvent") {
+                        setLaunchingReply((current) => current === taskId ? undefined : current);
+                    }
+                    if (evt.eventType === "ReplyFeedbackChangedEvent" && typeof evt.payload.replySeq === "number") {
+                        const replySeq = evt.payload.replySeq;
+                        setPendingFeedback((current) => {
+                            if (!current.has(replySeq)) return current;
+                            const next = new Set(current);
+                            next.delete(replySeq);
+                            return next;
+                        });
+                    }
                     if (evt.eventType === "ArtifactProducedEvent") {
                         void queryClient.invalidateQueries({ queryKey: ["task-artifacts", taskId] });
                         void queryClient.invalidateQueries({ queryKey: ["task-artifact-preview", taskId] });
@@ -215,11 +210,17 @@ export function HomeView() {
                 },
                 controller.signal,
             )
-            .catch(() => {
-                // Stream aborted on task switch or unmount.
-            });
+            .then(reconnect, reconnect);
 
-        return () => controller.abort();
+        function reconnect() {
+            if (!controller.signal.aborted) retryTimer = setTimeout(connect, 1000);
+        }
+
+        connect();
+        return () => {
+            controller.abort();
+            clearTimeout(retryTimer);
+        };
     }, [activeTask?.id, queryClient]);
 
     useEffect(() => {
@@ -230,8 +231,10 @@ export function HomeView() {
             ) {
                 event.preventDefault();
                 setSelectedTaskId(null);
+                setDraftFolderId(null);
                 setDrawerOpen(false);
                 setAttachedFiles([]);
+                setOpenPopover(null);
             }
         };
         const onWindowClick = () => setOpenPopover(null);
@@ -243,92 +246,11 @@ export function HomeView() {
         };
     }, [setDrawerOpen, setSelectedTaskId]);
 
-    const turns = useMemo<ConversationTurn[]>(() => {
-        if (!activeTask) return [];
-        const raw = eventsByTask[activeTask.id] ?? [];
-        const result: ConversationTurn[] = [];
-        let turn: ConversationTurn = {
-            key: "legacy",
-            entries: [],
-            completed: false,
-        };
-        result.push(turn);
-
-        for (const evt of raw) {
-            if (
-                evt.eventType === "UserMessageEvent" ||
-                (turn.completed &&
-                    (evt.eventType === "TextDeltaEvent" ||
-                        evt.eventType === "StepUpdatedEvent" ||
-                        evt.eventType === "ApprovalRequiredEvent"))
-            ) {
-                turn.completed = true;
-                turn = {
-                    key: `turn-${evt.seq}`,
-                    userMessage:
-                        evt.eventType === "UserMessageEvent"
-                            ? String(evt.payload.content ?? "")
-                            : undefined,
-                    entries: [],
-                    completed: false,
-                };
-                result.push(turn);
-            }
-            const entries = turn.entries;
-            if (evt.eventType === "TextDeltaEvent") {
-                const delta = String(evt.payload.delta ?? "");
-                const last = entries[entries.length - 1];
-                if (last && last.type === "text") {
-                    last.body += delta;
-                } else {
-                    entries.push({
-                        key: `text-${evt.seq}`,
-                        type: "text",
-                        body: delta,
-                    });
-                }
-            } else if (evt.eventType === "StepUpdatedEvent") {
-                if (evt.payload.stepId === "peony-prepare") {
-                    turn.preparation = String(evt.payload.summary ?? "");
-                    continue;
-                }
-                entries.push({
-                    key: `step-${evt.seq}`,
-                    type: "step",
-                    body: String(evt.payload.summary ?? ""),
-                    detail: evt.payload.detail
-                        ? String(evt.payload.detail)
-                        : undefined,
-                });
-            } else if (evt.eventType === "ApprovalRequiredEvent") {
-                entries.push({
-                    key: `approval-${evt.seq}`,
-                    type: "approval",
-                    title: String(evt.payload.title ?? ""),
-                    body: String(evt.payload.description ?? ""),
-                    preview: String(evt.payload.preview ?? ""),
-                    approvalId: String(evt.payload.approvalId ?? ""),
-                    singleUseApproval: evt.payload.singleUse === true,
-                });
-            } else if (evt.eventType === "RunFailedEvent") {
-                turn.completed = true;
-                entries.push({
-                    key: `err-${evt.seq}`,
-                    type: "error",
-                    title: String(evt.payload.errorCode ?? "Error"),
-                    body: String(evt.payload.message ?? ""),
-                });
-            } else if (evt.eventType === "RunCompletedEvent") {
-                turn.completed = true;
-            }
-        }
-        return result.filter(
-            (item) =>
-                item.userMessage !== undefined ||
-                item.entries.length > 0 ||
-                item.preparation !== undefined,
-        );
-    }, [activeTask, eventsByTask]);
+    const activeEvents = activeTask ? eventsByTask[activeTask.id] : undefined;
+    const { turns, feedback, regenerating } = useMemo(() => readTaskConversation(activeEvents ?? []), [activeEvents]);
+    const replyBusy = regenerating || (activeTask !== null && launchingReply === activeTask.id);
+    const supportsRegeneration = activeAgentId === "peony" || activeAgentId === "peony-agent" ||
+        (agentsQuery.data?.userDefinedAgents ?? []).some((agent) => agent.id === activeAgentId);
 
     useEffect(() => {
         if (scrollRef.current) {
@@ -355,9 +277,9 @@ export function HomeView() {
 
     const handleSend = async () => {
         const trimmed = prompt.trim();
-        if (!trimmed || (selectedTaskId && !activeTask)) return;
-        if (!activeFolderId) {
-            showToast(t.home.selectFolder);
+        if (!trimmed || replyBusy || (selectedTaskId && !activeTask)) return;
+        if (!activeFolderId && !supportsRegeneration) {
+            showToast(t.home.agentNeedsFolder);
             return;
         }
 
@@ -368,8 +290,8 @@ export function HomeView() {
                     folderId: activeFolderId,
                     prompt: trimmed,
                     agentId: draftAgentId,
-                    executionMode: draftMode,
-                    contextFiles: attachedFiles,
+                    executionMode: activeFolderId ? draftMode : "PlanOnly",
+                    contextFiles: activeFolderId ? attachedFiles : undefined,
                 });
                 setAttachedFiles([]);
                 queryClient.setQueryData(["tasks", "detail", created.id], created);
@@ -381,7 +303,7 @@ export function HomeView() {
                 await hostClient.sendTaskMessage(
                     activeTask.id,
                     trimmed,
-                    attachedFiles,
+                    activeFolderId ? attachedFiles : undefined,
                 );
                 setAttachedFiles([]);
                 await queryClient.invalidateQueries({ queryKey: ["tasks"] });
@@ -391,7 +313,7 @@ export function HomeView() {
         }
     };
 
-    const handleCopyResponse = async (entries: TimelineEntry[]) => {
+    const handleCopyResponse = async (entries: ReadonlyArray<{ type: string; body: string }>) => {
         try {
             const content = entries
                 .filter((entry) => entry.type === "text")
@@ -402,6 +324,46 @@ export function HomeView() {
         } catch {
             showToast(t.markdown.copyFailed);
         }
+    };
+
+    const handleRegenerate = async (replySeq: number) => {
+        if (!activeTask || replyBusy) return;
+        setLaunchingReply(activeTask.id);
+        try {
+            await hostClient.regenerateTaskReply(activeTask.id, replySeq);
+        } catch (error) {
+            setLaunchingReply((current) => current === activeTask.id ? undefined : current);
+            showToast(error instanceof Error ? error.message : String(error));
+        }
+    };
+
+    const handleReplyFeedback = async (replySeq: number, value: ReplyFeedback) => {
+        if (!activeTask || pendingFeedback.has(replySeq)) return;
+        setPendingFeedback((current) => new Set(current).add(replySeq));
+        try {
+            await hostClient.setTaskReplyFeedback(activeTask.id, replySeq, value);
+        } catch (error) {
+            setPendingFeedback((current) => {
+                const next = new Set(current);
+                next.delete(replySeq);
+                return next;
+            });
+            showToast(error instanceof Error ? error.message : String(error));
+        }
+    };
+
+    const renderReplyActions = (reply: (typeof turns)[number]["alternatives"][number], canRegenerate = false) => {
+        const replySeq = reply.replySeq;
+        return <ReplyActions
+            labels={t.home}
+            feedback={replySeq !== undefined ? feedback.get(replySeq) ?? "none" : "none"}
+            canGiveFeedback={replySeq !== undefined}
+            canRegenerate={canRegenerate && replySeq !== undefined}
+            pendingFeedback={replySeq !== undefined && pendingFeedback.has(replySeq)}
+            onCopy={() => void handleCopyResponse(reply.entries)}
+            onRegenerate={() => { if (replySeq !== undefined) void handleRegenerate(replySeq); }}
+            onFeedback={(value) => { if (replySeq !== undefined) void handleReplyFeedback(replySeq, value); }}
+        />;
     };
 
     const handleApproval = async (
@@ -440,7 +402,7 @@ export function HomeView() {
     const homeClasses = [
         "home-view",
         taskSidebarCollapsed ? "task-sidebar-collapsed" : "",
-        drawerOpen ? "" : "drawer-closed",
+        drawerVisible ? "" : "drawer-closed",
     ]
         .filter(Boolean)
         .join(" ");
@@ -476,6 +438,7 @@ export function HomeView() {
                         type="button"
                         onClick={() => {
                             setSelectedTaskId(null);
+                            setDraftFolderId(null);
                             setDrawerOpen(false);
                             setAttachedFiles([]);
                         }}
@@ -522,9 +485,10 @@ export function HomeView() {
                                         key={task.id}
                                         className={`task-row ${activeTask?.id === task.id ? "active" : ""}`}
                                         type="button"
-                                        onClick={() =>
-                                            setSelectedTaskId(task.id)
-                                        }
+                                        onClick={() => {
+                                            if (task.id !== selectedTaskId) setAttachedFiles([]);
+                                            setSelectedTaskId(task.id);
+                                        }}
                                     >
                                         <div className="task-row-top">
                                             <span
@@ -624,7 +588,7 @@ export function HomeView() {
                     </div>
 
                     <div className="row-actions">
-                        {activeTask?.status === "running" && (
+                        {activeTask && (activeTask.status === "running" || regenerating) && (
                             <button
                                 className="btn-ghost-danger"
                                 type="button"
@@ -635,18 +599,20 @@ export function HomeView() {
                                 {t.common.stop}
                             </button>
                         )}
-                        <button
-                            className={`drawer-toggle-btn ${drawerOpen ? "active" : ""}`}
-                            type="button"
-                            onClick={() => setDrawerOpen(!drawerOpen)}
-                        >
-                            <span>{t.home.drawerLabel}</span>
-                            {activeChangesCount > 0 && (
-                                <span className="drawer-badge">
-                                    {activeChangesCount}
-                                </span>
-                            )}
-                        </button>
+                        {hasTaskWorkspace && (
+                            <button
+                                className={`drawer-toggle-btn ${drawerVisible ? "active" : ""}`}
+                                type="button"
+                                onClick={() => setDrawerOpen(!drawerVisible)}
+                            >
+                                <span>{t.home.drawerLabel}</span>
+                                {activeChangesCount > 0 && (
+                                    <span className="drawer-badge">
+                                        {activeChangesCount}
+                                    </span>
+                                )}
+                            </button>
+                        )}
                     </div>
                 </header>
 
@@ -837,101 +803,9 @@ export function HomeView() {
                                                         entry.type === "text",
                                                 )) && (
                                                 <div className="msg-response-toolbar">
-                                                    {timeline.some(
-                                                        (entry) =>
-                                                            entry.type ===
-                                                            "text",
-                                                    ) && (
-                                                        <div className="msg-response-actions">
-                                                            <span
-                                                                title={
-                                                                    t.home
-                                                                        .responseActionPending
-                                                                }
-                                                            >
-                                                                <button
-                                                                    type="button"
-                                                                    aria-label={
-                                                                        t.home
-                                                                            .regenerate
-                                                                    }
-                                                                    disabled
-                                                                >
-                                                                    <RotateCcw
-                                                                        size={
-                                                                            16
-                                                                        }
-                                                                        aria-hidden="true"
-                                                                    />
-                                                                </button>
-                                                            </span>
-                                                            <button
-                                                                type="button"
-                                                                title={
-                                                                    t.home
-                                                                        .copyResponse
-                                                                }
-                                                                aria-label={
-                                                                    t.home
-                                                                        .copyResponse
-                                                                }
-                                                                onClick={() =>
-                                                                    void handleCopyResponse(
-                                                                        timeline,
-                                                                    )
-                                                                }
-                                                            >
-                                                                <Copy
-                                                                    size={16}
-                                                                    aria-hidden="true"
-                                                                />
-                                                            </button>
-                                                            <span
-                                                                title={
-                                                                    t.home
-                                                                        .responseActionPending
-                                                                }
-                                                            >
-                                                                <button
-                                                                    type="button"
-                                                                    aria-label={
-                                                                        t.home
-                                                                            .likeResponse
-                                                                    }
-                                                                    disabled
-                                                                >
-                                                                    <ThumbsUp
-                                                                        size={
-                                                                            16
-                                                                        }
-                                                                        aria-hidden="true"
-                                                                    />
-                                                                </button>
-                                                            </span>
-                                                            <span
-                                                                title={
-                                                                    t.home
-                                                                        .responseActionPending
-                                                                }
-                                                            >
-                                                                <button
-                                                                    type="button"
-                                                                    aria-label={
-                                                                        t.home
-                                                                            .dislikeResponse
-                                                                    }
-                                                                    disabled
-                                                                >
-                                                                    <ThumbsDown
-                                                                        size={
-                                                                            16
-                                                                        }
-                                                                        aria-hidden="true"
-                                                                    />
-                                                                </button>
-                                                            </span>
-                                                        </div>
-                                                    )}
+                                                    {timeline.some((entry) => entry.type === "text") && renderReplyActions(turn,
+                                                        supportsRegeneration && turn.questionSeq !== undefined && turnIndex === turns.length - 1 &&
+                                                        !replyBusy && activeTask.status !== "running" && activeTask.status !== "approval")}
                                                     {turn.preparation && (
                                                         <div
                                                             className="msg-response-footer"
@@ -942,6 +816,30 @@ export function HomeView() {
                                                     )}
                                                 </div>
                                             )}
+                                            {turn.alternatives.map((alternative) => (
+                                                <section key={alternative.key} className="alternate-reply" aria-label={t.home.alternateReply}>
+                                                    <div className="msg-response-footer">{t.home.alternateReply}</div>
+                                                    {!alternative.completed && alternative.entries.length === 0 && (
+                                                        <div className="msg-response-footer" role="status">{t.home.regeneratingReply}</div>
+                                                    )}
+                                                    {alternative.entries.map((entry) => entry.type === "error" ? (
+                                                        <div key={entry.key} className="confirm-card error-card" role="status">
+                                                            {entry.title === "cancelled" ? t.home.replyRegenerationCancelled
+                                                                : entry.title === "dependency_interrupted" ? t.home.replyRegenerationInterrupted
+                                                                : t.home.replyRegenerationFailed}
+                                                        </div>
+                                                    ) : (
+                                                        <div key={entry.key} className="msg-assistant">
+                                                            <div className="msg-assistant-body">
+                                                                <ResponseMarkdown content={entry.body} isStreaming={!alternative.completed} />
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                    {alternative.entries.some((entry) => entry.type === "text") && (
+                                                        <div className="msg-response-toolbar">{renderReplyActions(alternative)}</div>
+                                                    )}
+                                                </section>
+                                            ))}
                                         </div>
                                     );
                                 })}
@@ -952,7 +850,7 @@ export function HomeView() {
 
                 <div className="composer-area">
                     <div className="composer-box">
-                        {attachedFiles.length > 0 && (
+                        {activeFolderId && attachedFiles.length > 0 && (
                             <div className="attached-files">
                                 {attachedFiles.map((file) => (
                                     <span key={file} className="attached-chip">
@@ -1001,6 +899,8 @@ export function HomeView() {
                                     <button
                                         className="pill-btn"
                                         type="button"
+                                        disabled={Boolean(selectedTaskId)}
+                                        aria-expanded={!selectedTaskId && openPopover === "folder"}
                                         onClick={() =>
                                             setOpenPopover(
                                                 openPopover === "folder"
@@ -1010,12 +910,22 @@ export function HomeView() {
                                         }
                                     >
                                         <span>
-                                            {activeFolder?.name ??
-                                                t.home.selectFolder}
+                                            {activeFolder?.name ?? t.home.noFolder}
                                         </span>
                                     </button>
-                                    {openPopover === "folder" && (
+                                    {!selectedTaskId && openPopover === "folder" && (
                                         <div className="popover">
+                                            <button
+                                                className={`popover-item ${activeFolderId === null ? "selected" : ""}`}
+                                                type="button"
+                                                onClick={() => {
+                                                    setDraftFolderId(null);
+                                                    setAttachedFiles([]);
+                                                    setOpenPopover(null);
+                                                }}
+                                            >
+                                                <span className="popover-item-title">{t.home.noFolder}</span>
+                                            </button>
                                             {folders.map((folder) => (
                                                 <button
                                                     key={folder.id}
@@ -1056,6 +966,7 @@ export function HomeView() {
                                 <div
                                     className="popover-anchor"
                                     onClick={(e) => e.stopPropagation()}
+                                    hidden={!activeFolderId}
                                 >
                                     <button
                                         className="pill-btn"
@@ -1193,6 +1104,7 @@ export function HomeView() {
                                 <div
                                     className="popover-anchor"
                                     onClick={(e) => e.stopPropagation()}
+                                    hidden={!activeFolderId}
                                 >
                                     <button
                                         className="pill-btn"
@@ -1250,7 +1162,7 @@ export function HomeView() {
                                 className="send-btn"
                                 type="button"
                                 aria-label={t.common.send}
-                                disabled={prompt.trim().length === 0 || Boolean(selectedTaskId && !activeTask)}
+                                disabled={prompt.trim().length === 0 || replyBusy || Boolean(selectedTaskId && !activeTask)}
                                 onClick={() => void handleSend()}
                             >
                                 <svg
@@ -1270,7 +1182,7 @@ export function HomeView() {
                 </div>
             </main>
 
-            <aside className="drawer">
+            <aside className="drawer" hidden={!drawerVisible}>
                 <div className="drawer-header">
                     <div className="drawer-tabs">
                         <button

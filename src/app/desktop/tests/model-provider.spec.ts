@@ -259,6 +259,11 @@ test("model providers and default agent save, edit and reload through real Elect
                 PEONYAI_REPORT_HOST_READY: "1",
                 PEONYAI_HOST_TOKEN: token,
                 PEONYAI_DATA_DIR: directory,
+                PEONYAI_DATABASE_PROVIDER: "Sqlite",
+                PEONYAI_DATABASE_CONNECTION_STRING: "",
+                AZURE_TOKEN_CREDENTIALS: "EnvironmentCredential",
+                AZURE_TENANT_ID: "",
+                AZURE_CLIENT_ID: "",
                 DOTNET_ENVIRONMENT: "Production",
                 ASPNETCORE_ENVIRONMENT: "Production",
             },
@@ -403,6 +408,7 @@ test("model providers and default agent save, edit and reload through real Elect
             ["AnthropicMessages", "Azure", "ApiKey"],
             ["OpenAIResponses", "Azure", "AzureCli"],
             ["OpenAIChatCompletions", "Azure", "ClientSecret"],
+            ["OpenAIResponses", "Azure", "DefaultAzureCredential"],
         ];
         const providerIds = new Map<string, string>();
         for (const [apiFormat, endpointType, authenticationMethod] of cases) {
@@ -421,9 +427,18 @@ test("model providers and default agent save, edit and reload through real Elect
             await page.locator("#provider-name").fill(name);
             await page.locator("#provider-service").selectOption(endpointType);
             await page.locator("#provider-type").selectOption(apiFormat);
-            await page
-                .locator("#provider-authentication")
-                .selectOption(authenticationMethod);
+            const authentication = page.locator("#provider-authentication");
+            if (endpointType === "Azure") {
+                await expect(authentication).toHaveValue("DefaultAzureCredential");
+            } else {
+                await expect(authentication.locator("option[value=DefaultAzureCredential]")).toHaveCount(0);
+            }
+            if (authenticationMethod !== "DefaultAzureCredential") {
+                await authentication.selectOption(authenticationMethod);
+            } else {
+                await expect(authentication.locator("option:checked")).toHaveText("Azure 默认凭据");
+                await expect(page.locator("#provider-secret, #provider-tenant, #provider-client, #provider-subscription")).toHaveCount(0);
+            }
             await page.locator("#provider-model").fill(deployment);
             if (endpointType === "Custom") {
                 await page
@@ -432,9 +447,6 @@ test("model providers and default agent save, edit and reload through real Elect
             }
             if (endpointType === "Azure") {
                 await page.locator("#provider-endpoint").fill(azureEndpoint);
-                await page
-                    .locator("#provider-authentication")
-                    .selectOption(authenticationMethod);
                 if (authenticationMethod === "AzureCli") {
                     await page.locator("#provider-tenant").fill(azureTenant);
                     await page
@@ -480,6 +492,9 @@ test("model providers and default agent save, edit and reload through real Elect
             expect(provider).not.toHaveProperty("type");
             expect(provider).not.toHaveProperty("kind");
             expect(provider).not.toHaveProperty("authenticationKind");
+            if (authenticationMethod === "DefaultAzureCredential") {
+                expect(provider).toMatchObject({ tenantId: null, clientId: null, subscriptionId: null });
+            }
             await expect(page.locator("#provider-name")).toHaveCount(0);
             const row = page.locator(".pref-row").filter({
                 has: page.getByRole("heading", {
@@ -635,6 +650,64 @@ test("model providers and default agent save, edit and reload through real Elect
         );
         expect(Object.keys(JSON.parse(encrypted))).toHaveLength(5);
         expect(encrypted).not.toContain(secret);
+
+        const automaticName = "OpenAIResponses-Azure-DefaultAzureCredential";
+        const automaticId = providerIds.get(automaticName)!;
+        expect(JSON.parse(encrypted)).not.toHaveProperty(`model:${automaticId}`);
+        const automaticRow = page.locator(".pref-row").filter({
+            has: page.getByRole("heading", { name: `${automaticName} · updated-deployment`, exact: true }),
+        });
+        const testUrl = `${baseUrl}/api/models/providers/${automaticId}/test`;
+        const testConnection = automaticRow.getByRole("button", { name: "测试连接", exact: true });
+        const testButtonBounds = await testConnection.boundingBox();
+        const pending = Promise.withResolvers<void>();
+        await page.emulateMedia({ reducedMotion: "no-preference" });
+        await page.route(testUrl, async (route) => {
+            await pending.promise;
+            await route.continue();
+        });
+        try {
+            await testConnection.click();
+            await expect(testConnection).toBeDisabled();
+            await expect(testConnection).toHaveAttribute("aria-busy", "true");
+            await expect(page.locator("button[aria-busy=true]")).toHaveCount(1);
+            await expect(testConnection.locator("svg")).toHaveCSS("animation-name", "spin");
+            expect(await testConnection.boundingBox()).toEqual(testButtonBounds);
+            await page.emulateMedia({ reducedMotion: "reduce" });
+            await expect(testConnection.locator("svg")).toHaveCSS("animation-name", "none");
+        } finally {
+            pending.resolve();
+        }
+        expect(await (await page.waitForResponse(testUrl)).json()).toMatchObject({
+            success: false,
+            errorCode: "model.connection_default_azure_credential_unavailable",
+        });
+        await page.unroute(testUrl);
+        await expect(testConnection).toBeEnabled();
+        await expect(testConnection).toHaveAttribute("aria-busy", "false");
+        await expect(page.getByText(/未找到可用的 Azure 默认凭据/)).toBeVisible();
+        await automaticRow.getByRole("button", { name: "编辑", exact: true }).click();
+        await application.evaluate(({ BrowserWindow }) => {
+            const window = BrowserWindow.getAllWindows()[0];
+            const [width, height] = window.getMinimumSize();
+            window.setSize(width, height);
+        });
+        await page.getByRole("button", { name: "切换深浅模式" }).click();
+        await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+        await page.getByRole("button", { name: "切换为英语" }).click();
+        const automaticAuthentication = page.locator("#provider-authentication");
+        await expect(automaticAuthentication.locator("option:checked")).toHaveText("Azure default credential");
+        await page.screenshot({ path: test.info().outputPath("azure-default-credential-editor.png") });
+        await automaticAuthentication.selectOption("AzureCli");
+        await expect(page.locator("#provider-tenant")).toBeVisible();
+        await expect(page.locator("#provider-subscription")).toBeVisible();
+        await automaticAuthentication.selectOption("DefaultAzureCredential");
+        await expect(page.locator("#provider-secret, #provider-tenant, #provider-client, #provider-subscription")).toHaveCount(0);
+        await page.getByRole("button", { name: "Switch to Simplified Chinese" }).click();
+        await page.reload();
+        await page.getByRole("button", { name: "设置", exact: true }).click();
+        await page.getByRole("button", { name: "模型与密钥", exact: true }).click();
+        await expect(automaticRow).toBeVisible();
 
         for (const [name, missing] of [
             ["OpenAIResponses-OpenAI-ApiKey", true],

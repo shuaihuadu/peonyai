@@ -28,8 +28,10 @@ export type ModelAuthenticationMethod =
     | "ApiKey"
     | "AzureCli"
     | "ClientSecret"
-    | "None";
+    | "None"
+    | "DefaultAzureCredential";
 export type AgentOrigin = "Builtin" | "External";
+export type ReplyFeedback = "like" | "dislike" | "none";
 export type McpTransportType = "Stdio" | "Http";
 export type ApprovalAction = "AllowOnce" | "AllowSession" | "Deny";
 
@@ -146,7 +148,7 @@ export interface FolderInfo {
 
 export interface TaskRecord {
     id: string;
-    folderId: string;
+    folderId: string | null;
     title: string;
     agentId: string;
     executionMode: ExecutionMode | number;
@@ -437,7 +439,7 @@ export const hostClient = {
     getTask: (taskId: string) =>
         requestJson<TaskRecord>(`/api/tasks/${encodeURIComponent(taskId)}`),
     createTask: (payload: {
-        folderId: string;
+        folderId: string | null;
         prompt: string;
         agentId: string;
         executionMode: ExecutionMode;
@@ -459,6 +461,13 @@ export const hostClient = {
                 body: JSON.stringify({ prompt, contextFiles }),
             },
         ),
+    regenerateTaskReply: (taskId: string, replySeq: number) =>
+        requestJson<TaskRecord>(`/api/tasks/${encodeURIComponent(taskId)}/replies/${replySeq}/regenerate`, { method: "POST" }),
+    setTaskReplyFeedback: (taskId: string, replySeq: number, feedback: ReplyFeedback) =>
+        requestJson<void>(`/api/tasks/${encodeURIComponent(taskId)}/replies/${replySeq}/feedback`, {
+            method: "PUT",
+            body: JSON.stringify({ feedback }),
+        }),
     cancelTask: (taskId: string) =>
         requestJson<{ cancelled: boolean }>(
             `/api/tasks/${encodeURIComponent(taskId)}/cancel`,
