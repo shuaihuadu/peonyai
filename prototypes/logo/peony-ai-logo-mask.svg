@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-228.5 -227.375 453 453" role="img" aria-label="Peony AI">
+  <defs>
+    <linearGradient id="peony-mask-shading" x1="0" x2="0" y1="1" y2="0">
+      <stop offset="0" stop-color="#707070"/>
+      <stop offset=".58" stop-color="#bdbdbd"/>
+      <stop offset="1" stop-color="#fff"/>
+    </linearGradient>
+
+    <g id="peony-mask-petal">
+      <path d="M0-9 C-17-43-76-79-83-139 C-88-168-73-196-54-194 Q-43-210-21-202 Q-8-219 11-208 Q32-214 44-197 C68-202 85-177 77-149 C70-94 25-49 0-9Z" fill="url(#peony-mask-shading)" stroke="#606060" stroke-width="2"/>
+      <path d="M0-19 Q-18-98 9-184 M-9-46 Q-51-105-53-167 M9-53 Q44-110 48-172" fill="none" stroke="#fff" stroke-width="1" opacity=".35"/>
+    </g>
+    <use id="peony-mask-petal-0" href="#peony-mask-petal" transform="scale(1.0089 1)"/>
+    <use id="peony-mask-petal-1" href="#peony-mask-petal" transform="scale(1.0598 1)"/>
+    <use id="peony-mask-petal-2" href="#peony-mask-petal" transform="scale(1.0943 1)"/>
+    <use id="peony-mask-petal-3" href="#peony-mask-petal" transform="scale(1.1389 1)"/>
+    <use id="peony-mask-petal-4" href="#peony-mask-petal" transform="scale(1.0725 1)"/>
+
+    <path id="peony-mask-core-leaf" d="M-8 9C-13-1-7-20 5-26C13-32 19-28 21-22C29-22 31-15 26-8C20 3 6 8-8 9Z" fill="url(#peony-mask-shading)" stroke="#606060" stroke-width="1"/>
+
+    <mask id="peony-mask-flower" maskUnits="userSpaceOnUse" x="-250" y="-250" width="500" height="500" mask-type="luminance">
+      <g transform="rotate(5) scale(1.063)">
+        <use href="#peony-mask-petal-0"/>
+        <use href="#peony-mask-petal-0" transform="rotate(32.727273)"/>
+        <use href="#peony-mask-petal-0" transform="rotate(65.454545)"/>
+        <use href="#peony-mask-petal-0" transform="rotate(98.181818)"/>
+        <use href="#peony-mask-petal-0" transform="rotate(130.909091)"/>
+        <use href="#peony-mask-petal-0" transform="rotate(163.636364)"/>
+        <use href="#peony-mask-petal-0" transform="rotate(196.363636)"/>
+        <use href="#peony-mask-petal-0" transform="rotate(229.090909)"/>
+        <use href="#peony-mask-petal-0" transform="rotate(261.818182)"/>
+        <use href="#peony-mask-petal-0" transform="rotate(294.545455)"/>
+        <use href="#peony-mask-petal-0" transform="rotate(327.272727)"/>
+      </g>
+      <g transform="rotate(22) scale(.849)">
+        <use href="#peony-mask-petal-1"/>
+        <use href="#peony-mask-petal-1" transform="rotate(36)"/>
+        <use href="#peony-mask-petal-1" transform="rotate(72)"/>
+        <use href="#peony-mask-petal-1" transform="rotate(108)"/>
+        <use href="#peony-mask-petal-1" transform="rotate(144)"/>
+        <use href="#peony-mask-petal-1" transform="rotate(180)"/>
+        <use href="#peony-mask-petal-1" transform="rotate(216)"/>
+        <use href="#peony-mask-petal-1" transform="rotate(252)"/>
+        <use href="#peony-mask-petal-1" transform="rotate(288)"/>
+        <use href="#peony-mask-petal-1" transform="rotate(324)"/>
+      </g>
+      <g transform="rotate(2) scale(.638)">
+        <use href="#peony-mask-petal-2"/>
+        <use href="#peony-mask-petal-2" transform="rotate(40)"/>
+        <use href="#peony-mask-petal-2" transform="rotate(80)"/>
+        <use href="#peony-mask-petal-2" transform="rotate(120)"/>
+        <use href="#peony-mask-petal-2" transform="rotate(160)"/>
+        <use href="#peony-mask-petal-2" transform="rotate(200)"/>
+        <use href="#peony-mask-petal-2" transform="rotate(240)"/>
+        <use href="#peony-mask-petal-2" transform="rotate(280)"/>
+        <use href="#peony-mask-petal-2" transform="rotate(320)"/>
+      </g>
+      <g transform="rotate(18) scale(.436)">
+        <use href="#peony-mask-petal-3"/>
+        <use href="#peony-mask-petal-3" transform="rotate(45)"/>
+        <use href="#peony-mask-petal-3" transform="rotate(90)"/>
+        <use href="#peony-mask-petal-3" transform="rotate(135)"/>
+        <use href="#peony-mask-petal-3" transform="rotate(180)"/>
+        <use href="#peony-mask-petal-3" transform="rotate(225)"/>
+        <use href="#peony-mask-petal-3" transform="rotate(270)"/>
+        <use href="#peony-mask-petal-3" transform="rotate(315)"/>
+      </g>
+      <g transform="rotate(4) scale(.284)">
+        <use href="#peony-mask-petal-4"/>
+        <use href="#peony-mask-petal-4" transform="rotate(51.428571)"/>
+        <use href="#peony-mask-petal-4" transform="rotate(102.857143)"/>
+        <use href="#peony-mask-petal-4" transform="rotate(154.285714)"/>
+        <use href="#peony-mask-petal-4" transform="rotate(205.714286)"/>
+        <use href="#peony-mask-petal-4" transform="rotate(257.142857)"/>
+        <use href="#peony-mask-petal-4" transform="rotate(308.571429)"/>
+      </g>
+      <g>
+        <use href="#peony-mask-core-leaf" transform="rotate(-90)"/>
+        <use href="#peony-mask-core-leaf"/>
+        <use href="#peony-mask-core-leaf" transform="rotate(90)"/>
+        <use href="#peony-mask-core-leaf" transform="rotate(180)"/>
+        <circle cx="0" cy="2" r="9" fill="#606060"/>
+        <path d="M0-2Q-1-7 0-13 M2-1Q3-6 7-10 M4 0Q8-4 14-6 M5 2Q10 1 15 2
+                 M4 4Q8 5 12 9 M2 5Q4 10 8 16 M0 6Q1 11 0 17 M-2 5Q-4 10-7 14
+                 M-4 4Q-8 8-14 10 M-5 2Q-10 3-15 2 M-4 0Q-9-1-13-5.5 M-2-1Q-5-5-7-10"
+              fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+      </g>
+    </mask>
+  </defs>
+
+  <rect x="-250" y="-250" width="500" height="500" fill="currentColor" mask="url(#peony-mask-flower)"/>
+</svg>
