@@ -124,10 +124,7 @@ export function App() {
             title="Peony AI"
             onClick={() => setActiveView("home")}
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-              <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" opacity="0.35" />
-              <circle cx="12" cy="12" r="5" fill="currentColor" />
-            </svg>
+            <img src="./logo.svg" alt="Peony AI" width="28" height="28" />
           </button>
         </div>
 

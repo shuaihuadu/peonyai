@@ -6,8 +6,8 @@ interface AgentIconProps {
 }
 
 const OFFICIAL_ICON_PATHS: Record<string, string> = {
-  peony: "./logo.png",
-  "peony-agent": "./logo.png",
+  peony: "./logo.svg",
+  "peony-agent": "./logo.svg",
   "claude-code": "./icons/agents/claude-code.svg",
   codex: "./icons/agents/codex.svg",
   "github-copilot": "./icons/agents/github-copilot.svg",
