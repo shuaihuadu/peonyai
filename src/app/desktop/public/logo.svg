@@ -65,6 +65,52 @@
         </g>
     </defs>
 
+    <style>
+        @media (prefers-reduced-motion: no-preference) {
+            #petals:target, #petals:target ~ #flower-core { --pace: .52; }
+            #petals:target > g:nth-child(1) { --delay: 2.22s; --length: .47; }
+            #petals:target > g:nth-child(2) { --delay: 1.42s; --length: .43; }
+            #petals:target > g:nth-child(3) { --delay: .62s; --length: .40; }
+            #petals:target ~ #flower-core {
+                --duration: 1.4s;
+                --length: .58;
+                --width: .86;
+                --opacity: 1;
+                --root: 0px;
+            }
+            :is(#petals:target > g, #petals:target ~ #flower-core) > use {
+                transform-origin: 0 0;
+                animation-name: unfold, appear;
+                animation-duration: calc(var(--duration, 1.8s) * var(--pace));
+                animation-timing-function: cubic-bezier(.38, 0, .42, 1);
+                animation-delay: calc((var(--delay, 0s) + var(--offset, 0s)) * var(--pace));
+                animation-fill-mode: backwards;
+                animation-composition: add, replace;
+            }
+            :is(#petals > g, #flower-core) > use:nth-child(4n + 2) { --offset: .075s; --lean: 4deg; }
+            :is(#petals > g, #flower-core) > use:nth-child(4n + 3) { --offset: .14s; --lean: -3deg; }
+            :is(#petals > g, #flower-core) > use:nth-child(4n + 4) { --offset: .04s; --lean: 2deg; }
+            #petals:target ~ #flower-core #stamens {
+                animation: reveal calc(2.4s * var(--pace)) ease-out calc(.55s * var(--pace)) backwards;
+            }
+            #petals:target ~ #flower-core .core-halo {
+                animation: ignition calc(3.2s * var(--pace)) ease-in-out calc(.1s * var(--pace)) backwards;
+            }
+        }
+        @keyframes unfold {
+            from {
+                transform: translateY(var(--root, -9px)) rotate(var(--lean, -4deg))
+                    scale(var(--width, calc(var(--length) + .1)), var(--length)) translateY(calc(-1 * var(--root, -9px)));
+            }
+            to { transform: translateY(var(--root, -9px)) rotate(0deg) scale(1) translateY(calc(-1 * var(--root, -9px))); }
+        }
+        @keyframes appear {
+            from { opacity: var(--opacity, 0); }
+            52%, to { opacity: 1; }
+        }
+        @keyframes reveal { from { opacity: .25; } to { opacity: 1; } }
+        @keyframes ignition { from { opacity: 0; } to { opacity: .16; } }
+    </style>
     <g id="petals" aria-hidden="true">
         <g transform="rotate(2) scale(.638)">
             <use href="#petal-2"/>
@@ -105,7 +151,7 @@
         <use href="#core-leaf" transform="rotate(180)"/>
         <circle cx="0" cy="2" r="12" fill="url(#core-gold)"/>
         <circle cx="0" cy="2" r="12" fill="url(#core-glint)" opacity="0.952637"/>
-        <circle cx="0" cy="2" r="31" fill="url(#core-halo)" opacity=".16"/>
+        <circle class="core-halo" cx="0" cy="2" r="31" fill="url(#core-halo)" opacity=".16"/>
         <g id="stamens" fill="none" stroke-linecap="round">
             <path d="M0-2Q-1-7 0-13 M2-1Q3-6 7-10 M4 0Q8-4 14-6 M5 2Q10 1 15 2
                M4 4Q8 5 12 9 M2 5Q4 10 8 16 M0 6Q1 11 0 17 M-2 5Q-4 10-7 14

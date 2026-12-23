@@ -74,7 +74,6 @@ export interface UiDictionary {
         placeholder: string;
         welcomePrefix: string;
         welcomeSuffix: string;
-        welcomeSub: string;
         today: string;
         earlier: string;
         emptyTasks: string;
@@ -103,7 +102,6 @@ export interface UiDictionary {
             AskBeforeEdit: { label: string; desc: string };
             AutoHandle: { label: string; desc: string };
         };
-        suggestions: Array<{ title: string; desc: string }>;
     };
     skills: {
         title: string;
@@ -287,8 +285,6 @@ export const resources: Record<AppLocale, UiDictionary> = {
             placeholder: "告诉 Peony 你想完成什么……",
             welcomePrefix: "你好，",
             welcomeSuffix: "今天想完成什么？",
-            welcomeSub:
-                "选择下方常见任务，或先绑定一个本机文件夹后直接输入你的想法",
             today: "今天",
             earlier: "更早",
             emptyTasks: "还没有任务，点击上方「新建任务」开始。",
@@ -326,20 +322,6 @@ export const resources: Record<AppLocale, UiDictionary> = {
                     desc: "在当前文件夹内自动完成并保留撤销记录",
                 },
             },
-            suggestions: [
-                {
-                    title: "整理表格并写复盘",
-                    desc: "汇总当前文件夹的销售或业务表格，提炼核心变化并生成复盘报告",
-                },
-                {
-                    title: "起草一页纸摘要",
-                    desc: "结合文件夹里的资料，提炼面向团队的核心结论与行动建议",
-                },
-                {
-                    title: "资料调研与对比",
-                    desc: "围绕当前主题整理结构化对比清单和可行建议",
-                },
-            ],
         },
         skills: {
             title: "技能和工具",
@@ -538,8 +520,6 @@ export const resources: Record<AppLocale, UiDictionary> = {
             placeholder: "Tell Peony what you'd like to get done...",
             welcomePrefix: "Hi, ",
             welcomeSuffix: "What would you like to get done?",
-            welcomeSub:
-                "Pick a starting point below or bind a folder and describe your task",
             today: "Today",
             earlier: "Earlier",
             emptyTasks: "No tasks yet. Click New task above to begin.",
@@ -573,20 +553,6 @@ export const resources: Record<AppLocale, UiDictionary> = {
                     desc: "Complete work inside this folder with undo support",
                 },
             },
-            suggestions: [
-                {
-                    title: "Analyze spreadsheets",
-                    desc: "Combine data files in this folder into a clear summary report",
-                },
-                {
-                    title: "Draft an executive brief",
-                    desc: "Distill documents in this folder into a concise one-pager",
-                },
-                {
-                    title: "Research & compare",
-                    desc: "Organize key findings into a structured comparison checklist",
-                },
-            ],
         },
         skills: {
             title: "Skills & Tools",

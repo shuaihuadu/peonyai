@@ -44,9 +44,11 @@ let hostConnection: HostConnection | null = app.isPackaged ? null : {
 };
 let hostLifecycle: HostLifecycle = { state: app.isPackaged ? "starting" : "external" };
 
-const applicationIconPath = app.isPackaged
-    ? join(__dirname, "../renderer/logo.png")
-    : join(__dirname, "../../public/logo.png");
+const applicationIconPath = join(
+    __dirname,
+    app.isPackaged ? "../renderer" : "../../public",
+    process.platform === "darwin" ? "logo-mac.png" : "logo.png",
+);
 let localSidecarProcess: ChildProcess | null = null;
 let migratorProcess: ChildProcess | null = null;
 let startingSidecar: Promise<void> | null = null;

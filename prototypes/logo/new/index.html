@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Peony AI · 标志评审</title>
+<style>
+  * { box-sizing:border-box }
+  body { --paper:#f4f5f6; --tile:#fff; --ink:#171819; --muted:#64686e; --accent:#165af3; margin:0; background:var(--paper); color:var(--ink); font:14px 'Avenir Next','PingFang SC',sans-serif }
+  body.dark { --paper:#101112; --tile:#212225; --ink:#fafafa; --muted:#babcbe; --accent:#90bbff; color-scheme:dark }
+  header,main { max-width:1440px; margin:auto; padding:0 4% }
+  header { padding-top:32px; display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+  h1 { margin:0 auto 0 0; font:600 34px 'Gill Sans','Avenir Next',sans-serif }
+  button,a { color:inherit; font:inherit; background:none; padding:0; border:0; cursor:pointer; text-decoration:none }
+  button:focus-visible,a:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+  label { display:flex; align-items:center; gap:5px; font-size:13px }
+  input { accent-color:var(--accent); margin:0 }
+  nav { width:100%; display:flex; gap:6px 20px; flex-wrap:wrap; color:var(--muted) }
+  nav button { padding:8px 0; border-bottom:2px solid transparent }
+  [aria-pressed=true] { color:var(--accent); border-color:currentColor; font-weight:600 }
+  main { padding-bottom:64px }
+  h2 { margin:32px 0 12px; font-size:17px; font-weight:600 }
+  small { color:var(--muted); font:500 13px 'Avenir Next',sans-serif; font-variant-numeric:tabular-nums; margin-right:8px }
+  section { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:10px }
+  section button { display:grid; grid-template-rows:1fr 32px; place-items:center; background:var(--tile); border-radius:6px; height:clamp(178px,16vw,226px); font-size:13px; padding-top:12px }
+  section button:hover { box-shadow:inset 0 0 0 1px var(--accent) }
+  section img { width:min(63%,126px); max-height:130px }
+  .compact section img { width:32px }
+  section:has(button:only-child) { grid-template-columns:1fr }
+  .compact section button { height:96px }
+  dialog { width:min(480px,92vw); border:0; border-radius:8px; background:var(--tile); color:inherit; padding:20px }
+  dialog::backdrop { background:#10141799 }
+  dialog img { display:block; margin:24px auto; width:min(80%,42vh) }
+  dialog div { display:flex; align-items:center; justify-content:space-between }
+  dialog button,dialog a { padding:8px; color:var(--accent) }
+  @media(max-width:900px){section{grid-template-columns:repeat(3,minmax(0,1fr))}}
+  @media(max-width:560px){section{grid-template-columns:repeat(2,minmax(0,1fr))} h1{font-size:26px} header{padding-top:18px} nav{gap:4px 14px} section button{height:160px}}
+</style>
+<header>
+  <h1>Peony AI</h1>
+  <label><input id="compact" type="checkbox">32 px</label>
+  <label><input id="dark" type="checkbox">深色底</label>
+  <nav aria-label="风格"></nav>
+</header>
+<main></main>
+<dialog aria-labelledby="caption">
+  <div><strong id="caption"></strong><button id="close">关闭</button></div>
+  <img alt="">
+  <div><button id="prev">上一款</button><a target="_blank" rel="noopener">打开 SVG</a><button id="next">下一款</button></div>
+</dialog>
+<script>
+  const groups = [
+    ['声纹',[[50,'夜曲'],[65,'折光'],[70,'终章']]],
+    ['P 字母',[[73,'低音'],[81,'横波'],[88,'单曲'],[93,'唱片'],[96,'微光']]]
+  ]
+  const main = document.querySelector('main')
+  const nav = document.querySelector('nav')
+  const viewer = document.querySelector('dialog')
+  const cards = () => [...main.querySelectorAll('button')]
+  let current
+  function preview(card) {
+    current = card
+    viewer.querySelector('strong').textContent = card.innerText
+    viewer.querySelector('img').src = viewer.querySelector('a').href = card.querySelector('img').src
+    if (!viewer.open) viewer.showModal()
+  }
+  function step(direction) {
+    const list = cards()
+    preview(list[(list.indexOf(current)+direction+list.length)%list.length])
+  }
+  function select(filter) {
+    for (const button of nav.children) button.setAttribute('aria-pressed',button.textContent === filter)
+    main.replaceChildren()
+    for (const [label,designs] of groups) {
+      if (filter !== '全部' && filter !== label) continue
+      const title = document.createElement('h2')
+      title.textContent = label
+      const grid = document.createElement('section')
+      main.append(title,grid)
+      designs.forEach(([number,name])=>{
+        const card = document.createElement('button')
+        card.innerHTML = `<img src="${number}.svg" alt=""><span><small>${number}</small>${name}</span>`
+        card.onclick = () => preview(card)
+        grid.append(card)
+      })
+    }
+  }
+  for (const label of ['全部',...groups.map(group=>group[0])]) {
+    const button = document.createElement('button')
+    button.textContent = label
+    button.onclick = () => select(label)
+    nav.append(button)
+  }
+  for (const input of document.querySelectorAll('input')) input.onchange = () => document.body.classList.toggle(input.id,input.checked)
+  viewer.querySelector('#close').onclick = () => viewer.close()
+  viewer.querySelector('#prev').onclick = () => step(-1)
+  viewer.querySelector('#next').onclick = () => step(1)
+  viewer.onkeydown = event => {
+    if (event.key === 'ArrowLeft') step(-1)
+    if (event.key === 'ArrowRight') step(1)
+  }
+  select('全部')
+</script>
+</html>

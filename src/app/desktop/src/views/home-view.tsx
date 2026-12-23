@@ -620,27 +620,18 @@ export function HomeView() {
                     <div className="stage-inner">
                         {!activeTask ? (
                             <div className="welcome-view">
+                                <img
+                                    className="welcome-logo"
+                                    src="./logo.svg?bloom#petals"
+                                    alt=""
+                                    width="96"
+                                    height="96"
+                                />
                                 <h2 className="welcome-title">
                                     {t.home.welcomePrefix}
                                     {activeProfile?.name ?? "Peony"}，
                                     {t.home.welcomeSuffix}
                                 </h2>
-                                <p className="welcome-sub">
-                                    {t.home.welcomeSub}
-                                </p>
-                                <div className="suggestion-grid">
-                                    {t.home.suggestions.map((item) => (
-                                        <button
-                                            key={item.title}
-                                            className="suggestion-card"
-                                            type="button"
-                                            onClick={() => setPrompt(item.desc)}
-                                        >
-                                            <strong>{item.title}</strong>
-                                            <span>{item.desc}</span>
-                                        </button>
-                                    ))}
-                                </div>
                             </div>
                         ) : (
                             <>
