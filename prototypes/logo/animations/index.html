@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Peony AI · Logo 动画</title>
+<style>
+:root{font-family:"Avenir Next","PingFang SC",sans-serif;color:#252329;background:#f5f5f7;--pace:1}*{box-sizing:border-box}body{margin:0}header{padding:28px 32px 20px;border-bottom:1px solid #dcdbe0;background:#fff}h1{font-size:24px;margin:0 0 20px;font-weight:600}nav{display:flex;align-items:center;gap:18px;flex-wrap:wrap}button,select,input{font:inherit}button,select{cursor:pointer}button{color:inherit}select{padding:7px;background:transparent;border:1px solid #c6c4cc;border-radius:4px}label{display:flex;align-items:center;gap:7px;font-size:14px}input[type=range]{width:100px;accent-color:#5a45c6}button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid #9481e5;outline-offset:3px}.command{padding:8px 14px;background:transparent;border:1px solid #c6c4cc;border-radius:4px}#count{margin-left:auto;font-size:14px;color:#737079}main{padding:24px 32px 40px;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:18px}article{min-width:0;background:#fff;border:1px solid #e0dfe4;border-radius:6px;overflow:hidden}article[hidden]{display:none}.preview{display:block;border:0;background:transparent;width:100%;aspect-ratio:1;padding:25px}.preview svg{width:100%;height:100%;display:block}footer{padding:8px 12px 12px;display:flex;align-items:center;justify-content:space-between;gap:5px;font-size:14px}small{color:#87838e;font-size:12px}.favorite{border:0;background:transparent;font-size:22px;width:32px;height:32px;padding:0}.favorite[aria-pressed=true]{color:#5a45c6}body.paused .motion,article.sleeping .motion{animation-play-state:paused!important}body.dark{background:#19181d;color:#e8e6ed}body.dark header,body.dark article,body.dark dialog{background:#242329;border-color:#3c3a44}body.dark select{color:inherit}body.dark option{background:#242329}.compact .preview{padding:0;display:grid;place-items:center}.compact .preview svg{width:32px;height:32px}dialog{width:min(580px,calc(100% - 32px));padding:20px;border:1px solid #ccc;border-radius:6px;background:white;color:inherit}dialog::backdrop{background:#17141e99}dialog header{padding:0 0 12px;display:flex;align-items:center;justify-content:space-between;border:0;background:none}dialog h2{margin:0;font-size:18px}#large{width:100%;aspect-ratio:1;padding:30px}#large svg{width:100%;height:100%}dialog a{color:#8066d7}dialog .bottom{display:flex;justify-content:space-between;align-items:center}button:hover{background:#8888880c}@media(max-width:600px){header{padding:20px 16px}main{padding:16px;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}nav{gap:12px}#count{margin-left:0}.preview{padding:16px}footer{padding:5px 8px;font-size:12px}h1{font-size:21px}}
+</style></head><body>
+<header><h1>Peony AI · Logo 动画</h1><nav><select id="category" aria-label="动画分类"><option value="">全部效果</option><option>描线</option><option>显影</option><option>节奏</option><option>质感</option></select><button id="pause" class="command" aria-pressed="false">暂停</button><button id="restart" class="command">重播</button><label>速度 <input id="speed" type="range" min="0.5" max="2" step="0.25" value="1"><output id="speed-value">1×</output></label><label><input id="dark" type="checkbox">深色底</label><label><input id="compact" type="checkbox">32 px</label><label><input id="saved" type="checkbox">仅收藏</label><span id="count">8 套</span></nav></header>
+<main><article data-category="描线" data-id="01"><button class="preview" aria-label="放大 01 一笔成形"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 120 120" role="img" aria-labelledby="a01-title">
+<title id="a01-title">一笔成形</title>
+<style>
+@keyframes a01-play{0%,8%{stroke-dashoffset:1;opacity:0}12%{opacity:1}65%,88%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+#a01-art .motion{animation:a01-play calc(3s * var(--pace,1)) cubic-bezier(.4,0,.2,1) infinite;transform-origin:0px 0px}
+#a01-art .motion{stroke-dasharray:1;stroke-dashoffset:0}
+#a01-still{display:none}
+@media(prefers-reduced-motion:reduce){#a01-art{display:none}#a01-art .motion{animation:none}#a01-still{display:inline}}
+</style>
+<defs><path id="a01-shape" d="M-27 38V-36H9A24 24 0 0 1 9 12H-10V-19H9A7 7 0 0 1 9 -5H5" pathLength="1"/></defs>
+<g fill="none" stroke="#5a45c6" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><g id="a01-art"><g class="motion" style="animation-delay:calc(0s * var(--pace,1))"><use href="#a01-shape" /></g></g><g id="a01-still"><use href="#a01-shape" /></g></g>
+</svg></button><footer><span><small>01</small> 一笔成形</span><button class="favorite" aria-label="收藏 01 一笔成形" aria-pressed="false" title="收藏">☆</button></footer></article>
+<article data-category="描线" data-id="02"><button class="preview" aria-label="放大 02 逆向落笔"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 120 120" role="img" aria-labelledby="a02-title">
+<title id="a02-title">逆向落笔</title>
+<style>
+@keyframes a02-play{0%,8%{stroke-dashoffset:-1;opacity:0}12%{opacity:1}65%,88%{stroke-dashoffset:0;opacity:1}100%{opacity:0}}
+#a02-art .motion{animation:a02-play calc(3s * var(--pace,1)) cubic-bezier(.4,0,.2,1) infinite;transform-origin:0px 0px}
+#a02-art .motion{stroke-dasharray:1;stroke-dashoffset:0}
+#a02-still{display:none}
+@media(prefers-reduced-motion:reduce){#a02-art{display:none}#a02-art .motion{animation:none}#a02-still{display:inline}}
+</style>
+<defs><path id="a02-shape" d="M-27 38V-36H9A24 24 0 0 1 9 12H-10V-19H9A7 7 0 0 1 9 -5H5" pathLength="1"/></defs>
+<g fill="none" stroke="#5a45c6" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><g id="a02-art"><g class="motion" style="animation-delay:calc(0s * var(--pace,1))"><use href="#a02-shape" /></g></g><g id="a02-still"><use href="#a02-shape" /></g></g>
+</svg></button><footer><span><small>02</small> 逆向落笔</span><button class="favorite" aria-label="收藏 02 逆向落笔" aria-pressed="false" title="收藏">☆</button></footer></article>
+<article data-category="描线" data-id="03"><button class="preview" aria-label="放大 03 长短对话"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 120 120" role="img" aria-labelledby="a03-title">
+<title id="a03-title">长短对话</title>
+<style>
+@keyframes a03-play{0%,5%{stroke-dasharray:0 1}55%,85%{stroke-dasharray:1 0}100%{stroke-dasharray:0 1}}
+#a03-art .motion{animation:a03-play calc(3s * var(--pace,1)) cubic-bezier(.4,0,.2,1) infinite;transform-origin:0px 0px}
+#a03-art .motion{stroke-dasharray:1;stroke-dashoffset:0}
+#a03-still{display:none}
+@media(prefers-reduced-motion:reduce){#a03-art{display:none}#a03-art .motion{animation:none}#a03-still{display:inline}}
+</style>
+<defs><path id="a03-shape" d="M-27 38V-36H9A24 24 0 0 1 9 12H-10V-19H9A7 7 0 0 1 9 -5H5" pathLength="1"/></defs>
+<g fill="none" stroke="#5a45c6" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><g id="a03-art"><g class="motion" style="animation-delay:calc(0s * var(--pace,1))"><use href="#a03-shape" /></g></g><g id="a03-still"><use href="#a03-shape" /></g></g>
+</svg></button><footer><span><small>03</small> 长短对话</span><button class="favorite" aria-label="收藏 03 长短对话" aria-pressed="false" title="收藏">☆</button></footer></article>
+<article data-category="描线" data-id="04"><button class="preview" aria-label="放大 04 追光笔尖"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 120 120" role="img" aria-labelledby="a04-title">
+<title id="a04-title">追光笔尖</title>
+<style>
+@keyframes a04-play{0%{stroke-dashoffset:1}100%{stroke-dashoffset:-1}}
+#a04-art .motion{animation:a04-play calc(3s * var(--pace,1)) cubic-bezier(.4,0,.2,1) infinite;transform-origin:0px 0px}
+#a04-art .motion{stroke-dasharray:.12 .88;stroke:#5a45c6}
+#a04-still{display:none}
+@media(prefers-reduced-motion:reduce){#a04-art{display:none}#a04-art .motion{animation:none}#a04-still{display:inline}}
+</style>
+<defs><path id="a04-shape" d="M-27 38V-36H9A24 24 0 0 1 9 12H-10V-19H9A7 7 0 0 1 9 -5H5" pathLength="1"/></defs>
+<g fill="none" stroke="#5a45c6" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><g id="a04-art"><use href="#a04-shape" opacity=".32"/><g class="motion" style="animation-delay:calc(0s * var(--pace,1))"><use href="#a04-shape" /></g></g><g id="a04-still"><use href="#a04-shape" /></g></g>
+</svg></button><footer><span><small>04</small> 追光笔尖</span><button class="favorite" aria-label="收藏 04 追光笔尖" aria-pressed="false" title="收藏">☆</button></footer></article>
+<article data-category="显影" data-id="05"><button class="preview" aria-label="放大 05 从左揭幕"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 120 120" role="img" aria-labelledby="a05-title">
+<title id="a05-title">从左揭幕</title>
+<style>
+@keyframes a05-play{0%,4%{clip-path:inset(0 100% 0 0)}42%,82%{clip-path:inset(0 0 0 0)}100%{clip-path:inset(0 0 0 100%)}}
+#a05-art .motion{animation:a05-play calc(3s * var(--pace,1)) cubic-bezier(.4,0,.2,1) infinite;transform-origin:0px 0px}
+#a05-art .motion{transform-box:view-box}
+#a05-still{display:none}
+@media(prefers-reduced-motion:reduce){#a05-art{display:none}#a05-art .motion{animation:none}#a05-still{display:inline}}
+</style>
+<defs><path id="a05-shape" d="M-27 38V-36H9A24 24 0 0 1 9 12H-10V-19H9A7 7 0 0 1 9 -5H5" pathLength="1"/></defs>
+<g fill="none" stroke="#5a45c6" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><g id="a05-art"><use href="#a05-shape" opacity=".24"/><g class="motion" style="animation-delay:calc(0s * var(--pace,1))"><use href="#a05-shape" /></g></g><g id="a05-still"><use href="#a05-shape" /></g></g>
+</svg></button><footer><span><small>05</small> 从左揭幕</span><button class="favorite" aria-label="收藏 05 从左揭幕" aria-pressed="false" title="收藏">☆</button></footer></article>
+<article data-category="节奏" data-id="06"><button class="preview" aria-label="放大 06 光点巡游"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 120 120" role="img" aria-labelledby="a06-title">
+<title id="a06-title">光点巡游</title>
+<style>
+@keyframes a06-play{0%{offset-distance:0%;opacity:0}10%,90%{opacity:1}100%{offset-distance:100%;opacity:0}}
+#a06-art .motion{animation:a06-play calc(3s * var(--pace,1)) cubic-bezier(.4,0,.2,1) infinite;transform-origin:0px 0px}
+#a06-art .motion{offset-path:path('M-27 38V-36H9A24 24 0 0 1 9 12H-10V-19H9A7 7 0 0 1 9 -5H5');offset-rotate:0deg;fill:#eee9ff;stroke:none}
+#a06-still{display:none}
+@media(prefers-reduced-motion:reduce){#a06-art{display:none}#a06-art .motion{animation:none}#a06-still{display:inline}}
+</style>
+<defs><path id="a06-shape" d="M-27 38V-36H9A24 24 0 0 1 9 12H-10V-19H9A7 7 0 0 1 9 -5H5" pathLength="1"/></defs>
+<g fill="none" stroke="#5a45c6" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><g id="a06-art"><use href="#a06-shape" /><g class="motion" style="animation-delay:calc(0s * var(--pace,1))"><circle r="4"/></g></g><g id="a06-still"><use href="#a06-shape" /></g></g>
+</svg></button><footer><span><small>06</small> 光点巡游</span><button class="favorite" aria-label="收藏 06 光点巡游" aria-pressed="false" title="收藏">☆</button></footer></article>
+<article data-category="节奏" data-id="07"><button class="preview" aria-label="放大 07 短线流动"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 120 120" role="img" aria-labelledby="a07-title">
+<title id="a07-title">短线流动</title>
+<style>
+@keyframes a07-play{0%{stroke-dasharray:.035 .055;stroke-dashoffset:0}45%{stroke-dasharray:.035 .055;stroke-dashoffset:-1}65%,90%{stroke-dasharray:1 0;stroke-dashoffset:-1}100%{stroke-dasharray:.035 .055;stroke-dashoffset:-1}}
+#a07-art .motion{animation:a07-play calc(3s * var(--pace,1)) cubic-bezier(.4,0,.2,1) infinite;transform-origin:0px 0px}
+#a07-art .motion{stroke-dasharray:.035 .055}
+#a07-still{display:none}
+@media(prefers-reduced-motion:reduce){#a07-art{display:none}#a07-art .motion{animation:none}#a07-still{display:inline}}
+</style>
+<defs><path id="a07-shape" d="M-27 38V-36H9A24 24 0 0 1 9 12H-10V-19H9A7 7 0 0 1 9 -5H5" pathLength="1"/></defs>
+<g fill="none" stroke="#5a45c6" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><g id="a07-art"><g class="motion" style="animation-delay:calc(0s * var(--pace,1))"><use href="#a07-shape" /></g></g><g id="a07-still"><use href="#a07-shape" /></g></g>
+</svg></button><footer><span><small>07</small> 短线流动</span><button class="favorite" aria-label="收藏 07 短线流动" aria-pressed="false" title="收藏">☆</button></footer></article>
+<article data-category="质感" data-id="08"><button class="preview" aria-label="放大 08 细线变奏"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 120 120" role="img" aria-labelledby="a08-title">
+<title id="a08-title">细线变奏</title>
+<style>
+@keyframes a08-play{0%,100%{stroke-width:4;opacity:.65}50%,75%{stroke-width:12;opacity:1}}
+#a08-art .motion{animation:a08-play calc(3s * var(--pace,1)) cubic-bezier(.4,0,.2,1) infinite;transform-origin:0px 0px}
+
+#a08-still{display:none}
+@media(prefers-reduced-motion:reduce){#a08-art{display:none}#a08-art .motion{animation:none}#a08-still{display:inline}}
+</style>
+<defs><path id="a08-shape" d="M-27 38V-36H9A24 24 0 0 1 9 12H-10V-19H9A7 7 0 0 1 9 -5H5" pathLength="1"/></defs>
+<g fill="none" stroke="#5a45c6" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><g id="a08-art"><g class="motion" style="animation-delay:calc(0s * var(--pace,1))"><use href="#a08-shape" /></g></g><g id="a08-still"><use href="#a08-shape" /></g></g>
+</svg></button><footer><span><small>08</small> 细线变奏</span><button class="favorite" aria-label="收藏 08 细线变奏" aria-pressed="false" title="收藏">☆</button></footer></article></main>
+<dialog aria-labelledby="caption"><header><h2 id="caption"></h2><button id="close" class="command">关闭</button></header><div id="large"></div><div class="bottom"><a id="open" target="_blank" rel="noopener">打开 SVG</a><button id="replay" class="command">重播</button></div></dialog>
+<script>
+const items = [{"id":"01","name":"一笔成形","category":"描线"},{"id":"02","name":"逆向落笔","category":"描线"},{"id":"03","name":"长短对话","category":"描线"},{"id":"04","name":"追光笔尖","category":"描线"},{"id":"05","name":"从左揭幕","category":"显影"},{"id":"06","name":"光点巡游","category":"节奏"},{"id":"07","name":"短线流动","category":"节奏"},{"id":"08","name":"细线变奏","category":"质感"}];
+const cards = [...document.querySelectorAll('article')];
+const dialog = document.querySelector('dialog');
+const favorites = new Set();
+const favoriteKey = 'peony-logo-animation-favorites-v3';
+const previousIds = {'01':'01','02':'02','03':'03','04':'04','06':'05','07':'06','08':'07','09':'08'};
+const legacyIds = {"36":"05","41":"06","43":"07","47":"08","01":"01","02":"02","03":"03","04":"04"};
+try {
+  const saved = localStorage.getItem(favoriteKey);
+  if (saved !== null) {
+    for (const id of JSON.parse(saved)) favorites.add(id);
+  } else {
+    const previous = localStorage.getItem('peony-logo-animation-favorites-v2');
+    const mapping = previous !== null ? previousIds : legacyIds;
+    for (const id of JSON.parse(previous ?? localStorage.getItem('peony-logo-animation-favorites') ?? '[]')) {
+      if (mapping[id]) favorites.add(mapping[id]);
+    }
+    localStorage.setItem(favoriteKey, JSON.stringify([...favorites]));
+  }
+} catch {}
+function filter() {
+  const category = document.querySelector('#category').value;
+  const saved = document.querySelector('#saved').checked;
+  for (const card of cards) card.hidden = !!((category && card.dataset.category !== category) || (saved && !favorites.has(card.dataset.id)));
+  document.querySelector('#count').textContent = cards.filter(card => !card.hidden).length + ' 套';
+}
+function restart(root) { const animations = root.getAnimations({subtree:true}); for (const animation of animations) animation.currentTime = 0; }
+const observer = new IntersectionObserver(entries => { for (const entry of entries) entry.target.classList.toggle('sleeping', !entry.isIntersecting); });
+for (const card of cards) {
+  observer.observe(card);
+  const favorite = card.querySelector('.favorite');
+  const update = () => { favorite.setAttribute('aria-pressed', favorites.has(card.dataset.id)); favorite.textContent = favorites.has(card.dataset.id) ? '★' : '☆'; };
+  update();
+  favorite.onclick = () => { const id = card.dataset.id; favorites.has(id) ? favorites.delete(id) : favorites.add(id); update(); try { localStorage.setItem(favoriteKey, JSON.stringify([...favorites])); } catch {} filter(); };
+  card.querySelector('.preview').onclick = () => {
+    const item = items.find(item => item.id === card.dataset.id);
+    document.querySelector('#caption').textContent = item.id + ' ' + item.name;
+    document.querySelector('#large').innerHTML = card.querySelector('svg').outerHTML.replaceAll('a' + item.id + '-', 'large' + item.id + '-');
+    document.querySelector('#open').href = item.id + '.svg';
+    dialog.showModal();
+  };
+}
+document.querySelector('#category').onchange = filter;
+document.querySelector('#saved').onchange = filter;
+document.querySelector('#pause').onclick = event => { const paused = document.body.classList.toggle('paused'); event.target.textContent = paused ? '播放' : '暂停'; event.target.setAttribute('aria-pressed', paused); };
+document.querySelector('#restart').onclick = () => restart(document.body);
+document.querySelector('#replay').onclick = () => restart(document.querySelector('#large'));
+document.querySelector('#speed').oninput = event => { const speed = Number(event.target.value); document.documentElement.style.setProperty('--pace', 1 / speed); document.querySelector('#speed-value').textContent = speed + '×'; };
+for (const id of ['dark', 'compact']) document.querySelector('#' + id).onchange = event => document.body.classList.toggle(id, event.target.checked);
+document.querySelector('#close').onclick = () => dialog.close();
+dialog.addEventListener('click', event => { if (event.target === dialog) { const rect = dialog.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close(); } });
+dialog.addEventListener('close', () => { document.querySelector('#large').replaceChildren(); });
+</script></body></html>

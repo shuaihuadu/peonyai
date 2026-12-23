@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 120 120" role="img" aria-labelledby="a01-title">
+<title id="a01-title">一笔成形</title>
+<style>
+@keyframes a01-play{0%,8%{stroke-dashoffset:1;opacity:0}12%{opacity:1}65%,88%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+#a01-art .motion{animation:a01-play calc(3s * var(--pace,1)) cubic-bezier(.4,0,.2,1) infinite;transform-origin:0px 0px}
+#a01-art .motion{stroke-dasharray:1;stroke-dashoffset:0}
+#a01-still{display:none}
+@media(prefers-reduced-motion:reduce){#a01-art{display:none}#a01-art .motion{animation:none}#a01-still{display:inline}}
+</style>
+<defs><path id="a01-shape" d="M-27 38V-36H9A24 24 0 0 1 9 12H-10V-19H9A7 7 0 0 1 9 -5H5" pathLength="1"/></defs>
+<g fill="none" stroke="#5a45c6" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><g id="a01-art"><g class="motion" style="animation-delay:calc(0s * var(--pace,1))"><use href="#a01-shape" /></g></g><g id="a01-still"><use href="#a01-shape" /></g></g>
+</svg>

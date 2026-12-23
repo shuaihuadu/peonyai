@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 120 120" role="img" aria-labelledby="a07-title">
+<title id="a07-title">短线流动</title>
+<style>
+@keyframes a07-play{0%{stroke-dasharray:.035 .055;stroke-dashoffset:0}45%{stroke-dasharray:.035 .055;stroke-dashoffset:-1}65%,90%{stroke-dasharray:1 0;stroke-dashoffset:-1}100%{stroke-dasharray:.035 .055;stroke-dashoffset:-1}}
+#a07-art .motion{animation:a07-play calc(3s * var(--pace,1)) cubic-bezier(.4,0,.2,1) infinite;transform-origin:0px 0px}
+#a07-art .motion{stroke-dasharray:.035 .055}
+#a07-still{display:none}
+@media(prefers-reduced-motion:reduce){#a07-art{display:none}#a07-art .motion{animation:none}#a07-still{display:inline}}
+</style>
+<defs><path id="a07-shape" d="M-27 38V-36H9A24 24 0 0 1 9 12H-10V-19H9A7 7 0 0 1 9 -5H5" pathLength="1"/></defs>
+<g fill="none" stroke="#5a45c6" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><g id="a07-art"><g class="motion" style="animation-delay:calc(0s * var(--pace,1))"><use href="#a07-shape" /></g></g><g id="a07-still"><use href="#a07-shape" /></g></g>
+</svg>
