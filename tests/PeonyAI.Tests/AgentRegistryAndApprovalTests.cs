@@ -57,6 +57,10 @@ public sealed class AgentRegistryAndApprovalTests
         Assert.AreEqual("opt-allow", AcpAgentAdapter.SelectPermissionOption(permissionFrame.PermissionPrompt.Options, ApprovalAction.AllowOnce));
         Assert.AreEqual("opt-always", AcpAgentAdapter.SelectPermissionOption(permissionFrame.PermissionPrompt.Options, ApprovalAction.AllowSession));
         Assert.AreEqual("opt-reject", AcpAgentAdapter.SelectPermissionOption(permissionFrame.PermissionPrompt.Options, ApprovalAction.Deny));
+        Assert.AreEqual("opt-allow", AcpAgentAdapter.SelectPermissionOption(permissionFrame.PermissionPrompt.Options, ApprovalAction.AllowSession, singleUse: true));
+        Assert.IsNull(AcpAgentAdapter.SelectPermissionOption(
+            permissionFrame.PermissionPrompt.Options.Where(static option => option.Behavior == "allow_always").ToArray(),
+            ApprovalAction.AllowOnce, singleUse: true));
     }
 
     [TestMethod]

@@ -137,5 +137,32 @@ Owner 已确认先补齐主页回复工具栏中的重新生成、点赞和点�
 | [Peony Agent 文本流](../../../src/core/PeonyAI/Agents/PeonyAgentAdapter.cs) | 重新生成已能用相同模型配置发起无工具的独立文本流 | 复用模型解析、指令和文本流处理；普通对话从任务事件恢复原始对话，不把备选和反馈混入模型上下文 |
 | [任务 API](../../../src/webapi/PeonyAI.Api/Controllers/TasksController.cs)和[桌面主页](../../../src/app/desktop/src/views/home-view.tsx) | 已有创建、追问、取消和回复操作；新任务会自动采用已有文件夹 | 保留接口路径和回复工具栏，创建时区分未选目录与显式选目录；不自动借用默认或上次目录 |
 
-- **不做**：不接入外部 Agent 的无文件夹运行，不做会话内绑定或切换目录，不补默认空项目，不改变定时任务和 Electron 安全配置。选外部 Agent 时，仍须选文件夹再发起任务。
+- **首版限制**：不接入外部 Agent 的无文件夹运行，不补默认空项目，不改变定时任务和 Electron 安全配置。首版不支持会话内更换目录，后续变更见下一节。选外部 Agent 时，仍须选文件夹再发起任务。
 - **首个验收**：没有任何文件夹的临时数据库也能创建普通对话；模型请求没有目录、附件或工具。显式提供不存在的 ID 仍按现有契约拒绝。已有工作区不需要重新绑定。
+
+## 拟议决策：会话中切换工作目录
+
+已按「开始实现吧」实施内置 Agent 的会话目录切换。新建和追问均可不选目录；同一个会话可从无目录选到 A、从 A 换到 B，也可切回无目录。不重建会话，不自动选择默认目录。详见[会话目录切换简报](conversation-workspace/ai-task-brief.md)。
+
+| 可复用能力 | 现状 | 拟实施方式 |
+| --- | --- | --- |
+| [任务服务](../../../src/core/PeonyAI/Services/TaskService.cs)与[执行协调器](../../../src/core/PeonyAI/Tasks/TaskExecutionCoordinator.cs) | 追问根据任务目录选择纯文本或工作区执行 | 继续复用两条执行路径，改由每轮启动时确认的目录决定；保留同一任务的对话历史 |
+| [任务仓储](../../../src/core/PeonyAI.Abstractions/Core/Tasks/ITaskRepository.cs)与[任务事件](../../../src/core/PeonyAI.Abstractions/Core/Tasks/ITaskEventStore.cs) | 按任务保存目录和事件；成果读取和变更恢复依赖任务目录 | 分开记录当前选择和每轮目录；历史文件相关操作仍按原目录解析，旧记录继续使用原绑定 |
+| [任务 API](../../../src/webapi/PeonyAI.Api/Controllers/TasksController.cs)与[桌面主页](../../../src/app/desktop/src/views/home-view.tsx) | 目录选择只对草稿开放 | 复用现有目录菜单和网络层；在同一会话中显式选择、切换或清除目录，并在重开会话后保留选择 |
+
+- **生效时机**：允许在回复中选择下一轮目录，不更改、不取消当前执行；目录变更后不沿用草稿中上一目录的附件，也不跨目录沿用批准。切回无目录后，新消息使用纯文本路径，不借用旧目录或默认目录。
+- **实施范围**：Peony Agent 和应用内自定义 Agent。外部 Agent 保持原目录，各适配器的无目录运行与跨目录续接后续单独评估，不自动换用 Peony Agent。定时执行规则不变。
+- **首个验收**：同一任务从无目录切至 A、B 并切回无目录，历史连续，最后一轮没有工作区工具。用 A、B 下不同内容的同名文件验证历史预览和恢复不会指向新目录。
+
+### 后续范围：统一所有 Agent 的目录行为
+
+Owner 明确要求所有 Agent 的目录行为一致，不接受 Codex 等外部 Agent 仍强制选择并锁定目录。范围包括 Peony Agent、应用内自定义 Agent、Codex、Claude Code、GitHub Copilot、Pi Agent 和 Google Antigravity。沿用本节的下一条消息生效、当轮目录固定、历史文件归属不变，以及选择在重开后保留的规则。当前外部 Agent 的限制是待解决差距，不是目标行为。
+
+| 可复用能力 | 扩展方式 |
+| --- | --- |
+| [任务服务](../../../src/core/PeonyAI/Services/TaskService.cs)、[执行协调器](../../../src/core/PeonyAI/Tasks/TaskExecutionCoordinator.cs)与[任务事件](../../../src/core/PeonyAI.Abstractions/Core/Tasks/ITaskEventStore.cs) | 复用选择、并发校验、当轮目录和历史文件归属；目录能力与 Agent 类型、重新生成能力分开判断。 |
+| [统一执行请求](../../../src/core/PeonyAI.Abstractions/Core/Agents/AgentRunRequest.cs)和各外部适配器 | 区分无目录文本轮与有目录执行轮；逐个验证运行时的无工具模式、目录限制和原生会话续接。适配器继续独立，不引入互相引用。 |
+| [任务 API](../../../src/webapi/PeonyAI.Api/Controllers/TasksController.cs)和[桌面主页](../../../src/app/desktop/src/views/home-view.tsx) | 复用现有目录接口、选择菜单、附件清理和错误提示，不新开对话、不自动换 Agent。 |
+
+- **已确认的接续方案**：优先使用运行时支持的安全原生续接；不能原样续接时，在同一 Peony AI 对话内用原始文本历史启动所选 Agent 的新原生会话，并明确提示哪些原生状态未保留。不把旧目录的附件、权限或工具状态带到新目录。已有目录之间的切换已接入共享宿主；无目录未放行。
+- **完成门槛**：五个外部适配器逐个验证无目录、A、B、清除，且无目录时不能访问用户文件或执行命令。不能仅靠隐藏界面入口、改工作目录、只读权限或提示词达到这条要求；未证实隔离能力时记录具体阻塞，不宣称统一完成。验收与变更边界见[会话目录切换简报](conversation-workspace/ai-task-brief.md)。

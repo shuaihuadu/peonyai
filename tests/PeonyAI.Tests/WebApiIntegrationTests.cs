@@ -486,8 +486,10 @@ public sealed class WebApiIntegrationTests
     [DataRow(true)]
     public async Task FolderlessChat_StreamsOriginalTextHistoryWithoutToolsAsync(bool customAgent)
     {
+        // Arrange
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(15));
         Channel<JsonElement> requests = Channel.CreateUnbounded<JsonElement>();
+        TaskCompletionSource releaseWorkspaceTurn = new(TaskCreationOptions.RunContinuationsAsynchronously);
         int turn = 0;
         WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -507,6 +509,10 @@ public sealed class WebApiIntegrationTests
             if (index == 4)
             {
                 await Task.Delay(Timeout.InfiniteTimeSpan, context.RequestAborted).ConfigureAwait(false);
+            }
+            else if (index == 5)
+            {
+                await releaseWorkspaceTurn.Task.WaitAsync(context.RequestAborted).ConfigureAwait(false);
             }
 
             await context.Response.WriteAsync("data: [DONE]\n\n", context.RequestAborted).ConfigureAwait(false);
@@ -545,7 +551,11 @@ public sealed class WebApiIntegrationTests
         using ServiceProvider provider = services.BuildServiceProvider();
         ITaskRepository tasks = provider.GetRequiredService<ITaskRepository>();
         ITaskEventStore events = provider.GetRequiredService<ITaskEventStore>();
+        IFolderRepository folders = provider.GetRequiredService<IFolderRepository>();
+        IFileChangeRepository changes = provider.GetRequiredService<IFileChangeRepository>();
+        FileGuardService fileGuard = new(changes, Path.Combine(this._directory, "checkpoints"), events);
 
+        // Act
         await AssertRequestAsync("First question").ConfigureAwait(false);
         TaskEventRecord original = await WaitForTerminalAsync(0).ConfigureAwait(false);
         using HttpResponseMessage regenerated = await PostWhenIdleAsync($"{route}/replies/{original.Seq}/regenerate", null).ConfigureAwait(false);
@@ -575,6 +585,90 @@ public sealed class WebApiIntegrationTests
         Assert.AreEqual(HttpStatusCode.OK, cancelled.StatusCode);
         TaskEventRecord cancelledEvent = await WaitForTerminalAsync(followUp.Seq, "cancelled").ConfigureAwait(false);
         StringAssert.Contains(cancelledEvent.PayloadJson, "cancelled");
+
+        string firstPath = Directory.CreateDirectory(Path.Combine(this._directory, "first")).FullName;
+        string secondPath = Directory.CreateDirectory(Path.Combine(this._directory, "second")).FullName;
+        FolderInfo first = await folders.UpsertFolderAsync(firstPath, "First", deadline.Token).ConfigureAwait(false);
+        FolderInfo second = await folders.UpsertFolderAsync(secondPath, "Second", deadline.Token).ConfigureAwait(false);
+        const string FileName = "same.txt";
+        await File.WriteAllTextAsync(Path.Combine(firstPath, FileName), "First original", deadline.Token).ConfigureAwait(false);
+        await File.WriteAllTextAsync(Path.Combine(secondPath, FileName), "Second original", deadline.Token).ConfigureAwait(false);
+
+        using HttpResponseMessage selected = await this._client.PutAsJsonAsync($"{route}/workspace", new { folderId = first.Id }, deadline.Token).ConfigureAwait(false);
+        Assert.AreEqual(HttpStatusCode.OK, selected.StatusCode);
+        using HttpResponseMessage firstTurn = await PostWhenIdleAsync($"{route}/messages", "Work in first folder").ConfigureAwait(false);
+        Assert.AreEqual(HttpStatusCode.Accepted, firstTurn.StatusCode);
+        await AssertWorkspaceRequestAsync(firstPath, "Work in first folder").ConfigureAwait(false);
+        using HttpResponseMessage switched = await this._client.PutAsJsonAsync($"{route}/workspace", new { folderId = second.Id }, deadline.Token).ConfigureAwait(false);
+        Assert.AreEqual(HttpStatusCode.OK, switched.StatusCode);
+        TaskRecord? switchedTask = await this._client.GetFromJsonAsync<TaskRecord>(route, serializerOptions, deadline.Token).ConfigureAwait(false);
+        Assert.IsNotNull(switchedTask);
+        Assert.AreEqual(second.Id, switchedTask.WorkspaceFolderId);
+        Assert.AreEqual("running", switchedTask.Status);
+        using HttpResponseMessage stale = await this._client.PostAsJsonAsync($"{route}/messages", new
+        {
+            prompt = "Must not start",
+            contextFiles = new[] { FileName },
+            expectedWorkspace = new { folderId = first.Id },
+        }, deadline.Token).ConfigureAwait(false);
+        Assert.AreEqual(HttpStatusCode.Conflict, stale.StatusCode);
+        JsonElement problem = await stale.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: deadline.Token).ConfigureAwait(false);
+        Assert.AreEqual("task.workspace_changed", problem.GetProperty("code").GetString());
+        using HttpResponseMessage invalid = await this._client.PutAsJsonAsync($"{route}/workspace", new { folderId = Guid.NewGuid() }, deadline.Token).ConfigureAwait(false);
+        Assert.AreEqual(HttpStatusCode.NotFound, invalid.StatusCode);
+        using HttpResponseMessage omitted = await this._client.PutAsJsonAsync($"{route}/workspace", new { }, deadline.Token).ConfigureAwait(false);
+        Assert.AreEqual(HttpStatusCode.BadRequest, omitted.StatusCode);
+        FileChangeRecord firstChange = await SaveArtifactAsync(firstPath, "First updated", "first-result").ConfigureAwait(false);
+        releaseWorkspaceTurn.SetResult();
+        TaskEventRecord firstWorkspaceReply = await WaitForTerminalAsync(cancelledEvent.Seq).ConfigureAwait(false);
+
+        using HttpResponseMessage secondTurn = await PostWhenIdleAsync($"{route}/messages", "Work in second folder").ConfigureAwait(false);
+        Assert.AreEqual(HttpStatusCode.Accepted, secondTurn.StatusCode);
+        await AssertWorkspaceRequestAsync(secondPath, "Work in second folder").ConfigureAwait(false);
+        await WaitForTerminalAsync(firstWorkspaceReply.Seq).ConfigureAwait(false);
+        await SaveArtifactAsync(secondPath, "Second updated", "second-result").ConfigureAwait(false);
+        using HttpResponseMessage cleared = await this._client.PutAsJsonAsync($"{route}/workspace", new { folderId = (Guid?)null }, deadline.Token).ConfigureAwait(false);
+        Assert.AreEqual(HttpStatusCode.OK, cleared.StatusCode);
+        using HttpResponseMessage textAgain = await this._client.PostAsJsonAsync($"{route}/messages", new
+        {
+            prompt = "Back to text",
+            expectedWorkspace = new { folderId = (Guid?)null },
+        }, deadline.Token).ConfigureAwait(false);
+        Assert.AreEqual(HttpStatusCode.Accepted, textAgain.StatusCode);
+        await AssertRequestAsync("First question", "Reply 1", "Follow-up", "Reply 3", "Cancel this turn",
+            "Work in first folder", "Reply 5", "Work in second folder", "Reply 6", "Back to text").ConfigureAwait(false);
+
+        // Assert
+        TaskRecord? clearedTask = await this._client.GetFromJsonAsync<TaskRecord>(route, serializerOptions, deadline.Token).ConfigureAwait(false);
+        Assert.IsNotNull(clearedTask);
+        Assert.IsNull(clearedTask.WorkspaceFolderId);
+        Assert.IsTrue(clearedTask.HasWorkspaceHistory);
+        TaskArtifactContent? preview = await this._client.GetFromJsonAsync<TaskArtifactContent>($"{route}/artifacts/first-result?preview=true", cancellationToken: deadline.Token).ConfigureAwait(false);
+        Assert.AreEqual("First updated", preview?.Text);
+        using HttpResponseMessage restoreFirst = await this._client.PostAsJsonAsync($"{route}/restore", new { changeId = firstChange.Id }, deadline.Token).ConfigureAwait(false);
+        Assert.AreEqual(HttpStatusCode.OK, restoreFirst.StatusCode);
+        Assert.AreEqual("First original", await File.ReadAllTextAsync(Path.Combine(firstPath, FileName), deadline.Token).ConfigureAwait(false));
+        Assert.AreEqual("Second updated", await File.ReadAllTextAsync(Path.Combine(secondPath, FileName), deadline.Token).ConfigureAwait(false));
+        using HttpResponseMessage restoreRemaining = await this._client.PostAsync($"{route}/restore", null, deadline.Token).ConfigureAwait(false);
+        Assert.AreEqual(HttpStatusCode.OK, restoreRemaining.StatusCode);
+        Assert.AreEqual("Second original", await File.ReadAllTextAsync(Path.Combine(secondPath, FileName), deadline.Token).ConfigureAwait(false));
+
+        async Task AssertWorkspaceRequestAsync(string path, string prompt)
+        {
+            JsonElement request = await requests.Reader.ReadAsync(deadline.Token).ConfigureAwait(false);
+            Assert.IsTrue(request.TryGetProperty("tools", out _));
+            StringAssert.Contains(request.GetRawText(), path);
+            StringAssert.Contains(request.GetRawText(), "First question");
+            StringAssert.Contains(request.GetRawText(), prompt);
+        }
+
+        async Task<FileChangeRecord> SaveArtifactAsync(string path, string content, string artifactId)
+        {
+            FileChangeRecord change = await fileGuard.WriteTextFileAsync(task.Id, path, FileName, content, deadline.Token).ConfigureAwait(false);
+            AgentRunEvent artifact = new ArtifactProducedEvent(new ArtifactInfo(artifactId, FileName, FileName, ArtifactType.File));
+            await events.AppendTaskEventAsync(task.Id, nameof(ArtifactProducedEvent), JsonSerializer.Serialize(artifact, JsonDefaults.Web), deadline.Token).ConfigureAwait(false);
+            return change;
+        }
 
         async Task AssertRequestAsync(params string[] expected)
         {

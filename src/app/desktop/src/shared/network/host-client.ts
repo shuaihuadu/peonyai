@@ -149,6 +149,8 @@ export interface FolderInfo {
 export interface TaskRecord {
     id: string;
     folderId: string | null;
+    workspaceFolderId?: string | null;
+    hasWorkspaceHistory?: boolean;
     title: string;
     agentId: string;
     executionMode: ExecutionMode | number;
@@ -438,6 +440,11 @@ export const hostClient = {
     },
     getTask: (taskId: string) =>
         requestJson<TaskRecord>(`/api/tasks/${encodeURIComponent(taskId)}`),
+    setTaskWorkspace: (taskId: string, folderId: string | null) =>
+        requestJson<TaskRecord>(`/api/tasks/${encodeURIComponent(taskId)}/workspace`, {
+            method: "PUT",
+            body: JSON.stringify({ folderId }),
+        }),
     createTask: (payload: {
         folderId: string | null;
         prompt: string;
@@ -452,13 +459,14 @@ export const hostClient = {
     sendTaskMessage: (
         taskId: string,
         prompt: string,
+        folderId: string | null,
         contextFiles?: string[],
     ) =>
         requestJson<TaskRecord>(
             `/api/tasks/${encodeURIComponent(taskId)}/messages`,
             {
                 method: "POST",
-                body: JSON.stringify({ prompt, contextFiles }),
+                body: JSON.stringify({ prompt, expectedWorkspace: { folderId }, contextFiles }),
             },
         ),
     regenerateTaskReply: (taskId: string, replySeq: number) =>

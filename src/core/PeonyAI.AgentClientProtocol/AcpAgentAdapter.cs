@@ -195,7 +195,19 @@ public sealed class AcpAgentAdapter : IAgentAdapter
     /// <returns>命中的选项标识；若无匹配项返回 <see langword="null"/>（表示取消）。</returns>
     public static string? SelectPermissionOption(
         IReadOnlyList<AcpPermissionOption> options,
-        ApprovalAction action)
+        ApprovalAction action) => SelectPermissionOption(options, action, false);
+
+    /// <summary>
+    /// 根据审批结果选择权限选项，不把单次确认扩大为持久授权。
+    /// </summary>
+    /// <param name="options">ACP 服务端提供的权限选项。</param>
+    /// <param name="action">用户或策略决定的审批动作。</param>
+    /// <param name="singleUse">为真时只接受单次允许或单次拒绝。</param>
+    /// <returns>匹配的选项标识；没有匹配项时返回空值并取消。</returns>
+    public static string? SelectPermissionOption(
+        IReadOnlyList<AcpPermissionOption> options,
+        ApprovalAction action,
+        bool singleUse)
     {
         ArgumentNullException.ThrowIfNull(options);
         if (options.Count == 0)
@@ -213,6 +225,11 @@ public sealed class AcpAgentAdapter : IAgentAdapter
 
         foreach (string behavior in preferredBehaviors)
         {
+            if (singleUse && behavior.EndsWith("_always", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
             AcpPermissionOption? matched = options.FirstOrDefault(o =>
                 string.Equals(o.Behavior, behavior, StringComparison.OrdinalIgnoreCase));
             if (matched is not null)
@@ -490,10 +507,13 @@ public sealed class AcpAgentAdapter : IAgentAdapter
             ApprovalDecision decision = await this._approvalPolicy.EvaluateAsync(
                 request.ExecutionMode,
                 approval,
-                req => writer.TryWrite(new ApprovalRequiredEvent(req.ApprovalId, req.Title, req.Description, req.Preview)),
+                req => writer.TryWrite(new ApprovalRequiredEvent(req.ApprovalId, req.Title, req.Description, req.Preview)
+                {
+                    SingleUse = request.RequiresSingleUseApprovals,
+                }),
                 cancellationToken).ConfigureAwait(false);
 
-            string? selectedOptionId = SelectPermissionOption(prompt.Options, decision.Action);
+            string? selectedOptionId = SelectPermissionOption(prompt.Options, decision.Action, request.RequiresSingleUseApprovals);
             object outcome = selectedOptionId is not null
                 ? new { outcome = "selected", optionId = selectedOptionId }
                 : new { outcome = "cancelled" };

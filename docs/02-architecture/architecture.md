@@ -120,6 +120,7 @@ Azure CLI 复用用户已完成的 `az login`，Peony AI 不代登录、不修�
 
 1. **本机可用性探测**：检测 CLI/本地运行时是否已安装，返回版本号或安装提示；未安装时在前端置灰，不影响内置 `Peony Agent` 使用。
 2. **协议桥接与事件映射**：以目标文件夹为工作目录启动或连接运行时，将各自原生协议（如 Codex `app-server` JSON-RPC / `exec --json`、Claude Code `stream-json`、Copilot CLI/SDK、Pi Agent / Antigravity 协议）实时转换为统一的 `AgentRunEvent` 流。
+  原生会话续接要求上一次绑定的目录与本轮一致。切换目录时，宿主不传旧会话标识，仅用已保存的用户文字和原始回复接续；旧目录的附件与原生工具状态不随请求传递。
 3. **会话续跑与进程树回收**：记录外部 `ExternalSessionId` 支持多轮追问；取消、超时或退出时回收整个进程树（`Kill(entireProcessTree: true)`）。
 
 ### 3.4 系统内置 Tools、本机 Skills 与本机 MCP
@@ -154,7 +155,7 @@ Azure CLI 复用用户已完成的 `az login`，Peony AI 不代登录、不修�
 ## 6. 安全边界
 
 1. **本机通信保护**：发布版内嵌宿主仅绑定 `127.0.0.1`，端口由系统在实际绑定时分配；Aspire 开发宿主使用可配置的回环端口。除 `/health` 外所有请求均校验 `X-PeonyAI-Token`。
-2. **目录边界控制**：工作区任务的文件工具强制校验 `Path.GetFullPath` 落在当前任务绑定文件夹内，越界操作必须审批。未绑定文件夹的对话直接使用 Peony 的模型文本流，不注册本机工具、Skills 或 MCP，不启动脚本或外部 Agent 进程，也不借用默认目录。
+2. **目录边界控制**：文件工具按执行开始时确认的文件夹校验 `Path.GetFullPath`，越界操作必须审批。一轮中途改变会话的目录选择，不会更改该轮的工具目录，也不把已有批准带到新目录。无文件夹的消息走 Peony 的模型文本流，不注册本机工具、Skills 或 MCP，不启动脚本或外部 Agent 进程，也不借用默认目录。历史成果与文件恢复按记录归属访问，不使用会话的新选择。
 3. **凭据隔离**：模型 API Key 与外部连接密钥仅经 Electron `safeStorage`（macOS Keychain / Windows DPAPI / Linux libsecret）加密保存，不落明文配置。
 4. **子进程可控**：所有脚本、MCP 进程与外部运行时子进程强制配置超时与取消回收，避免僵尸进程。
 

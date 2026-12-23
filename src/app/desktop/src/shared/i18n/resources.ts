@@ -66,6 +66,8 @@ export interface UiDictionary {
         selectFolder: string;
         noFolder: string;
         agentNeedsFolder: string;
+        workspaceAppliesNext: string;
+        workspaceSessionRestarted: string;
         addFolder: string;
         attachFile: string;
         drawerLabel: string;
@@ -277,6 +279,8 @@ export const resources: Record<AppLocale, UiDictionary> = {
             selectFolder: "选择文件夹",
             noFolder: "不使用文件夹",
             agentNeedsFolder: "请先为这个智能体选择文件夹。",
+            workspaceAppliesNext: "目录选择从下一条消息起生效。",
+            workspaceSessionRestarted: "已用之前的聊天文字接上。旧目录的附件、权限和工具状态未带入。",
             addFolder: "添加本地文件夹",
             attachFile: "引用文件",
             drawerLabel: "成果与文件",
@@ -507,6 +511,8 @@ export const resources: Record<AppLocale, UiDictionary> = {
             selectFolder: "Select folder",
             noFolder: "No folder",
             agentNeedsFolder: "Choose a folder for this agent first.",
+            workspaceAppliesNext: "The folder selection applies to your next message.",
+            workspaceSessionRestarted: "Continued from the chat history. Attachments, permissions, and tool state from the previous folder were not carried over.",
             addFolder: "Add local folder",
             attachFile: "Attach",
             drawerLabel: "Results & Files",

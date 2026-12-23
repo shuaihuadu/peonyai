@@ -11,6 +11,12 @@ public static class PeonyErrors
     /// <summary>获取当前请求需要绑定目录的错误。</summary>
     public static ErrorDescriptor TaskWorkspaceRequired { get; } = new("task.workspace_required", ErrorKind.InvalidRequest);
 
+    /// <summary>获取当前智能体不支持更换工作文件夹的错误。</summary>
+    public static ErrorDescriptor TaskWorkspaceFixed { get; } = new("task.workspace_fixed", ErrorKind.Conflict);
+
+    /// <summary>获取发送时目录选择已变化的错误。</summary>
+    public static ErrorDescriptor TaskWorkspaceChanged { get; } = new("task.workspace_changed", ErrorKind.Conflict);
+
     /// <summary>获取当前回复不可重新生成的错误。</summary>
     public static ErrorDescriptor TaskReplyUnavailable { get; } = new("task.reply_unavailable", ErrorKind.Conflict);
 

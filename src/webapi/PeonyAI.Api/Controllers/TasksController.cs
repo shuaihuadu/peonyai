@@ -64,6 +64,7 @@ public sealed class TasksController(TaskService service) : ControllerBase
     /// <param name="ct">取消令牌。</param>
     /// <returns>已接受的任务或请求错误。</returns>
     [HttpPost("{id:guid}/messages")]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> SendMessageAsync(Guid id, [FromBody] SendTaskMessageRequest request, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.Prompt))
@@ -71,7 +72,26 @@ public sealed class TasksController(TaskService service) : ControllerBase
             return this.ErrorResponse(PeonyErrors.PromptRequired);
         }
 
-        return this.TaskResponse(await service.SendMessageAsync(id, request.Prompt, request.ContextFiles, ct).ConfigureAwait(false));
+        return this.TaskResponse(await service.SendMessageAsync(id, request.Prompt, request.ContextFiles,
+            request.ExpectedWorkspace is not null, request.ExpectedWorkspace?.FolderId, ct).ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// 保存任务下一条消息使用的工作文件夹。
+    /// </summary>
+    /// <param name="id">任务标识。</param>
+    /// <param name="request">明确的目录选择。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>更新后的任务或请求错误。</returns>
+    [HttpPut("{id:guid}/workspace")]
+    [ProducesResponseType<TaskRecord>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> SetWorkspaceAsync(Guid id, [FromBody] SendTaskMessageRequest.WorkspaceSelection request, CancellationToken cancellationToken)
+    {
+        OperationResult<TaskRecord> result = await service.SetWorkspaceAsync(id, request.FolderId, cancellationToken).ConfigureAwait(false);
+        return result.Error is not null ? this.ErrorResponse(result.Error) : result.IsMissing ? this.NotFound() : this.Ok(result.Value);
     }
 
     /// <summary>为当前任务的最新答复生成一个文本备选。</summary>

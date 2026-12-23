@@ -22,6 +22,7 @@ interface ConversationTurn extends Reply {
     questionSeq?: number;
     userMessage?: string;
     preparation?: string;
+    workspaceSessionRestarted?: boolean;
     alternatives: Reply[];
 }
 
@@ -73,6 +74,7 @@ export function readTaskConversation(events: readonly StreamedTaskEvent[]): {
             else entries.push({ key: `text-${seq}`, type: "text", body: delta });
         } else if (eventType === "StepUpdatedEvent") {
             if (payload.stepId === "peony-prepare") turn.preparation = String(payload.summary ?? "");
+            else if (payload.stepId === "workspace-session-restarted") turn.workspaceSessionRestarted = true;
             else entries.push({ key: `step-${seq}`, type: "step", body: String(payload.summary ?? ""), detail: payload.detail ? String(payload.detail) : undefined });
         } else if (eventType === "ApprovalRequiredEvent") {
             entries.push({

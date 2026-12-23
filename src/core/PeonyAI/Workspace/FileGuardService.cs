@@ -7,7 +7,8 @@ namespace PeonyAI;
 /// </summary>
 /// <param name="store">文件变更记录仓储。</param>
 /// <param name="checkpointsRoot">备份快照根目录。</param>
-public sealed class FileGuardService(IFileChangeRepository store, string checkpointsRoot) : IWorkspaceFileGuard
+/// <param name="events">任务事件存储；为空时仅保存传统文件变更记录。</param>
+public sealed class FileGuardService(IFileChangeRepository store, string checkpointsRoot, ITaskEventStore? events = null) : IWorkspaceFileGuard
 {
     /// <summary>
     /// 校验并解析目标相对路径，确保其严格落在绑定的文件夹根目录内，防止路径穿越与符号链接逃逸。
@@ -68,7 +69,7 @@ public sealed class FileGuardService(IFileChangeRepository store, string checkpo
             false,
             DateTimeOffset.UtcNow);
 
-        return await store.RecordFileChangeAsync(record, cancellationToken).ConfigureAwait(false);
+        return await this.RecordChangeAsync(record, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -104,7 +105,23 @@ public sealed class FileGuardService(IFileChangeRepository store, string checkpo
             false,
             DateTimeOffset.UtcNow);
 
-        return await store.RecordFileChangeAsync(record, cancellationToken).ConfigureAwait(false);
+        return await this.RecordChangeAsync(record, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<FileChangeRecord> RecordChangeAsync(FileChangeRecord change, CancellationToken cancellationToken = default)
+    {
+        if (events is not null)
+        {
+            IReadOnlyList<TaskEventRecord> history = await events.ListTaskEventsAsync(change.TaskId, cancellationToken: cancellationToken).ConfigureAwait(false);
+            TaskEventRecord? turn = history.LastOrDefault(static item => item.EventType == "UserMessageEvent");
+            if (turn is not null && TaskService.ReadRunFolderId(turn) is Guid folderId)
+            {
+                string payload = JsonSerializer.Serialize(new { changeId = change.Id, folderId }, JsonDefaults.Web);
+                await events.AppendTaskEventAsync(change.TaskId, TaskService.FileChangeWorkspace, payload, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        return await store.RecordFileChangeAsync(change, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

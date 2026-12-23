@@ -6,7 +6,7 @@ namespace PeonyAI;
 /// 表示存储在本地 SQLite 中的任务主记录。
 /// </summary>
 /// <param name="Id">获取任务唯一标识。</param>
-/// <param name="FolderId">获取绑定的文件夹标识。</param>
+/// <param name="FolderId">获取创建任务时使用的文件夹标识。</param>
 /// <param name="Title">获取任务标题。</param>
 /// <param name="AgentId">获取执行该任务的智能体标识。</param>
 /// <param name="ExecutionMode">获取协作与权限模式。</param>
@@ -23,4 +23,15 @@ public sealed record TaskRecord(
     string Status,
     string? ExternalSessionId,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt)
+{
+    /// <summary>
+    /// 获取下一条消息使用的文件夹标识；为空时不使用文件夹。
+    /// </summary>
+    public Guid? WorkspaceFolderId { get; init; } = FolderId;
+
+    /// <summary>
+    /// 获取会话是否有使用过工作文件夹的记录。
+    /// </summary>
+    public bool HasWorkspaceHistory { get; init; } = FolderId is not null;
+}

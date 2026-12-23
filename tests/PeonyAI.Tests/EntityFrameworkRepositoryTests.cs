@@ -3,6 +3,7 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Threading.Channels;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -1021,6 +1022,108 @@ public sealed class EntityFrameworkRepositoryTests
         StringAssert.Contains(message, nameof(DbUpdateException));
         Assert.DoesNotContain("Test history write failure", message);
         Assert.IsNull(exception);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ExternalConversation_ChangesWorkspaceWithoutReusingOldSessionAsync(bool originalWorkspaceOnly)
+    {
+        // Arrange
+        using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
+        ServiceCollection services = new();
+        services.AddLogging();
+        services.AddPeonyAISqliteStorage(this._databasePath);
+        services.AddPeonyAICoreServices(new HostRuntimeEndpoint("http://localhost", null), Path.Combine(this._directory, "checkpoints"));
+        WorkspaceConversationAgent adapter = new();
+        services.AddSingleton<IAgentAdapter>(adapter);
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        TaskService service = provider.GetRequiredService<TaskService>();
+        IFolderRepository folders = provider.GetRequiredService<IFolderRepository>();
+        FolderInfo first = await folders.UpsertFolderAsync(this._directory, "First", deadline.Token).ConfigureAwait(false);
+        FolderInfo second = await folders.UpsertFolderAsync(Directory.CreateDirectory(Path.Combine(this._directory, "second")).FullName,
+            "Second", deadline.Token).ConfigureAwait(false);
+
+        // Act
+        TaskRecord task;
+        if (originalWorkspaceOnly)
+        {
+            task = await provider.GetRequiredService<ITaskRepository>().CreateTaskAsync(first.Id, "First question", adapter.Descriptor.Id,
+                AgentExecutionMode.AskBeforeEdit, "running", deadline.Token).ConfigureAwait(false);
+            Assert.IsTrue(provider.GetRequiredService<TaskExecutionCoordinator>().StartRun(
+                new(task.Id, first.Path, "First question", AgentExecutionMode.AskBeforeEdit, ContextFiles: ["old-attachment.txt"]), adapter, adapter.Descriptor.Id));
+        }
+        else
+        {
+            OperationResult<TaskRecord> created = await service.CreateAsync(first.Id, "First question", adapter.Descriptor.Id,
+                AgentExecutionMode.AskBeforeEdit, null, null, ["old-attachment.txt"], deadline.Token).ConfigureAwait(false);
+            Assert.IsNotNull(created.Value);
+            task = created.Value;
+        }
+
+        Guid taskId = task.Id;
+        AgentRunRequest firstRun = await WaitForReplyAsync(taskId).ConfigureAwait(false);
+        Assert.IsNotNull((await service.SendMessageAsync(taskId, "Same folder", null, deadline.Token).ConfigureAwait(false)).Value);
+        AgentRunRequest sameRun = await WaitForReplyAsync(taskId).ConfigureAwait(false);
+        Assert.IsNotNull((await service.SetWorkspaceAsync(taskId, second.Id, deadline.Token).ConfigureAwait(false)).Value);
+        OperationResult<TaskRecord> refusedClear = await service.SetWorkspaceAsync(taskId, null, deadline.Token).ConfigureAwait(false);
+        Assert.IsNotNull((await service.SendMessageAsync(taskId, "Second folder", null, deadline.Token).ConfigureAwait(false)).Value);
+        AgentRunRequest secondRun = await WaitForReplyAsync(taskId).ConfigureAwait(false);
+        Assert.IsNotNull((await service.SendMessageAsync(taskId, "Continue in second", null, deadline.Token).ConfigureAwait(false)).Value);
+        AgentRunRequest continued = await WaitForReplyAsync(taskId).ConfigureAwait(false);
+
+        // Assert
+        Assert.IsNull(firstRun.ExternalSessionId);
+        Assert.AreEqual("session-1", sameRun.ExternalSessionId);
+        Assert.AreEqual("Same folder", sameRun.Prompt);
+        Assert.AreEqual(PeonyErrors.TaskWorkspaceRequired, refusedClear.Error);
+        Assert.AreEqual(second.Path, secondRun.FolderPath);
+        Assert.IsNull(secondRun.ExternalSessionId);
+        Assert.IsTrue(secondRun.RequiresSingleUseApprovals);
+        Assert.IsNull(secondRun.ContextFiles);
+        StringAssert.Contains(secondRun.Prompt, "First question");
+        StringAssert.Contains(secondRun.Prompt, "Original reply 1");
+        StringAssert.Contains(secondRun.Prompt, "Second folder");
+        Assert.DoesNotContain("old-attachment.txt", secondRun.Prompt);
+        Assert.AreEqual("session-3", continued.ExternalSessionId);
+        IReadOnlyList<TaskEventRecord> events = await provider.GetRequiredService<ITaskEventStore>()
+            .ListTaskEventsAsync(taskId, cancellationToken: deadline.Token).ConfigureAwait(false);
+        Assert.HasCount(1, events.Where(static record => record.EventType == nameof(StepUpdatedEvent) &&
+            record.PayloadJson.Contains("workspace-session-restarted", StringComparison.Ordinal)).ToArray());
+
+        async Task<AgentRunRequest> WaitForReplyAsync(Guid id, CancellationToken cancellationToken = default)
+        {
+            using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token, cancellationToken);
+            AgentRunRequest request = await adapter.Requests.Reader.ReadAsync(linked.Token).ConfigureAwait(false);
+            TaskRecord? current;
+            while ((current = await service.GetAsync(id, linked.Token).ConfigureAwait(false))?.Status == "running")
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(20), linked.Token).ConfigureAwait(false);
+            }
+
+            Assert.AreEqual("completed", current?.Status);
+            return request;
+        }
+    }
+
+    private sealed class WorkspaceConversationAgent : IAgentAdapter
+    {
+        private int _turn;
+
+        public AgentDescriptor Descriptor { get; } = new("workspace-test", "Workspace test", "", AgentOrigin.External, "#000000", new(true, false, true, false));
+        public Channel<AgentRunRequest> Requests { get; } = Channel.CreateUnbounded<AgentRunRequest>();
+
+        public Task<AgentAvailability> CheckAvailabilityAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new AgentAvailability(true));
+
+        public async IAsyncEnumerable<AgentRunEvent> RunAsync(AgentRunRequest request, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            int turn = Interlocked.Increment(ref this._turn);
+            await this.Requests.Writer.WriteAsync(request, cancellationToken).ConfigureAwait(false);
+            yield return new SessionBoundEvent(request.ExternalSessionId ?? $"session-{turn}");
+            yield return new TextDeltaEvent($"Original reply {turn}");
+            yield return new RunCompletedEvent("Completed");
+        }
     }
 
     private sealed class GatedScheduleAgent(bool fail, bool interrupt = false) : IAgentAdapter

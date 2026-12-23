@@ -43,6 +43,11 @@ public sealed class TaskExecutionCoordinator(
     public bool StartRun(AgentRunRequest request, IAgentAdapter? adapter, string agentId) =>
         this.TryStartRun(request, adapter, agentId, null, default) is not null;
 
+    internal bool StartWorkspaceConversation(AgentRunRequest request, IAgentAdapter? adapter, string agentId, Guid folderId, Guid? originalFolderId = null) =>
+        this.TryStartRun(request.TaskId, request.Prompt, request.ContextFiles, agentId,
+            adapter is null ? null : token => this.PrepareWorkspaceConversationAsync(request, adapter, folderId, originalFolderId, token),
+            null, default, folderId) is not null;
+
     /// <summary>
     /// 执行任务，记录事件并等待最终状态。
     /// </summary>
@@ -77,7 +82,93 @@ public sealed class TaskExecutionCoordinator(
         }, null, default) is not null;
     }
 
-    private async ValueTask<IAsyncEnumerable<AgentRunEvent>> PrepareWorkspaceRunAsync(AgentRunRequest request, IAgentAdapter adapter, CancellationToken cancellationToken)
+    private async ValueTask<IAsyncEnumerable<AgentRunEvent>> PrepareWorkspaceConversationAsync(
+        AgentRunRequest request, IAgentAdapter adapter, Guid folderId, Guid? originalFolderId, CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<TaskEventRecord> records = await events.ListTaskEventsAsync(request.TaskId, cancellationToken: cancellationToken).ConfigureAwait(false);
+        if (adapter is PeonyAgentAdapter peony)
+        {
+            TaskReplyHistory history = TaskReplyHistory.Read(records);
+            history.Conversation.RemoveAt(history.Conversation.Count - 1);
+            request = await this.ResolveRunEnvironmentAsync(request, adapter, cancellationToken).ConfigureAwait(false);
+            return peony.RunWorkspaceAsync(request, history.Conversation, cancellationToken);
+        }
+
+        (string? sessionId, bool changedWorkspace) = ReadWorkspaceSession(records, folderId, originalFolderId);
+        if (!adapter.Descriptor.Capabilities.SupportsSessionResume)
+        {
+            sessionId = null;
+        }
+
+        if (sessionId is null)
+        {
+            TaskReplyHistory history = TaskReplyHistory.Read(records);
+            if (history.Conversation.Count > 1)
+            {
+                string transcript = JsonSerializer.Serialize(history.Conversation.Take(history.Conversation.Count - 1).Select(static message => new
+                {
+                    role = message.Role.Value,
+                    text = message.Text,
+                }), JsonDefaults.Web);
+                request = request with { Prompt = $"Continue the conversation from this text history (JSON):\n{transcript}\n\nCurrent user message:\n{request.Prompt}" };
+                if (changedWorkspace)
+                {
+                    await this.PublishEventAsync(request.TaskId, new StepUpdatedEvent("workspace-session-restarted",
+                        "已用聊天文字接上新目录", "旧目录的附件、权限和工具状态未带入。", true), cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
+
+        request = request with { ExternalSessionId = sessionId, RequiresSingleUseApprovals = true };
+        return await this.PrepareWorkspaceRunAsync(request, adapter, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static (string? SessionId, bool ChangedWorkspace) ReadWorkspaceSession(
+        IReadOnlyList<TaskEventRecord> records, Guid folderId, Guid? originalFolderId)
+    {
+        Guid? previousFolderId = originalFolderId;
+        Guid? boundFolderId = null;
+        string? boundSessionId = null;
+        int currentMessage = records.Count - 1;
+        while (currentMessage >= 0 && records[currentMessage].EventType != "UserMessageEvent")
+        {
+            currentMessage--;
+        }
+
+        for (int index = 0; index < currentMessage; index++)
+        {
+            TaskEventRecord record = records[index];
+            if (record.EventType == "UserMessageEvent")
+            {
+                using JsonDocument payload = JsonDocument.Parse(record.PayloadJson);
+                previousFolderId = payload.RootElement.TryGetProperty("workspaceFolderId", out JsonElement folder) && folder.ValueKind == JsonValueKind.String
+                    ? folder.GetGuid()
+                    : originalFolderId;
+            }
+            else if (record.EventType == nameof(SessionBoundEvent))
+            {
+                using JsonDocument payload = JsonDocument.Parse(record.PayloadJson);
+                if (payload.RootElement.TryGetProperty("externalSessionId", out JsonElement session))
+                {
+                    boundSessionId = session.GetString();
+                    boundFolderId = previousFolderId;
+                }
+            }
+        }
+
+        bool changedWorkspace = folderId != previousFolderId;
+        return (!changedWorkspace && folderId == boundFolderId ? boundSessionId : null, changedWorkspace);
+    }
+
+    private async ValueTask<IAsyncEnumerable<AgentRunEvent>> PrepareWorkspaceRunAsync(
+        AgentRunRequest request, IAgentAdapter adapter, CancellationToken cancellationToken = default)
+    {
+        request = await this.ResolveRunEnvironmentAsync(request, adapter, cancellationToken).ConfigureAwait(false);
+        return adapter.RunAsync(request, cancellationToken);
+    }
+
+    private async ValueTask<AgentRunRequest> ResolveRunEnvironmentAsync(
+        AgentRunRequest request, IAgentAdapter adapter, CancellationToken cancellationToken = default)
     {
         if (environmentResolver is not null)
         {
@@ -89,13 +180,13 @@ public sealed class TaskExecutionCoordinator(
             }
         }
 
-        return adapter.RunAsync(request, cancellationToken);
+        return request;
     }
 
     private Task<(string Status, string? Error)>? TryStartRun(
         Guid taskId, string prompt, IReadOnlyList<string>? contextFiles, string agentId,
         Func<CancellationToken, ValueTask<IAsyncEnumerable<AgentRunEvent>>>? prepareRun,
-        Action<string>? onTextDelta, CancellationToken cancellationToken)
+        Action<string>? onTextDelta, CancellationToken cancellationToken, Guid? workspaceFolderId = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(agentId);
 
@@ -129,7 +220,7 @@ public sealed class TaskExecutionCoordinator(
                 await replaced.Completion.Task.ConfigureAwait(false);
             }
 
-            return await this.ExecuteCoreAsync(taskId, prompt, contextFiles, agentId, prepareRun, run, onTextDelta).ConfigureAwait(false);
+            return await this.ExecuteCoreAsync(taskId, prompt, contextFiles, agentId, prepareRun, run, onTextDelta, workspaceFolderId).ConfigureAwait(false);
         }, CancellationToken.None);
     }
 
@@ -148,7 +239,7 @@ public sealed class TaskExecutionCoordinator(
         try
         {
             IReadOnlyList<TaskEventRecord> newer = await events.ListTaskEventsAsync(taskId, history.LastExecutionSeq, cancellationToken).ConfigureAwait(false);
-            if (newer.Any(item => item.EventType != TaskReplyHistory.FeedbackChanged))
+            if (newer.Any(item => item.EventType != TaskReplyHistory.FeedbackChanged && !TaskService.IsWorkspaceMetadata(item)))
             {
                 return false;
             }
@@ -265,7 +356,7 @@ public sealed class TaskExecutionCoordinator(
 
     private async Task<(string Status, string? Error)> ExecuteCoreAsync(
         Guid taskId, string prompt, IReadOnlyList<string>? contextFiles, string agentId,
-        Func<CancellationToken, ValueTask<IAsyncEnumerable<AgentRunEvent>>>? prepareRun, ActiveRun run, Action<string>? onTextDelta)
+        Func<CancellationToken, ValueTask<IAsyncEnumerable<AgentRunEvent>>>? prepareRun, ActiveRun run, Action<string>? onTextDelta, Guid? workspaceFolderId)
     {
         CancellationToken executionToken = run.Token;
         try
@@ -274,6 +365,7 @@ public sealed class TaskExecutionCoordinator(
             {
                 content = prompt,
                 contextFiles,
+                workspaceFolderId,
             }, JsonDefaults.Web);
             await this.PublishEventAsync(taskId, "UserMessageEvent", userMessage, CancellationToken.None).ConfigureAwait(false);
             if (prepareRun is null)

@@ -29,4 +29,9 @@ public sealed record AgentRunRequest(
 {
     /// <summary>获取一个值，指示当前请求是否可交互确认 MCP 工具调用。</summary>
     public bool CanApproveMcpCalls { get; init; }
+
+    /// <summary>
+    /// 获取一个值，指示外部运行时的审批是否不得保存为持久授权。
+    /// </summary>
+    public bool RequiresSingleUseApprovals { get; init; }
 }

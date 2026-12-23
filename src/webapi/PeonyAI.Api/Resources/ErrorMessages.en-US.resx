@@ -7,6 +7,10 @@
   <data name="task.reply_unavailable.title" xml:space="preserve"><value>Can't regenerate the reply</value></data>
   <data name="task.workspace_required.title" xml:space="preserve"><value>Choose a folder</value></data>
   <data name="task.workspace_required.detail" xml:space="preserve"><value>Without a folder, only Peony and built-in custom agents can chat, without file attachments or automatic actions.</value></data>
+  <data name="task.workspace_fixed.title" xml:space="preserve"><value>Folder cannot be changed</value></data>
+  <data name="task.workspace_fixed.detail" xml:space="preserve"><value>This agent keeps the folder selected when the task was started.</value></data>
+  <data name="task.workspace_changed.title" xml:space="preserve"><value>Folder selection changed</value></data>
+  <data name="task.workspace_changed.detail" xml:space="preserve"><value>Check the selected folder and send your message again.</value></data>
   <data name="task.reply_unavailable.detail" xml:space="preserve"><value>Choose the latest reply in a supported task and wait for any active run to finish.</value></data>
   <data name="task.invalid_reply_feedback.title" xml:space="preserve"><value>Invalid reply feedback</value></data>
   <data name="task.invalid_reply_feedback.detail" xml:space="preserve"><value>Choose like, dislike, or clear the feedback.</value></data>

@@ -13,6 +13,11 @@ namespace PeonyAI;
 /// <param name="events">任务事件存储。</param>
 public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders, IProfileRepository profileRepository, AgentResolver agentResolver, IFileChangeRepository changes, TaskExecutionCoordinator coordinator, IWorkspaceFileGuard fileGuard, ITaskEventStore events)
 {
+    internal const string WorkspaceChanged = "TaskWorkspaceChangedEvent";
+    internal const string FileChangeWorkspace = "FileChangeWorkspaceEvent";
+
+    internal static bool IsWorkspaceMetadata(TaskEventRecord record) => record.EventType is WorkspaceChanged or FileChangeWorkspace;
+
     /// <inheritdoc cref="ITaskRepository.ListTasksAsync" />
     public Task<IReadOnlyList<TaskRecord>> ListAsync(CancellationToken ct) => tasks.ListTasksAsync(ct);
 
@@ -21,7 +26,68 @@ public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders
         tasks.ListTaskPageAsync(pageNumber, pageSize, cancellationToken);
 
     /// <inheritdoc cref="ITaskRepository.GetTaskAsync" />
-    public Task<TaskRecord?> GetAsync(Guid id, CancellationToken ct) => tasks.GetTaskAsync(id, ct);
+    public async Task<TaskRecord?> GetAsync(Guid id, CancellationToken ct)
+    {
+        TaskRecord? task = await tasks.GetTaskAsync(id, ct).ConfigureAwait(false);
+        if (task is null)
+        {
+            return null;
+        }
+
+        IReadOnlyList<TaskEventRecord> history = await events.ListTaskEventsAsync(id, cancellationToken: ct).ConfigureAwait(false);
+        TaskEventRecord? selection = history.LastOrDefault(static item => item.EventType == WorkspaceChanged);
+        return task with
+        {
+            WorkspaceFolderId = selection is null ? task.FolderId : JsonSerializer.Deserialize<Guid?>(selection.PayloadJson),
+            HasWorkspaceHistory = task.HasWorkspaceHistory || history.Any(static item => ReadRunFolderId(item) is not null),
+        };
+    }
+
+    internal static Guid? ReadRunFolderId(TaskEventRecord record)
+    {
+        if (record.EventType != "UserMessageEvent")
+        {
+            return null;
+        }
+
+        using JsonDocument payload = JsonDocument.Parse(record.PayloadJson);
+        return payload.RootElement.TryGetProperty("workspaceFolderId", out JsonElement folder) && folder.ValueKind == JsonValueKind.String
+            ? folder.GetGuid()
+            : null;
+    }
+
+    /// <summary>
+    /// 保存下一条消息的工作文件夹，不改变正在运行的回复。
+    /// </summary>
+    /// <param name="id">任务标识。</param>
+    /// <param name="folderId">明确选择的文件夹标识；为空时不使用文件夹。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>保存后的任务，或任务、目录缺失及不支持的结果。</returns>
+    public async Task<OperationResult<TaskRecord>> SetWorkspaceAsync(Guid id, Guid? folderId, CancellationToken cancellationToken = default)
+    {
+        TaskRecord? task = await this.GetAsync(id, cancellationToken).ConfigureAwait(false);
+        if (task is null)
+        {
+            return new(null, IsMissing: true);
+        }
+
+        if (folderId is null)
+        {
+            (IAgentAdapter? adapter, _, _) = await agentResolver.ResolveAsync(task.AgentId, cancellationToken).ConfigureAwait(false);
+            if (adapter is not PeonyAgentAdapter)
+            {
+                return new(null, PeonyErrors.TaskWorkspaceRequired);
+            }
+        }
+
+        if (folderId is Guid requestedFolder && await folders.GetFolderAsync(requestedFolder, cancellationToken).ConfigureAwait(false) is null)
+        {
+            return new(null, PeonyErrors.FolderNotFound, true);
+        }
+
+        await coordinator.PublishEventAsync(id, WorkspaceChanged, JsonSerializer.Serialize(folderId), cancellationToken).ConfigureAwait(false);
+        return new(task with { WorkspaceFolderId = folderId });
+    }
 
     /// <summary>
     /// 创建任务并在后台启动执行。
@@ -77,7 +143,7 @@ public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders
         {
             CanApproveMcpCalls = true,
         };
-        coordinator.StartRun(runRequest, adapter, selectedAgentId);
+        coordinator.StartWorkspaceConversation(runRequest, adapter, selectedAgentId, folder.Id);
         return new(task);
     }
 
@@ -87,18 +153,37 @@ public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders
     /// <param name="contextFiles">上下文文件。</param>
     /// <param name="ct">取消令牌。</param>
     /// <returns>任务或缺失资源信息。</returns>
-    public async Task<OperationResult<TaskRecord>> SendMessageAsync(Guid id, string prompt, IReadOnlyList<string>? contextFiles, CancellationToken ct)
+    public Task<OperationResult<TaskRecord>> SendMessageAsync(Guid id, string prompt, IReadOnlyList<string>? contextFiles, CancellationToken ct) =>
+        this.SendMessageAsync(id, prompt, contextFiles, false, null, ct);
+
+    /// <summary>
+    /// 仅在目录仍与发送方选择一致时，继续任务会话。
+    /// </summary>
+    /// <param name="id">任务标识。</param>
+    /// <param name="prompt">新需求。</param>
+    /// <param name="contextFiles">上下文文件。</param>
+    /// <param name="checkWorkspace">发送方是否明确指定了期望目录。</param>
+    /// <param name="expectedFolderId">发送方的目录选择；为空时表示不使用目录。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>任务或目录冲突、缺失等错误。</returns>
+    public async Task<OperationResult<TaskRecord>> SendMessageAsync(Guid id, string prompt, IReadOnlyList<string>? contextFiles,
+        bool checkWorkspace, Guid? expectedFolderId, CancellationToken cancellationToken = default)
     {
-        TaskRecord? task = await tasks.GetTaskAsync(id, ct).ConfigureAwait(false);
+        TaskRecord? task = await this.GetAsync(id, cancellationToken).ConfigureAwait(false);
         if (task is null)
         {
             return new(null, IsMissing: true);
         }
 
-        if (task.FolderId is not Guid folderId)
+        if (checkWorkspace && task.WorkspaceFolderId != expectedFolderId)
         {
-            (IAgentAdapter? textAdapter, string? providerId, string? textModelId) = await agentResolver.ResolveAsync(task.AgentId, ct).ConfigureAwait(false);
-            if (textAdapter is not PeonyAgentAdapter peony || !SupportsTextChat(task.ExecutionMode, contextFiles))
+            return new(null, PeonyErrors.TaskWorkspaceChanged);
+        }
+
+        if (task.WorkspaceFolderId is not Guid folderId)
+        {
+            (IAgentAdapter? textAdapter, string? providerId, string? textModelId) = await agentResolver.ResolveAsync(task.AgentId, cancellationToken).ConfigureAwait(false);
+            if (textAdapter is not PeonyAgentAdapter peony || !SupportsTextChat(AgentExecutionMode.PlanOnly, contextFiles))
             {
                 return new(null, PeonyErrors.TaskWorkspaceRequired);
             }
@@ -108,21 +193,21 @@ public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders
                 : new(null, PeonyErrors.TaskReplyUnavailable);
         }
 
-        FolderInfo? folder = await folders.GetFolderAsync(folderId, ct).ConfigureAwait(false);
+        FolderInfo? folder = await folders.GetFolderAsync(folderId, cancellationToken).ConfigureAwait(false);
         if (folder is null)
         {
             return new(null, PeonyErrors.FolderNotFound, true);
         }
 
-        (IAgentAdapter? adapter, string? defaultProviderId, string? defaultModelId) = await agentResolver.ResolveAsync(task.AgentId, ct).ConfigureAwait(false);
+        (IAgentAdapter? adapter, string? defaultProviderId, string? defaultModelId) = await agentResolver.ResolveAsync(task.AgentId, cancellationToken).ConfigureAwait(false);
         AgentRunRequest runRequest = new(task.Id, folder.Path, prompt, task.ExecutionMode,
             ModelProviderId: defaultProviderId, ModelId: defaultModelId,
-            ExternalSessionId: task.ExternalSessionId, ContextFiles: contextFiles)
+            ContextFiles: contextFiles)
         {
             CanApproveMcpCalls = true,
         };
-        return coordinator.StartRun(runRequest, adapter, task.AgentId)
-            ? new(task)
+        return coordinator.StartWorkspaceConversation(runRequest, adapter, task.AgentId, folder.Id, task.FolderId)
+            ? new(task with { HasWorkspaceHistory = true })
             : new(null, PeonyErrors.TaskReplyUnavailable);
     }
 
@@ -234,9 +319,32 @@ public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders
     /// </remarks>
     public async Task<TaskArtifactContent?> GetArtifactContentAsync(Guid id, string artifactId, bool preview, CancellationToken ct)
     {
-        ArtifactInfo? artifact = (await this.ListArtifactsAsync(id, ct).ConfigureAwait(false))?.LastOrDefault(item => item.Id == artifactId);
-        TaskRecord? task = artifact is null ? null : await tasks.GetTaskAsync(id, ct).ConfigureAwait(false);
-        FolderInfo? folder = task?.FolderId is Guid folderId ? await folders.GetFolderAsync(folderId, ct).ConfigureAwait(false) : null;
+        TaskRecord? task = await tasks.GetTaskAsync(id, ct).ConfigureAwait(false);
+        if (task is null)
+        {
+            return null;
+        }
+
+        IReadOnlyList<TaskEventRecord> history = await events.ListTaskEventsAsync(id, cancellationToken: ct).ConfigureAwait(false);
+        Guid? runFolderId = task.FolderId;
+        Guid? artifactFolderId = null;
+        ArtifactInfo? artifact = null;
+        foreach (TaskEventRecord record in history)
+        {
+            if (record.EventType == "UserMessageEvent")
+            {
+                runFolderId = ReadRunFolderId(record) ?? task.FolderId;
+            }
+            else if (record.EventType == nameof(ArtifactProducedEvent)
+                && JsonSerializer.Deserialize<AgentRunEvent>(record.PayloadJson, JsonDefaults.Web) is ArtifactProducedEvent produced
+                && produced.Artifact.Id == artifactId)
+            {
+                artifact = produced.Artifact;
+                artifactFolderId = runFolderId;
+            }
+        }
+
+        FolderInfo? folder = artifactFolderId is Guid folderId ? await folders.GetFolderAsync(folderId, ct).ConfigureAwait(false) : null;
         if (artifact is null || folder is null)
         {
             return null;
@@ -320,18 +428,51 @@ public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders
             return new(0, IsMissing: true);
         }
 
-        if (task.FolderId is not Guid folderId)
+        IReadOnlyList<TaskEventRecord> history = await events.ListTaskEventsAsync(id, cancellationToken: ct).ConfigureAwait(false);
+        if (task.FolderId is null && !history.Any(static item => ReadRunFolderId(item) is not null))
         {
             return new(0, PeonyErrors.TaskWorkspaceRequired);
         }
 
-        FolderInfo? folder = await folders.GetFolderAsync(folderId, ct).ConfigureAwait(false);
-        if (folder is null)
+        Dictionary<Guid, Guid> owners = [];
+        foreach (TaskEventRecord item in history.Where(static item => item.EventType == FileChangeWorkspace))
         {
-            return new(0, PeonyErrors.FolderNotFound, true);
+            using JsonDocument payload = JsonDocument.Parse(item.PayloadJson);
+            owners.Add(payload.RootElement.GetProperty("changeId").GetGuid(), payload.RootElement.GetProperty("folderId").GetGuid());
         }
 
-        return new(await fileGuard.RestoreAsync(id, folder.Path, changeId, ct).ConfigureAwait(false));
+        IReadOnlyList<FileChangeRecord> records = await changes.ListFileChangesAsync(id, ct).ConfigureAwait(false);
+        List<(Guid ChangeId, Guid FolderId)> targets = [];
+        foreach (FileChangeRecord record in records.Reverse().Where(record => !record.Restored && (changeId is null || record.Id == changeId)))
+        {
+            Guid? owner = owners.TryGetValue(record.Id, out Guid folderId) ? folderId : task.FolderId;
+            if (owner is not Guid targetFolderId)
+            {
+                return new(0, PeonyErrors.FolderNotFound, true);
+            }
+
+            targets.Add((record.Id, targetFolderId));
+        }
+
+        Dictionary<Guid, string> roots = [];
+        foreach (Guid folderId in targets.Select(static target => target.FolderId).Distinct())
+        {
+            FolderInfo? folder = await folders.GetFolderAsync(folderId, ct).ConfigureAwait(false);
+            if (folder is null)
+            {
+                return new(0, PeonyErrors.FolderNotFound, true);
+            }
+
+            roots.Add(folderId, folder.Path);
+        }
+
+        int restored = 0;
+        foreach ((Guid targetId, Guid folderId) in targets)
+        {
+            restored += await fileGuard.RestoreAsync(id, roots[folderId], targetId, ct).ConfigureAwait(false);
+        }
+
+        return new(restored);
     }
 
     internal sealed class TaskReplyHistory
@@ -352,7 +493,7 @@ public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders
             long? regeneratedQuestion = null;
             foreach (TaskEventRecord record in events)
             {
-                if (record.EventType == FeedbackChanged)
+                if (record.EventType == FeedbackChanged || IsWorkspaceMetadata(record))
                 {
                     continue;
                 }

@@ -94,7 +94,7 @@ test("Agent composer preserves raw input and renders sent Markdown", async () =>
     }
 });
 
-test("folderless chat starts without a folder and never adopts the workspace default", async () => {
+test("folderless chat switches folders in place without adopting the workspace default", async () => {
     const directory = await mkdtemp(join(tmpdir(), "peonyai-folderless-"));
     const environment = Object.fromEntries(Object.entries(process.env).filter(([key, value]) =>
         value !== undefined && !["ELECTRON_RUN_AS_NODE", "ELECTRON_RENDERER_URL"].includes(key),
@@ -114,11 +114,13 @@ test("folderless chat starts without a folder and never adopts the workspace def
         };
         const workspaceTask = { ...chat, id: "workspace-task", title: "Workspace question", folderId: "folder", agentId: "codex" };
         const folder = { id: "folder", name: "Workspace", path: directory };
+        const secondFolder = { id: "second", name: "Second workspace", path: join(directory, "second") };
         const adapters = [
             { descriptor: { id: "peony", displayName: "Peony", description: "Peony", accentColor: "green" }, availability: { isAvailable: true } },
             { descriptor: { id: "codex", displayName: "Codex", description: "Codex", accentColor: "blue" }, availability: { isAvailable: true } },
         ];
         const created: [string | null, string][] = [];
+        const selections: (string | null)[] = [];
         const workspaceCalls: string[] = [];
         const frames = [
             'id: 1\nevent: UserMessageEvent\ndata: {"content":"First question"}\n\n',
@@ -126,13 +128,25 @@ test("folderless chat starts without a folder and never adopts the workspace def
             'id: 3\nevent: RunCompletedEvent\ndata: {}\n\n',
         ];
         let hasFolder = false;
+        let currentFolderId: string | null = null;
+        let externalFolderId = folder.id;
+        const externalFrames = [
+            'id: 1\nevent: UserMessageEvent\ndata: {"content":"Workspace question"}\n\n',
+            'id: 2\nevent: TextDeltaEvent\ndata: {"delta":"Original Codex reply"}\n\n',
+            'id: 3\nevent: RunCompletedEvent\ndata: {}\n\n',
+        ];
+        let rejectSelection = false;
+        let changeFolderBeforeSend = false;
+        let hasWorkspaceHistory = false;
+        const currentChat = () => ({ ...chat, workspaceFolderId: currentFolderId, hasWorkspaceHistory });
         await page.route(`${hostUrl}/**`, async (route) => {
             const request = route.request();
             const { pathname, searchParams } = new URL(request.url());
             const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "X-PeonyAI-Token, Content-Type" };
-            if (pathname === "/api/tasks/chat/events") {
+            if (pathname === "/api/tasks/chat/events" || pathname === "/api/tasks/workspace-task/events") {
                 const cursor = Number(searchParams.get("afterSeq"));
-                await route.fulfill({ headers, contentType: "text/event-stream", body: frames.slice(cursor).join("") });
+                const stream = pathname.includes("workspace-task") ? externalFrames : frames;
+                await route.fulfill({ headers, contentType: "text/event-stream", body: stream.slice(cursor).join("") });
                 return;
             }
             if (/\/(artifacts|changes|files)$/.test(pathname)) workspaceCalls.push(pathname);
@@ -140,18 +154,54 @@ test("folderless chat starts without a folder and never adopts the workspace def
             if (pathname === "/api/tasks" && request.method() === "POST") {
                 const body = request.postDataJSON() as { folderId: string | null; agentId: string };
                 created.push([body.folderId, body.agentId]);
-                json = body.folderId === null ? chat : workspaceTask;
+                json = body.folderId === null ? currentChat() : workspaceTask;
+            } else if (pathname === "/api/tasks/chat/workspace" && request.method() === "PUT") {
+                if (rejectSelection) {
+                    await route.fulfill({ headers, status: 404, body: "Folder unavailable" });
+                    return;
+                }
+                const { folderId } = request.postDataJSON() as { folderId: string | null };
+                currentFolderId = folderId;
+                selections.push(folderId);
+                json = currentChat();
             } else if (pathname === "/api/tasks/chat/messages") {
-                expect(request.postDataJSON()).toEqual({ prompt: "Follow-up" });
-                frames.push('id: 4\nevent: UserMessageEvent\ndata: {"content":"Follow-up"}\n\n',
-                    'id: 5\nevent: TextDeltaEvent\ndata: {"delta":"Follow-up reply"}\n\n',
-                    'id: 6\nevent: RunCompletedEvent\ndata: {}\n\n');
-                json = chat;
+                const { prompt: message, expectedWorkspace } = request.postDataJSON() as {
+                    prompt: string;
+                    expectedWorkspace: { folderId: string | null };
+                };
+                expect(expectedWorkspace).toEqual({ folderId: currentFolderId });
+                if (changeFolderBeforeSend) {
+                    changeFolderBeforeSend = false;
+                    currentFolderId = folder.id;
+                    await route.fulfill({ headers, status: 409, contentType: "application/problem+json",
+                        json: { code: "task.workspace_changed", detail: "Check the selected folder and send again." } });
+                    return;
+                }
+                expect(currentFolderId).toBe(message === "Workspace follow-up" ? secondFolder.id : null);
+                hasWorkspaceHistory ||= currentFolderId !== null;
+                const seq = frames.length;
+                frames.push(`id: ${seq + 1}\nevent: UserMessageEvent\ndata: ${JSON.stringify({ content: message })}\n\n`,
+                    `id: ${seq + 2}\nevent: TextDeltaEvent\ndata: ${JSON.stringify({ delta: `${message} reply` })}\n\n`,
+                    `id: ${seq + 3}\nevent: RunCompletedEvent\ndata: {}\n\n`);
+                json = currentChat();
+            } else if (pathname === "/api/tasks/workspace-task/workspace" && request.method() === "PUT") {
+                externalFolderId = (request.postDataJSON() as { folderId: string }).folderId;
+                json = { ...workspaceTask, workspaceFolderId: externalFolderId };
+            } else if (pathname === "/api/tasks/workspace-task/messages") {
+                expect(request.postDataJSON()).toMatchObject({ expectedWorkspace: { folderId: secondFolder.id } });
+                expect(externalFolderId).toBe(secondFolder.id);
+                externalFrames.push(
+                    'id: 4\nevent: UserMessageEvent\ndata: {"content":"Work in the other folder"}\n\n',
+                    'id: 5\nevent: StepUpdatedEvent\ndata: {"stepId":"workspace-session-restarted"}\n\n',
+                    'id: 6\nevent: TextDeltaEvent\ndata: {"delta":"Codex continued"}\n\n',
+                    'id: 7\nevent: RunCompletedEvent\ndata: {}\n\n',
+                );
+                json = { ...workspaceTask, workspaceFolderId: externalFolderId };
             } else if (pathname === "/api/tasks/page") {
                 json = { items: created.length ? [chat] : [], pageNumber: 1, totalPages: created.length ? 1 : 0 };
-            } else if (pathname === "/api/tasks/chat") json = chat;
-            else if (pathname === "/api/tasks/workspace-task") json = workspaceTask;
-            else if (pathname === "/api/folders") json = hasFolder ? [folder] : [];
+            } else if (pathname === "/api/tasks/chat") json = currentChat();
+            else if (pathname === "/api/tasks/workspace-task") json = { ...workspaceTask, workspaceFolderId: externalFolderId };
+            else if (pathname === "/api/folders") json = hasFolder ? [folder, secondFolder] : [];
             else if (pathname === "/api/settings/workspace" && hasFolder) json = { defaultFolderId: folder.id };
             else if (pathname === "/api/agents") json = { adapters, userDefinedAgents: [] };
             else if (pathname === "/health") json = { status: "ok" };
@@ -175,13 +225,53 @@ test("folderless chat starts without a folder and never adopts the workspace def
         await page.reload();
         await expect(folderButton).toBeEnabled();
         await page.locator(".task-row").filter({ hasText: chat.title }).click();
-        await expect(folderButton).toBeDisabled();
+        await expect(folderButton).toBeEnabled();
         await expect(attachment).toBeHidden();
         await expect(drawer).toBeHidden();
         await prompt.fill("Follow-up");
         await prompt.press("Enter");
         await expect(page.getByText("Follow-up reply", { exact: true })).toBeVisible();
         expect(workspaceCalls).toEqual([]);
+
+        await folderButton.click();
+        await composer.getByRole("button", { name: /^Workspace/ }).click();
+        const workspaceButton = composer.getByRole("button", { name: "Workspace", exact: true });
+        await expect(workspaceButton).toBeEnabled();
+        await expect(attachment).toBeVisible();
+        await expect(page.locator(".toast")).toHaveText("目录选择从下一条消息起生效。");
+        await workspaceButton.click();
+        await composer.getByRole("button", { name: /^Second workspace/ }).click();
+        await expect(composer.getByRole("button", { name: "Second workspace", exact: true })).toBeEnabled();
+        await page.reload();
+        await page.locator(".task-row").filter({ hasText: chat.title }).click();
+        const secondButton = composer.getByRole("button", { name: "Second workspace", exact: true });
+        await expect(secondButton).toBeEnabled();
+        changeFolderBeforeSend = true;
+        await prompt.fill("Workspace follow-up");
+        await prompt.press("Enter");
+        await expect(page.locator(".toast")).toHaveText("Check the selected folder and send again.");
+        await expect(prompt).toHaveValue("Workspace follow-up");
+        await workspaceButton.click();
+        await composer.getByRole("button", { name: /^Second workspace/ }).click();
+        await expect(secondButton).toBeEnabled();
+        await prompt.press("Enter");
+        await expect(page.getByText("Workspace follow-up reply", { exact: true })).toBeVisible();
+        rejectSelection = true;
+        await secondButton.click();
+        await composer.getByRole("button", { name: /^Workspace/ }).click();
+        await expect(page.locator(".toast")).toHaveText("Folder unavailable");
+        await expect(secondButton).toBeEnabled();
+        rejectSelection = false;
+        await secondButton.click();
+        await folderButton.click();
+        await expect(folderButton).toBeEnabled();
+        await expect(attachment).toBeHidden();
+        await expect(drawer).toBeVisible();
+        await prompt.fill("Text again");
+        await prompt.press("Enter");
+        await expect(page.getByText("Text again reply", { exact: true })).toBeVisible();
+        await expect(page.getByText("First reply", { exact: true })).toBeVisible();
+        expect(selections).toEqual([folder.id, secondFolder.id, secondFolder.id, null]);
 
         await page.getByRole("button", { name: "新建任务", exact: true }).click();
         await composer.getByRole("button", { name: "Peony", exact: true }).click();
@@ -196,6 +286,15 @@ test("folderless chat starts without a folder and never adopts the workspace def
         await expect(attachment).toBeVisible();
         await prompt.press("Enter");
         await expect(drawer).toBeVisible();
+        await workspaceButton.click();
+        await expect(folderButton).toBeHidden();
+        await composer.getByRole("button", { name: /^Second workspace/ }).click();
+        await expect(secondButton).toBeEnabled();
+        await prompt.fill("Work in the other folder");
+        await prompt.press("Enter");
+        await expect(page.getByText("Codex continued", { exact: true })).toBeVisible();
+        await expect(page.getByText("Original Codex reply", { exact: true })).toBeVisible();
+        await expect(page.getByText("已用之前的聊天文字接上。旧目录的附件、权限和工具状态未带入。", { exact: true })).toBeVisible();
         expect(created).toEqual([[null, "peony-agent"], ["folder", "codex"]]);
         await page.getByRole("button", { name: "新建任务", exact: true }).click();
         await expect(folderButton).toBeEnabled();
@@ -321,18 +420,28 @@ test("reply actions preserve the question and restore independent feedback after
             const [width, height] = window.getMinimumSize();
             window.setSize(width, height);
         });
+        await page.mouse.move(0, 0);
         for (const theme of ["light", "dark"]) {
             await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+            const { stroke, fill } = await page.locator("html").evaluate((root) => {
+                const colorSample = document.createElement("span");
+                colorSample.style.color = "var(--accent)";
+                colorSample.style.backgroundColor = "var(--accent-soft)";
+                root.append(colorSample);
+                const { color, backgroundColor } = getComputedStyle(colorSample);
+                colorSample.remove();
+                return { stroke: color, fill: backgroundColor };
+            });
+            for (const button of [originalLike, alternateDislike]) {
+                await expect(button).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+                const icon = button.locator("svg");
+                await expect(icon).toHaveCSS("fill", fill);
+                await expect(icon.locator("path").last()).toHaveCSS("stroke", stroke);
+            }
+            await expect(alternate.getByRole("button", { name: "Like", exact: true }).locator("svg")).toHaveCSS("fill", "none");
             expect(await alternateDislike.evaluate((button) => {
                 const bounds = button.getBoundingClientRect();
-                const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
-                const selectedColor = getComputedStyle(button).color;
-                const colorSample = document.createElement("span");
-                colorSample.style.color = accent;
-                button.append(colorSample);
-                const matches = selectedColor === getComputedStyle(colorSample).color;
-                colorSample.remove();
-                return matches && bounds.left >= 0 && bounds.right <= innerWidth;
+                return bounds.left >= 0 && bounds.right <= innerWidth;
             })).toBe(true);
             await page.getByRole("button", { name: "Toggle theme" }).click();
         }

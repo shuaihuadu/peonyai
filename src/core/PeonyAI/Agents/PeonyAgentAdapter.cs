@@ -51,8 +51,11 @@ public sealed class PeonyAgentAdapter(
     }
 
     /// <inheritdoc />
-    public async IAsyncEnumerable<AgentRunEvent> RunAsync(
-        AgentRunRequest request,
+    public IAsyncEnumerable<AgentRunEvent> RunAsync(AgentRunRequest request, CancellationToken cancellationToken = default) =>
+        this.RunWorkspaceAsync(request, [], cancellationToken);
+
+    internal async IAsyncEnumerable<AgentRunEvent> RunWorkspaceAsync(
+        AgentRunRequest request, IReadOnlyList<ChatMessage> conversation,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -114,7 +117,8 @@ public sealed class PeonyAgentAdapter(
                         DisableAgentModeProvider = true,
                         DisableAgentSkillsProvider = true,
                     });
-                    await foreach (AgentResponseUpdate update in mafAgent.RunStreamingAsync(userPrompt, cancellationToken: runToken).ConfigureAwait(false))
+                    IEnumerable<ChatMessage> messages = conversation.Append(new ChatMessage(ChatRole.User, userPrompt));
+                    await foreach (AgentResponseUpdate update in mafAgent.RunStreamingAsync(messages, cancellationToken: runToken).ConfigureAwait(false))
                     {
                         if (!string.IsNullOrEmpty(update.Text))
                         {
