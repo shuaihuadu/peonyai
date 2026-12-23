@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 120 120" role="img" aria-labelledby="a06-title">
+<title id="a06-title">光点巡游</title>
+<style>
+@keyframes a06-play{0%{offset-distance:0%;opacity:0}10%,90%{opacity:1}100%{offset-distance:100%;opacity:0}}
+#a06-art .motion{animation:a06-play calc(3s * var(--pace,1)) cubic-bezier(.4,0,.2,1) 1 both;transform-origin:0px 0px}
+#a06-art .motion{offset-path:path('M-27 38V-36H9A24 24 0 0 1 9 12H-10V-19H9A7 7 0 0 1 9 -5H5');offset-rotate:0deg;fill:#eee9ff;stroke:none}
+#a06-still{display:none}
+@media(prefers-reduced-motion:reduce){#a06-art{display:none}#a06-art .motion{animation:none}#a06-still{display:inline}}
+</style>
+<defs><path id="a06-shape" d="M-27 38V-36H9A24 24 0 0 1 9 12H-10V-19H9A7 7 0 0 1 9 -5H5" pathLength="1"/></defs>
+<g fill="none" stroke="currentColor" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><g id="a06-art"><use href="#a06-shape" /><g class="motion" style="animation-delay:calc(0s * var(--pace,1))"><circle r="4"/></g></g><g id="a06-still"><use href="#a06-shape" /></g></g>
+</svg>
