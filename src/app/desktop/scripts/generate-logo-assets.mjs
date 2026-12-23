@@ -4,7 +4,7 @@ import { chromium } from "@playwright/test";
 
 const DESKTOP = new URL("../", import.meta.url);
 const PROTOTYPES = new URL("../../../../prototypes/logo/", import.meta.url);
-const ANIMATIONS = new URL("src/views/logo-animations/", DESKTOP);
+const ANIMATIONS = new URL("src/components/ui/logo-animations/", DESKTOP);
 const source = await readFile(new URL("app-logo.svg", PROTOTYPES), "utf8");
 const logo = source.replace("P · 单曲", "Peony AI");
 

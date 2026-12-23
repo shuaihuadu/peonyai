@@ -1,6 +1,7 @@
 import { useState, type FocusEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Temporal } from "@js-temporal/polyfill";
+import { Loading } from "../components/ui/loading";
 import { resources } from "../shared/i18n/resources";
 import { viewCopy } from "../shared/i18n/view-copy";
 import { hostClient, HostRequestError, type ScheduleDefinition, type ScheduleTrigger, type ScheduleWeekday } from "../shared/network/host-client";
@@ -271,7 +272,7 @@ export function SchedulesView() {
                 </div>
               </div>
               {runsQuery.isPending ? (
-                <div className="empty-drawer" role="status">{t.schedules.runListLoading}</div>
+                <Loading label={t.schedules.runListLoading} />
               ) : runsQuery.isError && runs.length === 0 ? (
                 <div className="empty-drawer" role="alert">{t.schedules.runListFailed}</div>
               ) : runs.length === 0 ? (

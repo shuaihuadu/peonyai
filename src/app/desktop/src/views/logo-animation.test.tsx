@@ -10,12 +10,13 @@ describe("LogoAnimation", () => {
         vi.spyOn(Math, "random").mockReturnValue((index + 0.5) / 10);
         const markup = renderToStaticMarkup(<LogoAnimation />);
         expect(markup).toContain(`data-logo-animation="${String(index + 1).padStart(2, "0")}"`);
-        expect(markup).toContain(`id="a${String(index + 1).padStart(2, "0")}-shape"`);
+        expect(markup).toContain('data-logo-playback="shuffle"');
+        expect(markup).toContain('width:96px;height:96px');
         expect(markup).toContain('aria-hidden="true"');
     });
 
     it("ships ten finite three-second animations with the same static P", () => {
-        const directory = new URL("./logo-animations/", import.meta.url);
+        const directory = new URL("../components/ui/logo-animations/", import.meta.url);
         const files = readdirSync(directory).sort();
         expect(files).toEqual(Array.from({ length: 10 }, (_, index) => `${String(index + 1).padStart(2, "0")}.svg`));
         const logo = readFileSync(new URL("../../public/logo.svg", import.meta.url), "utf8");

@@ -5,6 +5,225 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { TaskRecord } from "../src/shared/network/host-client";
 
+test("shared Loading repeats one effect and follows real pending states", async () => {
+    test.setTimeout(60000);
+    const directory = await mkdtemp(join(tmpdir(), "peonyai-loading-"));
+    const environment = Object.fromEntries(Object.entries(process.env).filter(([key, value]) =>
+        value !== undefined && !["ELECTRON_RUN_AS_NODE", "ELECTRON_RENDERER_URL"].includes(key),
+    )) as Record<string, string>;
+    const hostUrl = "https://peonyai-loading.example";
+    const gates = new Map<string, Promise<void>>();
+    const releases: Array<() => void> = [];
+    const hold = (path: string): (() => void) => {
+        let release!: () => void;
+        gates.set(path, new Promise<void>((resolve) => { release = resolve; }));
+        releases.push(release);
+        return () => { gates.delete(path); release(); };
+    };
+    let application: Awaited<ReturnType<typeof _electron.launch>> | undefined;
+    try {
+        application = await _electron.launch({
+            args: [fileURLToPath(new URL("../out/main/index.js", import.meta.url))],
+            env: { ...environment, PEONYAI_HOST_URL: hostUrl, PEONYAI_HOST_TOKEN: "test-token", PEONYAI_DESKTOP_DATA_DIR: directory },
+        });
+        const page = await application.firstWindow();
+        page.setDefaultTimeout(5000);
+        const pageErrors: string[] = [];
+        page.on("pageerror", (error) => pageErrors.push(error.message));
+        await page.addInitScript(() => { Math.random = () => Number(localStorage.getItem("loading-test-effect") ?? "0"); });
+        await page.emulateMedia({ reducedMotion: "no-preference" });
+        const timestamp = new Date().toISOString();
+        const task: TaskRecord = {
+            id: "loading-task", title: "Loading fixture task", folderId: "folder", agentId: "peony", status: "completed",
+            executionMode: "PlanOnly", externalSessionId: null, createdAt: timestamp, updatedAt: timestamp,
+        };
+        const tasksPath = "/api/tasks/page";
+        const artifactsPath = `/api/tasks/${task.id}/artifacts`;
+        const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "X-PeonyAI-Token, Content-Type" };
+        let taskItems: TaskRecord[] = [];
+        let artifacts = [
+            { id: "report", label: "Ready report", relativePath: "report.md" },
+            { id: "failed", label: "Failed report", relativePath: "failed.md" },
+            { id: "cancelled", label: "Cancelled report", relativePath: "cancelled.md" },
+        ];
+        await page.route(`${hostUrl}/**`, async (route) => {
+            const { pathname } = new URL(route.request().url());
+            await gates.get(pathname);
+            let body: unknown = [];
+            if (pathname === "/health") body = { status: "ok" };
+            if (pathname === "/api/agents") body = { adapters: [], userDefinedAgents: [] };
+            if (pathname === "/api/folders") body = [{ id: "folder", name: "Workspace", path: directory }];
+            if (pathname === tasksPath) body = { items: taskItems, pageNumber: 1, totalPages: taskItems.length ? 1 : 0 };
+            if (pathname === `/api/tasks/${task.id}`) body = task;
+            if (pathname === artifactsPath) body = artifacts;
+            if (pathname === `${artifactsPath}/report`) body = { path: "report.md", text: "# Ready content", rows: null };
+            if (pathname === `${artifactsPath}/failed`) {
+                await route.fulfill({ status: 500, headers, json: { detail: "Controlled preview failure" } });
+                return;
+            }
+            if (pathname.endsWith("/events")) {
+                await route.fulfill({ headers, contentType: "text/event-stream", body: "event: RunCompletedEvent\ndata: {}\n\n" });
+                return;
+            }
+            await route.fulfill({ headers, json: body });
+        });
+
+        const loading = page.locator(".task-nav .loading");
+        const logo = loading.locator("[data-logo-animation]");
+        for (let index = 0; index < 10; index++) {
+            await page.evaluate((value) => localStorage.setItem("loading-test-effect", String(value)), (index + 0.5) / 10);
+            const releaseTasks = hold(tasksPath);
+            await page.reload();
+            const effect = String(index + 1).padStart(2, "0");
+            await expect(logo).toHaveAttribute("data-logo-animation", effect);
+            await expect(logo.locator("svg")).toHaveCount(1);
+            await expect(page.locator(".welcome-logo")).toHaveAttribute("data-logo-animation", effect);
+            await expect(loading).toHaveAttribute("role", "status");
+            expect(await logo.evaluate((element) => ({ width: element.getBoundingClientRect().width, height: element.getBoundingClientRect().height })))
+                .toEqual({ width: 32, height: 32 });
+            const references = await page.locator(".loading-logo, .welcome-logo").evaluateAll((elements) => {
+                const ids = elements.flatMap((element) => Array.from(element.querySelectorAll("[id]"), (node) => node.id));
+                const invalid = elements.flatMap((element) => Array.from(element.querySelectorAll("*"))).filter((node) => {
+                    const root = node.closest(".loading-logo, .welcome-logo");
+                    const targets = Array.from(node.attributes).flatMap((attribute) =>
+                        attribute.localName === "href" ? [attribute.value.slice(1)]
+                            : Array.from(attribute.value.matchAll(/url\(['"]?#([^)'"\s]+)['"]?\)/g), (match) => match[1]));
+                    if (node.localName === "style") targets.push(...Array.from((node.textContent ?? "").matchAll(/#(logo-[\w-]+)/g), (match) => match[1]));
+                    return targets.some((id) => !root?.contains(document.getElementById(id)));
+                });
+                return { unique: new Set(ids).size === ids.length, invalid: invalid.length };
+            });
+            expect(references).toEqual({ unique: true, invalid: 0 });
+            const timings = await logo.evaluate((element) => element.getAnimations({ subtree: true }).map((animation) => animation.effect!.getComputedTiming()));
+            expect(timings.length).toBeGreaterThan(0);
+            expect(timings.every((timing) => timing.endTime === 3000 && timing.iterations === 1)).toBe(true);
+            if (index === 0) {
+                const startTimes = await logo.evaluate((element) => element.getAnimations({ subtree: true }).map((animation) => animation.startTime));
+                await expect.poll(() => logo.evaluate((element) => element.getAnimations({ subtree: true }).map((animation) => animation.startTime))).not.toEqual(startTimes);
+                await expect(logo).toHaveAttribute("data-logo-animation", effect);
+                await logo.evaluate(async (element) => {
+                    const animations = element.getAnimations({ subtree: true });
+                    animations.forEach((animation) => animation.pause());
+                    await Promise.all(animations.map((animation) => animation.ready));
+                    animations.forEach((animation) => { animation.currentTime = 1500; });
+                });
+                await page.locator(".welcome-logo").evaluate(async (element) => {
+                    const animations = element.getAnimations({ subtree: true });
+                    animations.forEach((animation) => animation.pause());
+                    await Promise.all(animations.map((animation) => animation.ready));
+                    animations.forEach((animation) => { animation.currentTime = 1500; });
+                });
+                const pausedTimes = await logo.evaluate((element) => element.getAnimations({ subtree: true }).map((animation) => animation.currentTime));
+                await page.locator(".composer-box").getByRole("textbox").fill("Typing preserves Loading");
+                await page.screenshot({ path: test.info().outputPath("loading-light.png"), scale: "css" });
+                await page.locator(".rail-lang").click();
+                await page.getByRole("button", { name: "Toggle theme", exact: true }).click();
+                await expect(loading).toContainText("Loading tasks");
+                expect(await logo.evaluate((element) => element.getAnimations({ subtree: true }).map((animation) => animation.currentTime))).toEqual(pausedTimes);
+                expect(await logo.evaluate((element) => element.getAnimations({ subtree: true }).every((animation) => animation.playState === "paused"))).toBe(true);
+                await application.evaluate(({ BrowserWindow }) => {
+                    const window = BrowserWindow.getAllWindows()[0];
+                    const [width, height] = window.getMinimumSize();
+                    window.setSize(width, height);
+                    window.webContents.setZoomFactor(1.25);
+                });
+                expect(await loading.evaluate((element) => {
+                    const bounds = element.getBoundingClientRect();
+                    const label = element.querySelector(".loading-label")!.getBoundingClientRect();
+                    return label.left >= bounds.left && label.right <= bounds.right && element.scrollWidth <= element.clientWidth;
+                })).toBe(true);
+                await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(1));
+                await page.screenshot({ path: test.info().outputPath("loading-dark-minimum.png"), scale: "css" });
+                await page.emulateMedia({ reducedMotion: "reduce" });
+                await expect(loading.locator("img")).toHaveAttribute("src", "./logo.svg");
+                await expect(logo).toHaveCount(0);
+                await expect(loading).toContainText("Loading tasks");
+                expect(await loading.evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(0);
+                await page.emulateMedia({ reducedMotion: "no-preference" });
+                await expect(logo).toHaveAttribute("data-logo-animation", effect);
+                await expect.poll(() => logo.evaluate((element) => element.getAnimations({ subtree: true }).length)).toBeGreaterThan(0);
+            }
+            await logo.evaluate((element) => element.getAnimations({ subtree: true }).forEach((animation) => animation.finish()));
+            await expect.poll(() => logo.evaluate((element) => element.getAnimations({ subtree: true }).every((animation) => animation.playState === "running" && Number(animation.currentTime) < 3000))).toBe(true);
+            await expect(logo).toHaveAttribute("data-logo-animation", effect);
+            if (index === 9) taskItems = [task];
+            releaseTasks();
+            await expect(loading).toHaveCount(0);
+            if (index < 9) await expect(page.locator(".task-nav .empty-drawer")).toBeVisible();
+        }
+        await expect(page.locator(".task-nav .task-row")).toHaveCount(1);
+        const releaseRefresh = hold(tasksPath);
+        await page.waitForRequest((request) => new URL(request.url()).pathname === tasksPath, { timeout: 8000 });
+        await expect(page.locator(".task-nav .task-row")).toHaveCount(1);
+        await expect(loading).toHaveCount(0);
+        releaseRefresh();
+
+        if (await page.locator("html").getAttribute("lang") !== "en-US") await page.locator(".rail-lang").click();
+        await expect(page.locator("html")).toHaveAttribute("lang", "en-US");
+        await page.getByText(task.title, { exact: true }).click();
+        const releaseArtifacts = hold(artifactsPath);
+        await page.locator(".drawer-toggle-btn").click();
+        const drawerLoading = page.locator(".drawer .loading");
+        await expect(drawerLoading).toBeVisible();
+        expect(await drawerLoading.locator(".loading-logo").evaluate((element) => element.getBoundingClientRect().width)).toBe(64);
+        releaseArtifacts();
+        await expect(drawerLoading).toHaveCount(0);
+        await expect(page.locator(".drawer .change-card")).toHaveCount(3);
+        const releaseReport = hold(`${artifactsPath}/report`);
+        await page.getByRole("button", { name: "Preview: Ready report", exact: true }).click();
+        await expect(drawerLoading).toBeVisible();
+        expect(await drawerLoading.locator(".loading-logo").evaluate((element) => element.getBoundingClientRect().width)).toBe(32);
+        releaseReport();
+        await expect(page.locator(".drawer").getByRole("heading", { name: "Ready content" })).toBeVisible();
+        await expect(drawerLoading).toHaveCount(0);
+        const releaseFailed = hold(`${artifactsPath}/failed`);
+        await page.getByRole("button", { name: "Preview: Failed report", exact: true }).click();
+        await expect(drawerLoading).toBeVisible();
+        releaseFailed();
+        await expect(drawerLoading).toHaveCount(0);
+        await expect(page.locator(".drawer .change-card").filter({ hasText: "Failed report" }).getByRole("status")).toBeVisible();
+        const releaseCancelled = hold(`${artifactsPath}/cancelled`);
+        const cancelPreview = page.getByRole("button", { name: "Preview: Cancelled report", exact: true });
+        await cancelPreview.click();
+        await expect(drawerLoading).toBeVisible();
+        await cancelPreview.click();
+        await expect(drawerLoading).toHaveCount(0);
+        releaseCancelled();
+        await page.clock.setFixedTime(new Date(Date.now() + 16000));
+        const releaseArtifactRefresh = hold(artifactsPath);
+        await page.locator(".drawer-toggle-btn").click();
+        await expect(page.locator(".drawer-toggle-btn")).not.toHaveClass(/active/);
+        const artifactRefreshRequest = page.waitForRequest((request) => new URL(request.url()).pathname === artifactsPath);
+        await page.locator(".drawer-toggle-btn").click();
+        await artifactRefreshRequest;
+        await expect(page.locator(".drawer .change-card")).toHaveCount(3);
+        await expect(drawerLoading).toHaveCount(0);
+        artifacts = [];
+        releaseArtifactRefresh();
+        await expect(page.locator(".drawer .empty-drawer")).toBeVisible();
+
+        const releaseRuns = hold("/api/schedules/runs");
+        await page.getByRole("button", { name: "Scheduled Tasks", exact: true }).click();
+        await page.getByRole("button", { name: "Run History", exact: true }).click();
+        const runLoading = page.locator(".page-container .loading");
+        await expect(runLoading).toBeVisible();
+        expect(await runLoading.locator(".loading-logo").evaluate((element) => element.getBoundingClientRect().width)).toBe(64);
+        await page.getByRole("button", { name: "Home", exact: true }).click();
+        await expect(page.locator(".loading")).toHaveCount(0);
+        releaseRuns();
+        await page.getByRole("button", { name: "Scheduled Tasks", exact: true }).click();
+        await expect(page.locator(".page-container .empty-drawer")).toBeVisible();
+        await expect(page.locator(".loading")).toHaveCount(0);
+        expect(await page.evaluate(() => document.getAnimations().filter((animation) =>
+            animation instanceof CSSAnimation && /^a\d+-play$/.test(animation.animationName)).length)).toBe(0);
+        expect(pageErrors).toEqual([]);
+    } finally {
+        releases.forEach((release) => release());
+        await application?.close();
+        await rm(directory, { recursive: true, force: true });
+    }
+});
+
 test("task history pagination keeps the open conversation", async () => {
     const directory = await mkdtemp(join(tmpdir(), "peonyai-task-pagination-"));
     const environment = Object.fromEntries(Object.entries(process.env).filter(([key, value]) =>
@@ -77,7 +296,7 @@ test("task history pagination keeps the open conversation", async () => {
         });
         await page.reload();
 
-        const logo = page.locator("[data-logo-animation]");
+        const logo = page.locator(".welcome-logo[data-logo-animation]");
         await expect(logo).toHaveAttribute("data-logo-animation", "01");
         const timing = await logo.evaluate((element) => element.getAnimations({ subtree: true })
             .map((animation) => animation.effect?.getComputedTiming().endTime));

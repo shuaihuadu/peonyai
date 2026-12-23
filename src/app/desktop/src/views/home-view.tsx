@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Eye, ExternalLink } from "lucide-react";
 import { ResponseMarkdown } from "../components/response-markdown";
+import { Loading } from "../components/ui/loading";
 import { resources } from "../shared/i18n/resources";
 import { viewCopy } from "../shared/i18n/view-copy";
 import {
@@ -460,15 +461,13 @@ export function HomeView() {
                     </button>
                 </div>
 
-                <div className="task-nav" ref={taskListRef} aria-busy={tasksQuery.isFetching && tasksQuery.isPlaceholderData}>
+                <div className="task-nav" ref={taskListRef} aria-busy={tasksQuery.isPending || tasksQuery.isFetching && tasksQuery.isPlaceholderData}>
                     {tasks.length === 0 ? (
-                        <div className="empty-drawer" role="status">
-                            {tasksQuery.isPending
-                                ? t.home.tasksLoading
-                                : tasksQuery.isError
-                                  ? t.home.tasksUnavailable
-                                  : t.home.emptyTasks}
-                        </div>
+                        tasksQuery.isPending ? <Loading label={t.home.tasksLoading} size="sm" layout="inline" /> : (
+                            <div className="empty-drawer" role="status">
+                                {tasksQuery.isError ? t.home.tasksUnavailable : t.home.emptyTasks}
+                            </div>
+                        )
                     ) : (
                         <div className="task-group">
                             <div className="task-group-label">
@@ -1197,9 +1196,9 @@ export function HomeView() {
 
                 <div className="drawer-body">
                     {drawerTab === "artifacts" ? (
-                        artifactQuery.isLoading || artifactQuery.isError || artifacts.length === 0 ? (
+                        artifactQuery.isLoading ? <Loading label={t.home.artifactLoading} /> : artifactQuery.isError || artifacts.length === 0 ? (
                             <div className="empty-drawer" role="status">
-                                {artifactQuery.isLoading ? t.home.artifactLoading : artifactQuery.isError ? t.home.artifactUnavailable : t.home.emptyArtifacts}
+                                {artifactQuery.isError ? t.home.artifactUnavailable : t.home.emptyArtifacts}
                             </div>
                         ) : artifacts.map((artifact) => (
                             <section className="change-card" key={artifact.id}>
@@ -1237,7 +1236,9 @@ export function HomeView() {
                                             ? <ResponseMarkdown content={preview.text} localPreview />
                                             : <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{preview.text}</pre>
                                     ) : (
-                                        <div role="status">{previewQuery.isLoading ? t.home.artifactLoading : previewQuery.isError ? t.home.artifactUnavailable : t.home.artifactNoPreview}</div>
+                                        previewQuery.isLoading ? <Loading label={t.home.artifactLoading} size="sm" layout="inline" /> : (
+                                            <div role="status">{previewQuery.isError ? t.home.artifactUnavailable : t.home.artifactNoPreview}</div>
+                                        )
                                     )
                                 )}
                             </section>

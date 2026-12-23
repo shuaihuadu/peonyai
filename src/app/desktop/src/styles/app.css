@@ -639,6 +639,37 @@ textarea {
     width: 100%;
     height: 100%;
 }
+
+.loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 16px;
+    min-width: 0;
+}
+
+.loading-center {
+    flex-direction: column;
+    text-align: center;
+}
+
+.loading-logo {
+    display: block;
+    color: var(--accent);
+}
+
+.loading-logo > svg {
+    display: block;
+}
+
+.loading-label {
+    min-width: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
 .welcome-title {
     margin: 0;
     font-size: 28px;
