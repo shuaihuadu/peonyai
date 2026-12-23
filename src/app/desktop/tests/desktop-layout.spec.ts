@@ -579,6 +579,10 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
             "```",
         ].join("\n");
         let completed = false;
+        let cancelled = false;
+        let stopRequests = 0;
+        let finishStop: (() => void) | undefined;
+        const stopResponse = new Promise<void>((resolve) => { finishStop = resolve; });
         let conversationHistory: "none" | "recorded" | "legacy" = "none";
         const firstPrompt =
             "结合文件夹里的资料，提炼面向团队的核心结论与行动建议，写出一个完整的报告。\n保留这一行。";
@@ -593,6 +597,13 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
                 "Access-Control-Allow-Origin": "*",
                 "Access-Control-Allow-Headers": "X-PeonyAI-Token, Content-Type",
             };
+            if (path === "/api/tasks/markdown-task/cancel" && route.request().method() === "POST") {
+                stopRequests += 1;
+                await stopResponse;
+                cancelled = true;
+                await route.fulfill({ headers, json: { cancelled: true } });
+                return;
+            }
             if (path.endsWith("/events")) {
                 if (conversationHistory !== "none") {
                     const events = [
@@ -655,12 +666,13 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
                     ? markdown
                     : "# Markdown preview\n\n```ts\nconst pending = 1;\n```\n\n```mermaid\ngraph LR; A -->";
                 const body =
-                    `id: 1\nevent: StepUpdatedEvent\ndata: ${JSON.stringify({ stepId: "peony-prepare", summary: "Peony Agent（Test Provider · test-model）", detail: "Folder: Workspace", completed: true })}\n\n` +
-                    `id: 2\nevent: StepUpdatedEvent\ndata: ${JSON.stringify({ stepId: "inspect-workspace", summary: "Workspace inspected", completed: true })}\n\n` +
-                    `id: 3\nevent: TextDeltaEvent\ndata: ${JSON.stringify({ delta: content })}\n\n` +
+                    (completed ? "" : 'id: 1\nevent: UserMessageEvent\ndata: {"content":"Markdown preview"}\n\n') +
+                    `id: 2\nevent: StepUpdatedEvent\ndata: ${JSON.stringify({ stepId: "peony-prepare", summary: "Peony Agent（Test Provider · test-model）", detail: "Folder: Workspace", completed: true })}\n\n` +
+                    `id: 3\nevent: StepUpdatedEvent\ndata: ${JSON.stringify({ stepId: "inspect-workspace", summary: "Workspace inspected", completed: true })}\n\n` +
+                    `id: 4\nevent: TextDeltaEvent\ndata: ${JSON.stringify({ delta: content })}\n\n` +
                     (completed
-                        ? "id: 4\nevent: RunCompletedEvent\ndata: {}\n\n"
-                        : "");
+                        ? "id: 5\nevent: RunCompletedEvent\ndata: {}\n\n"
+                        : cancelled ? 'id: 5\nevent: RunFailedEvent\ndata: {"errorCode":"cancelled"}\n\n' : "");
                 await route.fulfill({
                     headers,
                     contentType: "text/event-stream",
@@ -674,7 +686,7 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
                 title: "Markdown preview",
                 agentId: "peony",
                 executionMode: "PlanOnly",
-                status: completed ? "completed" : "running",
+                status: completed || !cancelled ? "completed" : "cancelled",
                 externalSessionId: null,
                 createdAt: timestamp,
                 updatedAt: timestamp,
@@ -763,6 +775,24 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
         await expect(response.locator("pre code").last()).toContainText(
             "graph LR; A -->",
         );
+
+        const composer = page.locator(".composer-box");
+        const executionStatus = composer.getByRole("status");
+        await expect(executionStatus).toHaveText("Agent 正在执行");
+        const draft = composer.getByRole("textbox");
+        await draft.fill("保留这条草稿");
+        const stop = composer.getByRole("button", { name: "停止", exact: true });
+        await stop.click();
+        try {
+            await expect(stop).toBeDisabled();
+            await expect(executionStatus).toHaveText("正在停止…");
+            await expect.poll(() => stopRequests).toBe(1);
+        } finally {
+            finishStop?.();
+        }
+        await expect(composer.getByRole("button", { name: "发送", exact: true })).toBeEnabled();
+        await expect(draft).toHaveValue("保留这条草稿");
+        await expect(stop).toHaveCount(0);
 
         completed = true;
         await page.reload();

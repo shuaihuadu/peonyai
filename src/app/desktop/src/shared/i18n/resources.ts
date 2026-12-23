@@ -105,6 +105,11 @@ export interface UiDictionary {
         regenerateTextOnly: string;
         alternateReply: string;
         regeneratingReply: string;
+        taskStarting: string;
+        taskExecuting: string;
+        taskAwaitingApproval: string;
+        stoppingTask: string;
+        stopTaskFailed: string;
         replyRegenerationFailed: string;
         replyRegenerationInterrupted: string;
         replyRegenerationCancelled: string;
@@ -327,6 +332,11 @@ export const resources: Record<AppLocale, UiDictionary> = {
             regenerateTextOnly: "重新生成文本，不执行工具",
             alternateReply: "备选回复",
             regeneratingReply: "正在生成回复…",
+            taskStarting: "正在准备执行…",
+            taskExecuting: "Agent 正在执行",
+            taskAwaitingApproval: "等待确认",
+            stoppingTask: "正在停止…",
+            stopTaskFailed: "未能停止执行，请稍后重试。",
             replyRegenerationFailed: "未能生成备选回复，请重试。",
             replyRegenerationInterrupted: "回复生成已中断，请重试。",
             replyRegenerationCancelled: "已取消生成备选回复。",
@@ -569,6 +579,11 @@ export const resources: Record<AppLocale, UiDictionary> = {
             regenerateTextOnly: "Regenerate text without running tools",
             alternateReply: "Alternate reply",
             regeneratingReply: "Generating reply…",
+            taskStarting: "Starting…",
+            taskExecuting: "Agent is working",
+            taskAwaitingApproval: "Waiting for approval",
+            stoppingTask: "Stopping…",
+            stopTaskFailed: "Could not stop the run. Please try again.",
             replyRegenerationFailed: "Could not generate an alternate reply. Try again.",
             replyRegenerationInterrupted: "Reply generation was interrupted. Try again.",
             replyRegenerationCancelled: "Alternate reply generation cancelled.",

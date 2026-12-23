@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { keepPreviousData, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Eye, ExternalLink } from "lucide-react";
+import { keepPreviousData, skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowUp, ChevronLeft, ChevronRight, Eye, ExternalLink, Square } from "lucide-react";
 import { ResponseMarkdown } from "../components/response-markdown";
 import { Loading } from "../components/ui/loading";
 import { resources } from "../shared/i18n/resources";
@@ -90,6 +90,11 @@ export function HomeView() {
     const profilesQuery = useQuery({
         queryKey: ["profiles"],
         queryFn: hostClient.listProfiles,
+    });
+    const stopTask = useMutation({
+        mutationFn: hostClient.cancelTask,
+        onError: () => showToast(t.home.stopTaskFailed),
+        onSettled: () => queryClient.invalidateQueries({ queryKey: ["tasks"] }),
     });
 
     const folders = foldersQuery.data ?? [];
@@ -258,6 +263,17 @@ export function HomeView() {
     const activeEvents = activeTask ? eventsByTask[activeTask.id] : undefined;
     const { turns, feedback, regenerating } = useMemo(() => readTaskConversation(activeEvents ?? []), [activeEvents]);
     const replyBusy = regenerating || (activeTask !== null && launchingReply === activeTask.id);
+    const taskStatus = activeTask?.status;
+    const latestTurn = turns.at(-1);
+    const taskRunning = taskStatus === "running" || (latestTurn?.questionSeq !== undefined && !latestTurn.completed);
+    const isExecuting = replyBusy || taskRunning || taskStatus === "approval" || taskStatus === "queued";
+    const stopping = stopTask.isPending && stopTask.variables === activeTask?.id;
+    const executionStatus = stopping ? t.home.stoppingTask
+        : taskStatus === "approval" ? t.home.taskAwaitingApproval
+        : replyBusy ? t.home.regeneratingReply
+        : taskRunning ? t.home.taskExecuting
+        : taskStatus === "queued" || sending ? t.home.taskStarting
+        : "";
     const supportsRegeneration = activeAgentId === "peony" || activeAgentId === "peony-agent" ||
         (agentsQuery.data?.userDefinedAgents ?? []).some((agent) => agent.id === activeAgentId);
     const canChooseFolder = !selectedTaskId || Boolean(activeTask);
@@ -315,7 +331,7 @@ export function HomeView() {
 
     const handleSend = async () => {
         const trimmed = prompt.trim();
-        if (!trimmed || replyBusy || sending || savingWorkspace || (selectedTaskId && !activeTask)) return;
+        if (!trimmed || isExecuting || sending || savingWorkspace || (selectedTaskId && !activeTask)) return;
         if (!activeFolderId && !supportsRegeneration) {
             showToast(t.home.agentNeedsFolder);
             return;
@@ -376,7 +392,7 @@ export function HomeView() {
     };
 
     const handleRegenerate = async (replySeq: number) => {
-        if (!activeTask || replyBusy) return;
+        if (!activeTask || isExecuting || sending) return;
         setLaunchingReply(activeTask.id);
         try {
             await hostClient.regenerateTaskReply(activeTask.id, replySeq);
@@ -646,17 +662,6 @@ export function HomeView() {
                     </div>
 
                     <div className="row-actions">
-                        {activeTask && (activeTask.status === "running" || regenerating) && (
-                            <button
-                                className="btn-ghost-danger"
-                                type="button"
-                                onClick={() =>
-                                    void hostClient.cancelTask(activeTask.id)
-                                }
-                            >
-                                {t.common.stop}
-                            </button>
-                        )}
                         {hasTaskWorkspace && (
                             <button
                                 className={`drawer-toggle-btn ${drawerVisible ? "active" : ""}`}
@@ -828,8 +833,7 @@ export function HomeView() {
                                                                     entry.body
                                                                 }
                                                                 isStreaming={
-                                                                    activeTask.status ===
-                                                                        "running" &&
+                                                                    taskRunning &&
                                                                     !turn.completed &&
                                                                     turnIndex ===
                                                                         turns.length -
@@ -851,7 +855,7 @@ export function HomeView() {
                                                 <div className="msg-response-toolbar">
                                                     {timeline.some((entry) => entry.type === "text") && renderReplyActions(turn,
                                                         supportsRegeneration && turn.questionSeq !== undefined && turnIndex === turns.length - 1 &&
-                                                        !replyBusy && activeTask.status !== "running" && activeTask.status !== "approval")}
+                                                        !isExecuting && !sending)}
                                                     {turn.preparation && (
                                                         <div
                                                             className="msg-response-footer"
@@ -1187,25 +1191,22 @@ export function HomeView() {
                                 </div>
                             </div>
 
-                            <button
-                                className="send-btn"
-                                type="button"
-                                aria-label={t.common.send}
-                                disabled={prompt.trim().length === 0 || replyBusy || sending || savingWorkspace || Boolean(selectedTaskId && !activeTask)}
-                                onClick={() => void handleSend()}
-                            >
-                                <svg
-                                    width="15"
-                                    height="15"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth="2.2"
-                                >
-                                    <line x1="12" y1="19" x2="12" y2="5" />
-                                    <polyline points="5 12 12 5 19 12" />
-                                </svg>
-                            </button>
+                            <div className="composer-submit">
+                                <span className="composer-execution-status" role="status">{executionStatus}</span>
+                                {activeTask && isExecuting ? (
+                                    <button className="send-btn" type="button" title={t.common.stop}
+                                        aria-label={t.common.stop} disabled={stopping}
+                                        onClick={() => stopTask.mutate(activeTask.id)}>
+                                        <Square size={13} fill="currentColor" aria-hidden="true" />
+                                    </button>
+                                ) : (
+                                    <button className="send-btn" type="button" aria-label={t.common.send}
+                                        disabled={prompt.trim().length === 0 || sending || savingWorkspace || Boolean(selectedTaskId && !activeTask)}
+                                        onClick={() => void handleSend()}>
+                                        <ArrowUp size={15} aria-hidden="true" />
+                                    </button>
+                                )}
+                            </div>
                         </div>
                     </div>
                 </div>

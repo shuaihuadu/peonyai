@@ -1127,9 +1127,26 @@ textarea {
     color: var(--text-muted);
 }
 
+.composer-submit {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    min-width: 0;
+}
+.composer-execution-status {
+    color: var(--text-secondary);
+    font-size: 12px;
+    text-align: end;
+    overflow-wrap: anywhere;
+}
+.composer-execution-status:empty {
+    display: none;
+}
 .send-btn {
     width: 32px;
     height: 32px;
+    flex-shrink: 0;
     border: 0;
     border-radius: 50%;
     background: var(--accent);
