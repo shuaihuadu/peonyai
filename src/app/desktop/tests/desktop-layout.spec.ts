@@ -5,6 +5,8 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { TaskRecord } from "../src/shared/network/host-client";
 
+const LOGO_ANIMATION_IDS = "01 04 07 08 11 13 15 20 21 23 28 31 33 35 37 42 46 47".split(" ");
+
 test("shared Loading repeats one effect and follows real pending states", async () => {
     test.setTimeout(60000);
     const directory = await mkdtemp(join(tmpdir(), "peonyai-loading-"));
@@ -70,13 +72,13 @@ test("shared Loading repeats one effect and follows real pending states", async 
 
         const loading = page.locator(".task-nav .loading");
         const logo = loading.locator("[data-logo-animation]");
-        for (let index = 0; index < 10; index++) {
-            await page.evaluate((value) => localStorage.setItem("loading-test-effect", String(value)), (index + 0.5) / 10);
+        for (const [index, effect] of LOGO_ANIMATION_IDS.entries()) {
+            await page.evaluate((value) => localStorage.setItem("loading-test-effect", String(value)), (index + 0.5) / LOGO_ANIMATION_IDS.length);
             const releaseTasks = hold(tasksPath);
             await page.reload();
-            const effect = String(index + 1).padStart(2, "0");
             await expect(logo).toHaveAttribute("data-logo-animation", effect);
             await expect(logo.locator("svg")).toHaveCount(1);
+            await expect(logo.locator('image[href^="data:image/png;base64,"]')).toHaveCount(3);
             await expect(page.locator(".welcome-logo")).toHaveAttribute("data-logo-animation", effect);
             await expect(loading).toHaveAttribute("role", "status");
             expect(await logo.evaluate((element) => ({ width: element.getBoundingClientRect().width, height: element.getBoundingClientRect().height })))
@@ -86,7 +88,7 @@ test("shared Loading repeats one effect and follows real pending states", async 
                 const invalid = elements.flatMap((element) => Array.from(element.querySelectorAll("*"))).filter((node) => {
                     const root = node.closest(".loading-logo, .welcome-logo");
                     const targets = Array.from(node.attributes).flatMap((attribute) =>
-                        attribute.localName === "href" ? [attribute.value.slice(1)]
+                        attribute.localName === "href" && attribute.value.startsWith("#") ? [attribute.value.slice(1)]
                             : Array.from(attribute.value.matchAll(/url\(['"]?#([^)'"\s]+)['"]?\)/g), (match) => match[1]));
                     if (node.localName === "style") targets.push(...Array.from((node.textContent ?? "").matchAll(/#(logo-[\w-]+)/g), (match) => match[1]));
                     return targets.some((id) => !root?.contains(document.getElementById(id)));
@@ -96,7 +98,7 @@ test("shared Loading repeats one effect and follows real pending states", async 
             expect(references).toEqual({ unique: true, invalid: 0 });
             const timings = await logo.evaluate((element) => element.getAnimations({ subtree: true }).map((animation) => animation.effect!.getComputedTiming()));
             expect(timings.length).toBeGreaterThan(0);
-            expect(timings.every((timing) => timing.endTime === 3000 && timing.iterations === 1)).toBe(true);
+            expect(timings.every((timing) => Number.isFinite(timing.endTime) && timing.iterations === 1)).toBe(true);
             if (index === 0) {
                 const startTimes = await logo.evaluate((element) => element.getAnimations({ subtree: true }).map((animation) => animation.startTime));
                 await expect.poll(() => logo.evaluate((element) => element.getAnimations({ subtree: true }).map((animation) => animation.startTime))).not.toEqual(startTimes);
@@ -144,12 +146,13 @@ test("shared Loading repeats one effect and follows real pending states", async 
                 await expect.poll(() => logo.evaluate((element) => element.getAnimations({ subtree: true }).length)).toBeGreaterThan(0);
             }
             await logo.evaluate((element) => element.getAnimations({ subtree: true }).forEach((animation) => animation.finish()));
-            await expect.poll(() => logo.evaluate((element) => element.getAnimations({ subtree: true }).every((animation) => animation.playState === "running" && Number(animation.currentTime) < 3000))).toBe(true);
+            await expect.poll(() => logo.evaluate((element) => element.getAnimations({ subtree: true }).every((animation) => animation.playState === "running"))).toBe(true);
             await expect(logo).toHaveAttribute("data-logo-animation", effect);
-            if (index === 9) taskItems = [task];
+            const lastEffect = index === LOGO_ANIMATION_IDS.length - 1;
+            if (lastEffect) taskItems = [task];
             releaseTasks();
             await expect(loading).toHaveCount(0);
-            if (index < 9) await expect(page.locator(".task-nav .empty-drawer")).toBeVisible();
+            if (!lastEffect) await expect(page.locator(".task-nav .empty-drawer")).toBeVisible();
         }
         await expect(page.locator(".task-nav .task-row")).toHaveCount(1);
         const releaseRefresh = hold(tasksPath);
@@ -215,7 +218,7 @@ test("shared Loading repeats one effect and follows real pending states", async 
         await expect(page.locator(".page-container .empty-drawer")).toBeVisible();
         await expect(page.locator(".loading")).toHaveCount(0);
         expect(await page.evaluate(() => document.getAnimations().filter((animation) =>
-            animation instanceof CSSAnimation && /^a\d+-play$/.test(animation.animationName)).length)).toBe(0);
+            animation instanceof CSSAnimation && /^a\d+[a-z0-9]*k$/.test(animation.animationName)).length)).toBe(0);
         expect(pageErrors).toEqual([]);
     } finally {
         releases.forEach((release) => release());
@@ -296,17 +299,24 @@ test("task history pagination keeps the open conversation", async () => {
         });
         await page.reload();
 
+        const railLogo = page.locator(".rail-brand img");
+        await expect(railLogo).toHaveAttribute("src", "./logo.svg");
+        expect(await railLogo.evaluate(async (image: HTMLImageElement) => {
+            await image.decode();
+            return image.naturalWidth;
+        })).toBe(1024);
+        await expect(page.locator("img.welcome-logo")).toHaveAttribute("src", "./logo.svg");
         const logo = page.locator(".welcome-logo[data-logo-animation]");
         await expect(logo).toHaveAttribute("data-logo-animation", "01");
         const timing = await logo.evaluate((element) => element.getAnimations({ subtree: true })
             .map((animation) => animation.effect?.getComputedTiming().endTime));
         expect(timing.length).toBeGreaterThan(0);
-        expect(timing.every((duration) => duration === 3000)).toBe(true);
-        await expect(logo).toHaveAttribute("data-logo-animation", "02");
+        expect(timing.every((duration) => duration === 2800)).toBe(true);
+        await expect(logo).toHaveAttribute("data-logo-animation", "04");
 
         const startTimes = await logo.evaluate((element) => element.getAnimations({ subtree: true }).map((animation) => animation.startTime));
         await page.locator(".composer-box").getByRole("textbox").fill("Draft does not restart the logo");
-        await expect(logo).toHaveAttribute("data-logo-animation", "02");
+        await expect(logo).toHaveAttribute("data-logo-animation", "04");
         expect(await logo.evaluate((element) => element.getAnimations({ subtree: true }).map((animation) => animation.startTime))).toEqual(startTimes);
         await page.locator(".composer-box").getByRole("textbox").fill("");
         await page.emulateMedia({ reducedMotion: "reduce" });
@@ -315,19 +325,26 @@ test("task history pagination keeps the open conversation", async () => {
         expect(await page.locator(".welcome-view").evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(0);
         await page.emulateMedia({ reducedMotion: "no-preference" });
         await expect(logo).toHaveCount(1);
-        for (let target = 0; target < 10; target++) {
-            const selected = Number(await logo.getAttribute("data-logo-animation")) - 1;
-            if (selected === target) continue;
-            const candidate = target > selected ? target - 1 : target;
-            await logo.evaluate((element, random) => {
-                Math.random = () => random;
-                element.getAnimations({ subtree: true }).forEach((animation) => animation.finish());
-            }, (candidate + 0.5) / 9);
-            await expect(logo).toHaveAttribute("data-logo-animation", String(target + 1).padStart(2, "0"));
+        for (const [target, effect] of LOGO_ANIMATION_IDS.entries()) {
+            const selected = LOGO_ANIMATION_IDS.indexOf(await logo.getAttribute("data-logo-animation") ?? "");
+            if (selected !== target) {
+                const candidate = target > selected ? target - 1 : target;
+                await logo.evaluate((element, random) => {
+                    Math.random = () => random;
+                    element.getAnimations({ subtree: true }).forEach((animation) => animation.finish());
+                }, (candidate + 0.5) / (LOGO_ANIMATION_IDS.length - 1));
+                await expect(logo).toHaveAttribute("data-logo-animation", effect);
+            }
+            await expect(logo.locator('image[href^="data:image/png;base64,"]')).toHaveCount(3);
             const timings = await logo.evaluate((element) => element.getAnimations({ subtree: true })
                 .map((animation) => animation.effect?.getComputedTiming()));
             expect(timings.length).toBeGreaterThan(0);
-            expect(timings.every((value) => value?.endTime === 3000 && value.iterations === 1)).toBe(true);
+            expect(timings.every((value) => value && Number.isFinite(value.endTime) && value.iterations === 1)).toBe(true);
+            if (effect === "33") {
+                await expect(logo.locator("svg > g")).toHaveCSS("opacity", "0.8");
+                expect(await logo.locator(".a33o").evaluateAll((paths) => paths.map((path) => getComputedStyle(path).strokeWidth)))
+                    .toEqual(["10px", "10px", "10px"]);
+            }
         }
         await logo.evaluate((element) => element.getAnimations({ subtree: true }).forEach((animation) => { animation.currentTime = 2500; }));
         await page.screenshot({ path: test.info().outputPath("logo-light.png"), scale: "css" });
@@ -341,7 +358,7 @@ test("task history pagination keeps the open conversation", async () => {
         await expect(page.getByText("Saved first conversation", { exact: true })).toBeVisible();
         await expect(page.locator(".welcome-logo")).toHaveCount(0);
         expect(await page.evaluate(() => document.getAnimations().filter((animation) =>
-            animation instanceof CSSAnimation && /^a\d+-play$/.test(animation.animationName)).length)).toBe(0);
+            animation instanceof CSSAnimation && /^a\d+[a-z0-9]*k$/.test(animation.animationName)).length)).toBe(0);
         const initialConversationRequests = conversationRequests;
 
         await pager.getByRole("button", { name: "下一页" }).click();
@@ -355,6 +372,7 @@ test("task history pagination keeps the open conversation", async () => {
         releaseTaskDetail?.();
 
         await page.getByRole("button", { name: "新建任务", exact: false }).click();
+        await expect(page.locator("img.welcome-logo")).toHaveAttribute("src", "./logo.svg");
         await expect(logo).toHaveCount(1);
         expect(await logo.evaluate((element) => element.getAnimations({ subtree: true }).length)).toBeGreaterThan(0);
         await page.locator(".composer-box").getByRole("textbox").fill("New pagination task");
