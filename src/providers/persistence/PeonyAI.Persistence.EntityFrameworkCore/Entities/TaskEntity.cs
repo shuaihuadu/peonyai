@@ -41,4 +41,10 @@ internal sealed class TaskEntity
     /// <summary>获取或设置任务最近一次状态更新时间。</summary>
     [Comment("更新时间")]
     public DateTimeOffset UpdatedAt { get; set; }
+
+    /// <summary>
+    /// 获取或设置置顶顺序；未置顶时为空。
+    /// </summary>
+    [Comment("置顶顺序")]
+    public long? PinOrder { get; set; }
 }

@@ -68,6 +68,15 @@ export interface UiDictionary {
         agentNeedsFolder: string;
         workspaceAppliesNext: string;
         workspaceSessionRestarted: string;
+        taskActions: string;
+        renameTask: string;
+        taskName: string;
+        pinTask: string;
+        unpinTask: string;
+        deleteTask: string;
+        deleteTaskDescription: string;
+        deleteTaskBusy: string;
+        taskActionFailed: string;
         addFolder: string;
         attachFile: string;
         drawerLabel: string;
@@ -281,6 +290,15 @@ export const resources: Record<AppLocale, UiDictionary> = {
             agentNeedsFolder: "请先为这个智能体选择文件夹。",
             workspaceAppliesNext: "目录选择从下一条消息起生效。",
             workspaceSessionRestarted: "已用之前的聊天文字接上。旧目录的附件、权限和工具状态未带入。",
+            taskActions: "对话操作",
+            renameTask: "重命名对话",
+            taskName: "对话名称",
+            pinTask: "置顶",
+            unpinTask: "取消置顶",
+            deleteTask: "删除对话",
+            deleteTaskDescription: "删除后无法撤销，也不能再从此对话预览成果或恢复文件改动。工作目录中的文件不会被删除。",
+            deleteTaskBusy: "请先停止对话，再删除。",
+            taskActionFailed: "操作未保存，请重试。",
             addFolder: "添加本地文件夹",
             attachFile: "引用文件",
             drawerLabel: "成果与文件",
@@ -513,6 +531,15 @@ export const resources: Record<AppLocale, UiDictionary> = {
             agentNeedsFolder: "Choose a folder for this agent first.",
             workspaceAppliesNext: "The folder selection applies to your next message.",
             workspaceSessionRestarted: "Continued from the chat history. Attachments, permissions, and tool state from the previous folder were not carried over.",
+            taskActions: "Conversation actions",
+            renameTask: "Rename conversation",
+            taskName: "Conversation name",
+            pinTask: "Pin",
+            unpinTask: "Unpin",
+            deleteTask: "Delete conversation",
+            deleteTaskDescription: "This cannot be undone. You will no longer be able to preview results or restore changes from this conversation. Files in your working folder will not be deleted.",
+            deleteTaskBusy: "Stop the conversation before deleting it.",
+            taskActionFailed: "The change was not saved. Try again.",
             addFolder: "Add local folder",
             attachFile: "Attach",
             drawerLabel: "Results & Files",

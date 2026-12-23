@@ -21,6 +21,7 @@ public sealed class TaskExecutionCoordinator(
 {
     private readonly ConcurrentDictionary<Guid, ActiveRun> _runningTasks = new();
     private readonly ConcurrentDictionary<Guid, TaskEventDispatch> _dispatchByTask = new();
+    private readonly SemaphoreSlim[] _mutationGates = Enumerable.Range(0, 64).Select(static _ => new SemaphoreSlim(1, 1)).ToArray();
 
     /// <summary>
     /// 创建不记录运行日志的任务执行协调器。
@@ -258,6 +259,31 @@ public sealed class TaskExecutionCoordinator(
         }
     }
 
+    internal bool IsRunning(Guid taskId) => this._runningTasks.ContainsKey(taskId);
+
+    internal async ValueTask<TaskMutation> EnterMutationAsync(Guid taskId, CancellationToken cancellationToken = default)
+    {
+        SemaphoreSlim gate = this._mutationGates[(int)((uint)taskId.GetHashCode() % this._mutationGates.Length)];
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        return new(gate);
+    }
+
+    internal readonly struct TaskMutation(SemaphoreSlim gate) : IDisposable
+    {
+        public void Dispose() => gate.Release();
+    }
+
+    internal void CloseSubscriptions(Guid taskId)
+    {
+        if (this._dispatchByTask.TryRemove(taskId, out TaskEventDispatch? dispatch))
+        {
+            foreach (Channel<TaskEventRecord> channel in dispatch.Subscribers.Values)
+            {
+                channel.Writer.TryComplete();
+            }
+        }
+    }
+
     /// <summary>
     /// 取消正在运行中的指定任务。
     /// </summary>
@@ -282,28 +308,38 @@ public sealed class TaskExecutionCoordinator(
     {
         Guid subscriptionId = Guid.NewGuid();
         Channel<TaskEventRecord> channel = Channel.CreateUnbounded<TaskEventRecord>();
-        ConcurrentDictionary<Guid, Channel<TaskEventRecord>> taskSubscribers = this.GetDispatch(taskId).Subscribers;
-        taskSubscribers[subscriptionId] = channel;
+        ConcurrentDictionary<Guid, Channel<TaskEventRecord>>? taskSubscribers = null;
 
         try
         {
-            long lastSentSeq = afterSeq;
-            IReadOnlyList<TaskEventRecord> history = await events.ListTaskEventsAsync(taskId, afterSeq, cancellationToken).ConfigureAwait(false);
-            if (!this._runningTasks.ContainsKey(taskId))
+            IReadOnlyList<TaskEventRecord> history;
+            using (await this.EnterMutationAsync(taskId, cancellationToken).ConfigureAwait(false))
             {
-                TaskEventRecord? boundary = history.LastOrDefault(IsReplyBoundary);
-                if (boundary is null && afterSeq > 0)
+                if (await tasks.GetTaskAsync(taskId, cancellationToken).ConfigureAwait(false) is null)
                 {
-                    IReadOnlyList<TaskEventRecord> fullHistory = await events.ListTaskEventsAsync(taskId, cancellationToken: cancellationToken).ConfigureAwait(false);
-                    boundary = fullHistory.LastOrDefault(IsReplyBoundary);
+                    yield break;
                 }
 
-                if (boundary?.EventType == TaskReplyHistory.RegenerationStarted)
+                taskSubscribers = this.GetDispatch(taskId).Subscribers;
+                taskSubscribers[subscriptionId] = channel;
+                history = await events.ListTaskEventsAsync(taskId, afterSeq, cancellationToken).ConfigureAwait(false);
+                if (!this._runningTasks.ContainsKey(taskId))
                 {
-                    await this.FinishInterruptedRegenerationAsync(taskId, boundary.Seq, cancellationToken).ConfigureAwait(false);
+                    TaskEventRecord? boundary = history.LastOrDefault(IsReplyBoundary);
+                    if (boundary is null && afterSeq > 0)
+                    {
+                        IReadOnlyList<TaskEventRecord> fullHistory = await events.ListTaskEventsAsync(taskId, cancellationToken: cancellationToken).ConfigureAwait(false);
+                        boundary = fullHistory.LastOrDefault(IsReplyBoundary);
+                    }
+
+                    if (boundary?.EventType == TaskReplyHistory.RegenerationStarted)
+                    {
+                        await this.FinishInterruptedRegenerationAsync(taskId, boundary.Seq, cancellationToken).ConfigureAwait(false);
+                    }
                 }
             }
 
+            long lastSentSeq = afterSeq;
             foreach (TaskEventRecord item in history)
             {
                 lastSentSeq = item.Seq;
@@ -323,7 +359,7 @@ public sealed class TaskExecutionCoordinator(
         }
         finally
         {
-            taskSubscribers.TryRemove(subscriptionId, out _);
+            taskSubscribers?.TryRemove(subscriptionId, out _);
             channel.Writer.TryComplete();
         }
     }

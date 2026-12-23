@@ -11,6 +11,10 @@
   <data name="task.workspace_fixed.detail" xml:space="preserve"><value>这个智能体会一直使用创建任务时选定的文件夹。</value></data>
   <data name="task.workspace_changed.title" xml:space="preserve"><value>文件夹选择已变化</value></data>
   <data name="task.workspace_changed.detail" xml:space="preserve"><value>请核对选中的文件夹，再重新发送消息。</value></data>
+  <data name="task.invalid_title.title" xml:space="preserve"><value>对话名称无效</value></data>
+  <data name="task.invalid_title.detail" xml:space="preserve"><value>请输入 1 至 120 个字符的对话名称。</value></data>
+  <data name="task.delete_unavailable.title" xml:space="preserve"><value>暂时无法删除对话</value></data>
+  <data name="task.delete_unavailable.detail" xml:space="preserve"><value>请停止当前运行，等对话结束后再删除。</value></data>
   <data name="task.reply_unavailable.detail" xml:space="preserve"><value>请选择支持此操作的任务的最新回复，并等当前执行结束后重试。</value></data>
   <data name="task.invalid_reply_feedback.title" xml:space="preserve"><value>无效的回复反馈</value></data>
   <data name="task.invalid_reply_feedback.detail" xml:space="preserve"><value>请选择点赞、点踩或清除反馈。</value></data>

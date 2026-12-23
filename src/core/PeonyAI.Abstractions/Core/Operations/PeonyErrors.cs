@@ -8,6 +8,12 @@ public static class PeonyErrors
     /// <summary>获取提示词缺失错误。</summary>
     public static ErrorDescriptor PromptRequired { get; } = new("task.prompt_required", ErrorKind.InvalidRequest);
 
+    /// <summary>获取对话标题为空或超过允许长度的错误。</summary>
+    public static ErrorDescriptor InvalidTaskTitle { get; } = new("task.invalid_title", ErrorKind.InvalidRequest);
+
+    /// <summary>获取对话未停止、不能删除的错误。</summary>
+    public static ErrorDescriptor TaskDeleteUnavailable { get; } = new("task.delete_unavailable", ErrorKind.Conflict);
+
     /// <summary>获取当前请求需要绑定目录的错误。</summary>
     public static ErrorDescriptor TaskWorkspaceRequired { get; } = new("task.workspace_required", ErrorKind.InvalidRequest);
 

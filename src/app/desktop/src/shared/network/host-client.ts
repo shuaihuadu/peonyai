@@ -151,6 +151,7 @@ export interface TaskRecord {
     folderId: string | null;
     workspaceFolderId?: string | null;
     hasWorkspaceHistory?: boolean;
+    pinOrder?: number | null;
     title: string;
     agentId: string;
     executionMode: ExecutionMode | number;
@@ -440,6 +441,18 @@ export const hostClient = {
     },
     getTask: (taskId: string) =>
         requestJson<TaskRecord>(`/api/tasks/${encodeURIComponent(taskId)}`),
+    renameTask: (taskId: string, title: string) =>
+        requestJson<void>(`/api/tasks/${encodeURIComponent(taskId)}/title`, {
+            method: "PUT",
+            body: JSON.stringify({ title }),
+        }),
+    setTaskPinned: (taskId: string, pinned: boolean) =>
+        requestJson<void>(`/api/tasks/${encodeURIComponent(taskId)}/pin`, {
+            method: "PUT",
+            body: JSON.stringify({ pinned }),
+        }),
+    deleteTask: (taskId: string) =>
+        requestJson<void>(`/api/tasks/${encodeURIComponent(taskId)}`, { method: "DELETE" }),
     setTaskWorkspace: (taskId: string, folderId: string | null) =>
         requestJson<TaskRecord>(`/api/tasks/${encodeURIComponent(taskId)}/workspace`, {
             method: "PUT",

@@ -163,7 +163,7 @@ test("shared Loading repeats one effect and follows real pending states", async 
 
         if (await page.locator("html").getAttribute("lang") !== "en-US") await page.locator(".rail-lang").click();
         await expect(page.locator("html")).toHaveAttribute("lang", "en-US");
-        await page.getByText(task.title, { exact: true }).click();
+        await page.locator(".task-row").filter({ hasText: task.title }).click();
         const releaseArtifacts = hold(artifactsPath);
         await page.locator(".drawer-toggle-btn").click();
         const drawerLoading = page.locator(".drawer .loading");
@@ -254,6 +254,8 @@ test("task history pagination keeps the open conversation", async () => {
         }));
         const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "X-PeonyAI-Token, Content-Type" };
         const pageRequests: Array<{ pageNumber: number; pageSize: number }> = [];
+        let pinOrder = 0;
+        let rejectDelete = true;
         let fullTaskListRequests = 0;
         let conversationRequests = 0;
         let createdPrompt: string | undefined;
@@ -269,11 +271,28 @@ test("task history pagination keeps the open conversation", async () => {
                 const pageNumber = Number(searchParams.get("pageNumber"));
                 const pageSize = Number(searchParams.get("pageSize"));
                 pageRequests.push({ pageNumber, pageSize });
+                const ordered = tasks.toSorted((first, second) => (second.pinOrder ?? 0) - (first.pinOrder ?? 0));
                 body = {
-                    items: tasks.slice((pageNumber - 1) * pageSize, pageNumber * pageSize),
+                    items: ordered.slice((pageNumber - 1) * pageSize, pageNumber * pageSize),
                     pageNumber,
                     totalPages: Math.ceil(tasks.length / pageSize),
                 };
+            }
+            const action = /^\/api\/tasks\/([^/]+)(?:\/(title|pin))?$/.exec(pathname);
+            const index = action ? tasks.findIndex((item) => item.id === action[1]) : -1;
+            if (index >= 0 && action && (request.method() === "PUT" || request.method() === "DELETE")) {
+                if (action[2] === "title") tasks[index].title = (request.postDataJSON() as { title: string }).title;
+                if (action[2] === "pin") tasks[index].pinOrder = (request.postDataJSON() as { pinned: boolean }).pinned ? ++pinOrder : null;
+                if (request.method() === "DELETE") {
+                    if (rejectDelete) {
+                        rejectDelete = false;
+                        await route.fulfill({ status: 409, headers, json: { code: "task.delete_unavailable", title: "Conflict" } });
+                        return;
+                    }
+                    tasks.splice(index, 1);
+                }
+                await route.fulfill({ status: 204, headers });
+                return;
             }
             if (pathname === "/api/tasks" && request.method() === "GET") fullTaskListRequests++;
             if (pathname === "/api/tasks" && request.method() === "POST") {
@@ -396,8 +415,54 @@ test("task history pagination keeps the open conversation", async () => {
         await englishPager.getByRole("button", { name: "Next page" }).click();
         await expect(englishPager).toContainText("Page 2 of 2");
         await expect(rows.locator(".task-row-title")).toHaveText(["History 20", "History 21"]);
-        await englishPager.getByRole("button", { name: "Previous page" }).click();
+        const rowActions = (title: string) => page.locator(".task-row-container").filter({ has: page.getByText(title, { exact: true }) })
+            .getByRole("button", { name: "Conversation actions" });
+        const menu = page.locator(".task-action-menu:popover-open");
+        await rowActions("History 21").press("Enter");
+        await expect(menu).toBeVisible();
+        const menuBounds = await menu.boundingBox();
+        const triggerBounds = await rowActions("History 21").boundingBox();
+        expect(menuBounds).not.toBeNull();
+        expect(triggerBounds).not.toBeNull();
+        expect(Math.abs(menuBounds!.x + menuBounds!.width - triggerBounds!.x - triggerBounds!.width)).toBeLessThan(12);
+        await page.keyboard.press("Escape");
+        await expect(menu).toHaveCount(0);
+        await rows.filter({ hasText: "History 21" }).click({ button: "right" });
+        await expect(menu).toBeVisible();
+        await expect(page.getByRole("heading", { name: "New pagination task", exact: true })).toBeVisible();
+        await menu.getByRole("button", { name: "Pin", exact: true }).click();
         await expect(englishPager).toContainText("Page 1 of 2");
+        await expect(rows.first()).toContainText("History 21");
+        await expect(page.getByRole("heading", { name: "New pagination task", exact: true })).toBeVisible();
+        await rowActions("History 1").press("Enter");
+        await menu.getByRole("button", { name: "Pin", exact: true }).click();
+        await expect(rows.locator(".task-row-title").first()).toHaveText("History 1");
+        await rowActions("History 1").press("Enter");
+        await menu.getByRole("button", { name: "Unpin", exact: true }).click();
+        await expect(rows.first()).toContainText("History 21");
+        await rowActions("History 21").press("Enter");
+        await menu.getByRole("button", { name: "Rename conversation" }).click();
+        const rename = page.getByRole("dialog", { name: "Rename conversation" });
+        const renameInput = rename.getByRole("textbox", { name: "Conversation name" });
+        await expect(renameInput).toHaveClass("form-input");
+        await renameInput.fill("  Renamed conversation  ");
+        await rename.getByRole("button", { name: "Save" }).click();
+        await expect(rows.first()).toContainText("Renamed conversation");
+        await rows.first().click();
+        await rowActions("Renamed conversation").press("Enter");
+        await menu.getByRole("button", { name: "Delete conversation" }).click();
+        const deletion = page.getByRole("dialog", { name: "Delete conversation" });
+        await deletion.getByRole("button", { name: "Cancel", exact: true }).click();
+        await expect(rows.first()).toContainText("Renamed conversation");
+        await rowActions("Renamed conversation").press("Enter");
+        await menu.getByRole("button", { name: "Delete conversation" }).click();
+        await deletion.getByRole("button", { name: "Delete", exact: true }).click();
+        await expect(deletion.getByRole("alert")).toBeVisible();
+        await expect(rows.first()).toContainText("Renamed conversation");
+        await deletion.getByRole("button", { name: "Delete", exact: true }).click();
+        await expect(deletion).toHaveCount(0);
+        await expect(rows.getByText("Renamed conversation", { exact: true })).toHaveCount(0);
+        await expect(page.locator(".welcome-logo")).toHaveCount(1);
         expect(pageRequests).toEqual(expect.arrayContaining([{ pageNumber: 1, pageSize: 20 }, { pageNumber: 2, pageSize: 20 }]));
         expect(pageRequests.every(({ pageSize }) => pageSize === 20)).toBe(true);
         expect(fullTaskListRequests).toBe(0);

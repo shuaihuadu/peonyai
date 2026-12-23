@@ -430,7 +430,7 @@ textarea {
     border: 0;
     background: transparent;
     border-radius: 9px;
-    padding: 8px 10px;
+    padding: 8px 36px 8px 10px;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -488,6 +488,114 @@ textarea {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.task-row-container {
+    position: relative;
+}
+.task-row-container .task-row-actions {
+    position: absolute;
+    inset: 5px 5px auto auto;
+    width: 28px;
+    height: 28px;
+    opacity: 0;
+}
+.task-row-container:hover .task-row-actions,
+.task-row-container:focus-within .task-row-actions,
+.task-row-container:has(.task-action-menu:popover-open) .task-row-actions,
+.task-row.active + .task-row-actions {
+    opacity: 1;
+}
+.task-pin-icon {
+    flex-shrink: 0;
+    color: var(--accent);
+}
+.task-action-menu,
+.task-action-dialog {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-elevated);
+    color: var(--text);
+    box-shadow: var(--shadow-popover);
+}
+.task-action-menu {
+    position-area: bottom span-left;
+    position-try-fallbacks: flip-block;
+    inset: auto;
+    margin: 4px 0;
+    min-width: 168px;
+    max-width: min(230px, calc(100vw - 24px));
+    padding: 4px;
+}
+.task-action-menu button,
+.task-dialog-actions button {
+    border: 0;
+    border-radius: 5px;
+    padding: 7px 9px;
+    color: inherit;
+    background: var(--bg-soft);
+    cursor: pointer;
+}
+.task-action-menu button {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: transparent;
+    text-align: left;
+}
+.task-action-menu button:not(:disabled):hover,
+.task-dialog-actions button:not(:disabled):hover {
+    background: var(--bg-hover);
+}
+.task-action-menu button:disabled,
+.task-dialog-actions button:disabled {
+    cursor: default;
+    opacity: 0.5;
+}
+.task-action-menu .task-delete,
+.task-dialog-actions .task-delete,
+.task-action-error {
+    color: var(--danger);
+}
+.task-action-note,
+.task-action-error {
+    margin: 4px 8px;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+.task-action-note {
+    color: var(--text-muted);
+}
+.task-action-dialog {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: min(400px, calc(100vw - 32px));
+    padding: 18px;
+}
+.task-action-dialog::backdrop {
+    background: rgb(0 0 0 / 35%);
+}
+.task-action-dialog form,
+.task-action-dialog label {
+    display: grid;
+    gap: 10px;
+}
+.task-action-dialog h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+}
+.task-action-dialog p,
+.task-action-dialog strong {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+.task-dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
 }
 
 .dot {
@@ -717,6 +825,9 @@ textarea {
     flex-shrink: 0;
     gap: 2px;
 }
+.msg-response-actions > button[aria-pressed="true"] > svg {
+    fill: var(--accent-soft);
+}
 .alternate-reply {
     display: flex;
     flex-direction: column;
@@ -754,8 +865,11 @@ textarea {
         color: var(--text);
     }
     &[aria-pressed="true"] {
-        background: var(--bg-hover);
         color: var(--accent);
+
+        &:not(.msg-response-actions > button) {
+            background: var(--bg-hover);
+        }
     }
     &:focus-visible {
         outline: 2px solid var(--accent);

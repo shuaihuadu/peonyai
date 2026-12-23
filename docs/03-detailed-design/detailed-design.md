@@ -339,6 +339,7 @@ erDiagram
 | 文件夹         | `GET /api/folders` / `POST /api/folders` / `DELETE /api/folders/{id}`                                                                                                  | 管理常用本地文件夹                                      |
 | 文件浏览       | `GET /api/folders/{id}/files`                                                                                                                                          | 列出文件夹内文件（供输入框引用文件）                    |
 | 任务           | `GET /api/tasks` / `POST /api/tasks` / `POST /api/tasks/{id}/messages` / `POST /api/tasks/{id}/cancel`                                                                 | 任务列表、创建启动、多轮追问、取消执行                  |
+| 对话管理       | `PUT /api/tasks/{id}/title` / `PUT /api/tasks/{id}/pin` / `DELETE /api/tasks/{id}` | 重命名、设置或取消置顶、永久删除本地对话 |
 | 会话目录       | `PUT /api/tasks/{id}/workspace` | 保存下一条消息使用的目录 |
 | 回复操作       | `POST /api/tasks/{id}/replies/{replySeq}/regenerate` / `PUT /api/tasks/{id}/replies/{replySeq}/feedback` | 重新生成文本备选、保存或清除单条回复的本机反馈 |
 | 实时流         | `GET /api/tasks/{id}/events`                                                                                                                                           | SSE 订阅任务实时事件流（支持 `afterSeq` 断线续传）      |
@@ -352,7 +353,9 @@ erDiagram
 
 - 自有 REST 响应提供 `X-Request-Id`，有链路活动时也提供 `X-Trace-Id`，与 `ProblemDetails` 正文中的标识一致。SSE 和 Anthropic 兼容协议不参与此约定。
 - 自有 REST 不带 `api-version` 请求头时保留原有响应契约；发送 `api-version: 2026-12-20` 后，原本无正文的 `400`、`404`、`415` 转为本地化 `application/problem+json`，已有业务错误码不变。不支持的版本返回 `400` 和 `api.unsupported_version`。开发环境可在同一宿主令牌保护下读取 `/openapi/legacy.json` 和 `/openapi/2026-12-20.json`。
-- `GET /api/tasks/page` 接受 `pageNumber`（从 1 开始，默认 1）和 `pageSize`（1 至 100，默认 20），按更新时间及任务 ID 降序返回 `items`、`totalCount`、页码和页大小等分页信息。`GET /api/tasks` 仍返回数组。
+- `GET /api/tasks/page` 接受 `pageNumber`（从 1 开始，默认 1）和 `pageSize`（1 至 100，默认 20），返回 `items`、`totalCount`、页码和页大小等分页信息。列表先全局排列置顶对话，按 `pinOrder` 降序，其余按更新时间、任务 ID 降序，再分页。`GET /api/tasks` 使用相同顺序，仍返回数组。存量对话默认不置顶。
+- 重命名接受 `{"title":"新标题"}`，修剪后须为 1 至 120 个 UTF-16 代码单元；不改变最近活动时间或置顶顺序。置顶请求须显式传 `{"pinned":true}` 或 `{"pinned":false}`，前者分配最新顺序，后者清除顺序。后续活动不改变已保存的置顶顺序。
+- 三项对话管理操作成功返回 `204`，对话不存在返回 `404`，请求无效返回 `400`。排队、运行、等待审批或重新生成中的对话删除返回 `409` 和 `task.delete_unavailable`。成功删除后，关联的事件、审批和文件变更记录一并删除，对应事件流结束。工作目录、备份、外部原生会话和定时执行历史不受影响。
 - `POST /api/tasks` 省略 `folderId` 或传 `null` 会创建纯文本对话；显式传入不存在的目录 ID 返回 `404`，不会降级为普通对话。无文件夹的创建和追问不能带附件，创建也不能使用外部 Agent 或直接代办。此类请求返回 `400` 和 `task.workspace_required`。
 - `PUT /api/tasks/{id}/workspace` 必须显式传 `folderId`，`null` 表示清除。目录不存在返回 `404`。外部 Agent 可换到另一个目录，但暂不能清除，传 `null` 返回 `400` 和 `task.workspace_required`。任务详情返回 `workspaceFolderId` 和 `hasWorkspaceHistory`；`folderId` 仍表示创建时的目录。追问可携带 `expectedWorkspace: { folderId }`；与宿主选择不一致时返回 `409` 和 `task.workspace_changed`、不启动新一轮。省略 `expectedWorkspace` 时沿用服务端选择。
 - 目录选择和文件变更归属保存在现有事件流；用户消息事件记录执行使用的目录。历史成果预览和按条、批量恢复使用原目录，旧记录回退到创建时的目录。不迁移文件或修改数据库表结构。
@@ -397,7 +400,7 @@ sequenceDiagram
   - 主导航（icon + tooltip）：**主页**、**技能和工具**、**定时任务**、**设置**
   - 底部固定：**语言切换（EN / 中）**、**深浅主题切换**、**用户头像**（点击直达个人资料）
 - **主页**：
-  - 可收起任务列表（256px）：`+ 新建任务 (⌘N)` + 按时间分组的任务（每条显示所用 Agent 标签与绑定文件夹名）
+    - 可收起任务列表（256px）：`+ 新建任务 (⌘N)` + 分页对话列表。行内「⋯」提供重命名、置顶或取消置顶、删除。置顶后回到第一页，不切换正在查看的对话；确认删除当前对话后回到新建对话，删除其他对话保留当前查看项。
     - 主任务画布：对话消息、可折叠步骤、内联确认卡片、成果快捷芯片及底部悬浮输入框。新建时默认「不使用文件夹」。所有 Agent 可选择、更换或添加目录，保存后对下一条消息生效并清除旧目录附件。Peony Agent 和应用内自定义 Agent 也可清除目录；无文件夹时隐藏文件引用与协作模式，有历史文件时仍可打开成果抽屉。外部 Agent 跨目录时在同一对话用已有文字接续，并提示旧目录状态未传递。
     - 工作区任务的右侧按需抽屉（368px，默认收起）：`成果预览`（Markdown / 表格 / 用默认应用打开）与 `文件改动`（Diff / 单文件与全部恢复原样）。普通对话不提供此入口。
 - **技能和工具**（左侧二级菜单 210px + 右侧全页）：

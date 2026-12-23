@@ -16,7 +16,7 @@ partial class SqlServerWorkspaceContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222083311_AllowFolderlessChat";
+    public override string LastMigrationId => "20261223170002_AddTaskPinOrder";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -534,6 +534,11 @@ partial class SqlServerWorkspaceContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uniqueidentifier")
                     .HasColumnName("folder_id")
                     .HasComment("文件夹标识");
+
+                b.Property<long?>("PinOrder")
+                    .HasColumnType("bigint")
+                    .HasColumnName("pin_order")
+                    .HasComment("置顶顺序");
 
                 b.Property<string>("Status")
                     .IsRequired()

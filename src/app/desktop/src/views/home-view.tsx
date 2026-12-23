@@ -17,6 +17,7 @@ import { useAppStore } from "../stores/app-store";
 import { ReplyActions } from "./reply-actions";
 import { readTaskConversation } from "./task-conversation";
 import { LogoAnimation } from "./logo-animation";
+import { TaskListRow } from "./task-list-row";
 
 const taskPageSize = 20;
 
@@ -527,32 +528,43 @@ export function HomeView() {
                                     (a) => a.id === task.agentId,
                                 );
                                 return (
-                                    <button
+                                    <TaskListRow
                                         key={task.id}
-                                        className={`task-row ${activeTask?.id === task.id ? "active" : ""}`}
-                                        type="button"
-                                        onClick={() => {
+                                        task={task}
+                                        active={activeTask?.id === task.id}
+                                        agentName={agent?.name ?? task.agentId}
+                                        folderName={folder?.name ?? ""}
+                                        running={["running", "approval", "queued"].includes(task.status)}
+                                        text={t}
+                                        onSelect={() => {
                                             if (task.id !== selectedTaskId) setAttachments(null);
                                             setSelectedTaskId(task.id);
                                         }}
-                                    >
-                                        <div className="task-row-top">
-                                            <span
-                                                className={`dot dot-${task.status}`}
-                                            />
-                                            <span className="task-row-title">
-                                                {task.title}
-                                            </span>
-                                        </div>
-                                        <div className="task-row-sub">
-                                            <span className="task-agent-tag">
-                                                {agent?.name ?? task.agentId}
-                                            </span>
-                                            <span className="task-folder-name">
-                                                {folder?.name ?? ""}
-                                            </span>
-                                        </div>
-                                    </button>
+                                        onUpdated={async (action) => {
+                                            if (action === "delete") {
+                                                if (useAppStore.getState().selectedTaskId === task.id) {
+                                                    setSelectedTaskId(null);
+                                                    setDraftFolderId(null);
+                                                    setPrompt("");
+                                                    setAttachments(null);
+                                                    setDrawerOpen(false);
+                                                }
+                                                queryClient.removeQueries({ queryKey: ["tasks", "detail", task.id] });
+                                                setEventsByTask((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== task.id)));
+                                            }
+                                            if (action === "pin") {
+                                                setTaskPageNumber(1);
+                                                taskListRef.current?.scrollTo(0, 0);
+                                            }
+                                            await queryClient.invalidateQueries({ queryKey: ["tasks"] });
+                                            if (action === "delete") {
+                                                setTaskPageNumber((current) => {
+                                                    const page = queryClient.getQueryData<typeof taskPage>(["tasks", "page", current]);
+                                                    return page ? Math.min(current, Math.max(1, page.totalPages)) : current;
+                                                });
+                                            }
+                                        }}
+                                    />
                                 );
                             })}
                         </div>

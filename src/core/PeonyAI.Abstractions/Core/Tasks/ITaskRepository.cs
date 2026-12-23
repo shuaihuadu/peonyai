@@ -10,7 +10,7 @@ public interface ITaskRepository
     /// <returns>任务列表。</returns>
     Task<IReadOnlyList<TaskRecord>> ListTasksAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>按更新时间和标识降序读取指定页的任务记录。</summary>
+    /// <summary>置顶任务优先，其余按更新时间和标识降序读取指定页。</summary>
     /// <param name="pageNumber">从 1 开始的页码。</param>
     /// <param name="pageSize">每页记录数。</param>
     /// <param name="cancellationToken">取消令牌。</param>
@@ -22,6 +22,32 @@ public interface ITaskRepository
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>找到的任务记录，不存在时返回 <see langword="null"/>。</returns>
     Task<TaskRecord?> GetTaskAsync(Guid taskId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 将任务移到置顶队列最前或取消置顶。
+    /// </summary>
+    /// <param name="taskId">任务标识。</param>
+    /// <param name="pinned">为真时置顶，为假时取消置顶。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>找到并更新任务时为真。</returns>
+    Task<bool> SetTaskPinnedAsync(Guid taskId, bool pinned, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 更新任务标题，不改变最后活动时间。
+    /// </summary>
+    /// <param name="taskId">任务标识。</param>
+    /// <param name="title">新标题。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>找到并更新任务时为真。</returns>
+    Task<bool> RenameTaskAsync(Guid taskId, string title, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 删除任务主记录及数据库中关联的对话记录。
+    /// </summary>
+    /// <param name="taskId">任务标识。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>找到并删除任务时为真。</returns>
+    Task<bool> DeleteTaskAsync(Guid taskId, CancellationToken cancellationToken = default);
 
     /// <summary>创建新任务记录。</summary>
     /// <param name="folderId">所属文件夹标识。</param>

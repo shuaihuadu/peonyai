@@ -166,3 +166,17 @@ Owner 明确要求所有 Agent 的目录行为一致，不接受 Codex 等外部
 
 - **已确认的接续方案**：优先使用运行时支持的安全原生续接；不能原样续接时，在同一 Peony AI 对话内用原始文本历史启动所选 Agent 的新原生会话，并明确提示哪些原生状态未保留。不把旧目录的附件、权限或工具状态带到新目录。已有目录之间的切换已接入共享宿主；无目录未放行。
 - **完成门槛**：五个外部适配器逐个验证无目录、A、B、清除，且无目录时不能访问用户文件或执行命令。不能仅靠隐藏界面入口、改工作目录、只读权限或提示词达到这条要求；未证实隔离能力时记录具体阻塞，不宣称统一完成。验收与变更边界见[会话目录切换简报](conversation-workspace/ai-task-brief.md)。
+
+## 决策更新：对话列表管理
+
+Owner 回复「开始实施」后，按确认范围在侧栏对话行的「⋯」菜单提供删除、重命名、置顶和取消置顶，最后置顶的对话在最前。只管理 Peony AI 的会话记录，不调用外部 Agent 删除原生会话。
+
+| 可复用能力 | 原有行为 | 实施方式 |
+| --- | --- | --- |
+| [任务仓储](../../../src/providers/persistence/PeonyAI.Persistence.EntityFrameworkCore/Repositories/TaskRepository.cs)及[任务契约](../../../src/core/PeonyAI.Abstractions/Core/Tasks/ITaskRepository.cs) | 已保存会话标题，分页按最近活动排序；任务事件、审批和文件变更记录关联任务 | 重用标题列和现有删除约束，增加置顶顺序，先全局排序再分页；存量对话默认不置顶 |
+| [任务服务](../../../src/core/PeonyAI/Services/TaskService.cs)与[任务 API](../../../src/webapi/PeonyAI.Api/Controllers/TasksController.cs) | 支持按 ID 读取、继续聊天和取消运行 | 新增标题、置顶状态和删除操作；管理操作不启动 Agent，删除与同一任务的执行、恢复操作互斥 |
+| [桌面主页](../../../src/app/desktop/src/views/home-view.tsx)与[宿主客户端](../../../src/app/desktop/src/shared/network/host-client.ts) | 已分页加载列表并按 ID 读取选中会话 | 复用查询缓存、主题和双语文案，增加可用键盘操作的行菜单、重命名输入和删除确认 |
+
+- 置顶始终排在未置顶之前；再次置顶排到最前。新消息、重命名不改变置顶顺序；取消置顶后按现有活动时间排序。置顶和标题在重启后保留。
+- 只允许删除已停止的对话。确认后删除本地对话及关联记录，不删除或恢复工作目录文件、不清理备份文件、不删除定时计划及其执行记录。删除后不再从该对话访问成果预览和文件恢复；定时执行记录仍在，已删除的对话不能打开。不加回收站和批量管理。
+- 实现边界见[对话列表管理简报](conversation-management/ai-task-brief.md)，验证结果见[实施记录](implementation-record.md)。

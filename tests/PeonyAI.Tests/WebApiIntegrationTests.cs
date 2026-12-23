@@ -948,6 +948,69 @@ public sealed class WebApiIntegrationTests
     }
 
     [TestMethod]
+    public async Task TaskManagement_RenamesPinsAndDeletesOnlyConversationRecordsAsync()
+    {
+        // Arrange
+        ServiceCollection services = new();
+        services.AddPeonyAISqliteStorage(Path.Combine(this._directory, "peonyai.db"));
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        FolderInfo folder = await provider.GetRequiredService<IFolderRepository>().UpsertFolderAsync(this._directory, "Workspace").ConfigureAwait(false);
+        ITaskRepository tasks = provider.GetRequiredService<ITaskRepository>();
+        ITaskEventStore events = provider.GetRequiredService<ITaskEventStore>();
+        IFileChangeRepository changes = provider.GetRequiredService<IFileChangeRepository>();
+        IScheduleRepository schedules = provider.GetRequiredService<IScheduleRepository>();
+        TaskRecord target = await tasks.CreateTaskAsync(folder.Id, "Old name", "peony-agent", AgentExecutionMode.PlanOnly, "completed").ConfigureAwait(false);
+        TaskRecord running = await tasks.CreateTaskAsync(folder.Id, "Active", "peony-agent", AgentExecutionMode.PlanOnly, "running").ConfigureAwait(false);
+        string outputPath = Path.Combine(this._directory, "report.md");
+        await File.WriteAllTextAsync(outputPath, "unchanged").ConfigureAwait(false);
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        await events.AppendTaskEventAsync(target.Id, "UserMessageEvent", "{}").ConfigureAwait(false);
+        await changes.RecordFileChangeAsync(new(Guid.CreateVersion7(), target.Id, "report.md", FileChangeType.Modified, null, "diff", false, now)).ConfigureAwait(false);
+        ScheduleDefinition schedule = new("management-schedule", "Review", new(ScheduleTriggerKind.Weekly, new TimeOnly(12, 0), Weekdays: [DayOfWeek.Monday]),
+            "peony-agent", folder.Id, "Prompt", false, null, now);
+        await schedules.UpsertScheduleAsync(schedule).ConfigureAwait(false);
+        ScheduleRunRecord history = await schedules.RecordScheduleRunAsync(new("management-run", schedule.Id, "success", "Summary", now, target.Id), "Summary", now).ConfigureAwait(false);
+        string url = $"/api/tasks/{target.Id:D}";
+
+        // Act
+        using HttpResponseMessage invalidTitle = await this._client.PutAsJsonAsync($"{url}/title", new { title = "  " }).ConfigureAwait(false);
+        using HttpResponseMessage renamed = await this._client.PutAsJsonAsync($"{url}/title", new { title = "  New name  " }).ConfigureAwait(false);
+        using HttpResponseMessage invalidPin = await this._client.PutAsJsonAsync($"{url}/pin", new { }).ConfigureAwait(false);
+        using HttpResponseMessage pinned = await this._client.PutAsJsonAsync($"{url}/pin", new { pinned = true }).ConfigureAwait(false);
+        TaskRecord? updated = await this._client.GetFromJsonAsync<TaskRecord>(url, serializerOptions).ConfigureAwait(false);
+        PagedResult<TaskRecord>? page = await this._client.GetFromJsonAsync<PagedResult<TaskRecord>>("/api/tasks/page?pageSize=1", serializerOptions).ConfigureAwait(false);
+        using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
+        using HttpResponseMessage stream = await this._client.GetAsync($"{url}/events", HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
+        using StreamReader reader = new(await stream.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false));
+        using HttpResponseMessage activeConflict = await this._client.DeleteAsync($"/api/tasks/{running.Id:D}").ConfigureAwait(false);
+        using HttpResponseMessage deleted = await this._client.DeleteAsync(url).ConfigureAwait(false);
+        string remainingEvents = await reader.ReadToEndAsync(deadline.Token).ConfigureAwait(false);
+        using HttpResponseMessage missing = await this._client.GetAsync(url).ConfigureAwait(false);
+        using HttpResponseMessage missingDelete = await this._client.DeleteAsync(url).ConfigureAwait(false);
+
+        // Assert
+        Assert.AreEqual(HttpStatusCode.BadRequest, invalidTitle.StatusCode);
+        Assert.AreEqual(HttpStatusCode.NoContent, renamed.StatusCode);
+        Assert.AreEqual(HttpStatusCode.BadRequest, invalidPin.StatusCode);
+        Assert.AreEqual(HttpStatusCode.NoContent, pinned.StatusCode);
+        Assert.IsNotNull(updated);
+        Assert.AreEqual("New name", updated.Title);
+        Assert.AreEqual(target.UpdatedAt, updated.UpdatedAt);
+        Assert.IsNotNull(updated.PinOrder);
+        Assert.AreEqual(target.Id, page?.Items.Single().Id);
+        Assert.AreEqual(HttpStatusCode.Conflict, activeConflict.StatusCode);
+        Assert.AreEqual(HttpStatusCode.NoContent, deleted.StatusCode);
+        StringAssert.Contains(remainingEvents, "event: UserMessageEvent");
+        Assert.AreEqual(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.AreEqual(HttpStatusCode.NotFound, missingDelete.StatusCode);
+        Assert.HasCount(0, await events.ListTaskEventsAsync(target.Id).ConfigureAwait(false));
+        Assert.HasCount(0, await changes.ListFileChangesAsync(target.Id).ConfigureAwait(false));
+        Assert.AreEqual(running, await tasks.GetTaskAsync(running.Id).ConfigureAwait(false));
+        Assert.AreEqual(history, (await schedules.ListScheduleRunsAsync(10).ConfigureAwait(false)).Single());
+        Assert.AreEqual("unchanged", await File.ReadAllTextAsync(outputPath).ConfigureAwait(false));
+    }
+
+    [TestMethod]
     public async Task TaskArtifacts_ReadsOnlyTheRequestedTaskHistoryAsync()
     {
         // Arrange

@@ -34,4 +34,9 @@ public sealed record TaskRecord(
     /// 获取会话是否有使用过工作文件夹的记录。
     /// </summary>
     public bool HasWorkspaceHistory { get; init; } = FolderId is not null;
+
+    /// <summary>
+    /// 获取置顶顺序；未置顶时为空，数值越大越靠前。
+    /// </summary>
+    public long? PinOrder { get; init; }
 }

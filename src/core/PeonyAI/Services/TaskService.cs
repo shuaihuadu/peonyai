@@ -15,6 +15,7 @@ public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders
 {
     internal const string WorkspaceChanged = "TaskWorkspaceChangedEvent";
     internal const string FileChangeWorkspace = "FileChangeWorkspaceEvent";
+    private const int MaxTitleLength = 120;
 
     internal static bool IsWorkspaceMetadata(TaskEventRecord record) => record.EventType is WorkspaceChanged or FileChangeWorkspace;
 
@@ -24,6 +25,67 @@ public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders
     /// <inheritdoc cref="ITaskRepository.ListTaskPageAsync" />
     public Task<PagedResult<TaskRecord>> ListPageAsync(int pageNumber, int pageSize, CancellationToken cancellationToken) =>
         tasks.ListTaskPageAsync(pageNumber, pageSize, cancellationToken);
+
+    /// <summary>
+    /// 更改对话标题，不改变对话的排序。
+    /// </summary>
+    /// <param name="id">任务标识。</param>
+    /// <param name="title">去掉首尾空白后应有 1 至 120 个字符。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>更新结果，或标题无效及任务缺失信息。</returns>
+    public async Task<OperationResult<bool>> RenameAsync(Guid id, string? title, CancellationToken cancellationToken = default)
+    {
+        string? normalized = title?.Trim();
+        if (normalized is null or { Length: 0 or > MaxTitleLength })
+        {
+            return new(false, PeonyErrors.InvalidTaskTitle);
+        }
+
+        bool updated = await tasks.RenameTaskAsync(id, normalized, cancellationToken).ConfigureAwait(false);
+        return new(updated, IsMissing: !updated);
+    }
+
+    /// <summary>
+    /// 将对话移到置顶队列最前或取消置顶。
+    /// </summary>
+    /// <param name="id">任务标识。</param>
+    /// <param name="pinned">是否置顶。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>更新结果，或任务缺失信息。</returns>
+    public async Task<OperationResult<bool>> SetPinnedAsync(Guid id, bool pinned, CancellationToken cancellationToken = default)
+    {
+        bool updated = await tasks.SetTaskPinnedAsync(id, pinned, cancellationToken).ConfigureAwait(false);
+        return new(updated, IsMissing: !updated);
+    }
+
+    /// <summary>
+    /// 删除已停止的本地对话，不访问工作目录。
+    /// </summary>
+    /// <param name="id">任务标识。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>删除结果，或对话正在执行及任务缺失信息。</returns>
+    public async Task<OperationResult<bool>> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        using TaskExecutionCoordinator.TaskMutation mutation = await coordinator.EnterMutationAsync(id, cancellationToken).ConfigureAwait(false);
+        TaskRecord? task = await tasks.GetTaskAsync(id, cancellationToken).ConfigureAwait(false);
+        if (task is null)
+        {
+            return new(false, IsMissing: true);
+        }
+
+        if (coordinator.IsRunning(id) || task.Status is "running" or "approval" or "queued")
+        {
+            return new(false, PeonyErrors.TaskDeleteUnavailable);
+        }
+
+        bool deleted = await tasks.DeleteTaskAsync(id, cancellationToken).ConfigureAwait(false);
+        if (deleted)
+        {
+            coordinator.CloseSubscriptions(id);
+        }
+
+        return new(deleted, IsMissing: !deleted);
+    }
 
     /// <inheritdoc cref="ITaskRepository.GetTaskAsync" />
     public async Task<TaskRecord?> GetAsync(Guid id, CancellationToken ct)
@@ -65,6 +127,7 @@ public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders
     /// <returns>保存后的任务，或任务、目录缺失及不支持的结果。</returns>
     public async Task<OperationResult<TaskRecord>> SetWorkspaceAsync(Guid id, Guid? folderId, CancellationToken cancellationToken = default)
     {
+        using TaskExecutionCoordinator.TaskMutation mutation = await coordinator.EnterMutationAsync(id, cancellationToken).ConfigureAwait(false);
         TaskRecord? task = await this.GetAsync(id, cancellationToken).ConfigureAwait(false);
         if (task is null)
         {
@@ -169,6 +232,7 @@ public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders
     public async Task<OperationResult<TaskRecord>> SendMessageAsync(Guid id, string prompt, IReadOnlyList<string>? contextFiles,
         bool checkWorkspace, Guid? expectedFolderId, CancellationToken cancellationToken = default)
     {
+        using TaskExecutionCoordinator.TaskMutation mutation = await coordinator.EnterMutationAsync(id, cancellationToken).ConfigureAwait(false);
         TaskRecord? task = await this.GetAsync(id, cancellationToken).ConfigureAwait(false);
         if (task is null)
         {
@@ -221,6 +285,7 @@ public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders
     /// <returns>已接受的任务，或者回复缺失、过期、不支持或运行冲突的结果。</returns>
     public async Task<OperationResult<TaskRecord>> RegenerateReplyAsync(Guid id, long replySeq, CancellationToken cancellationToken = default)
     {
+        using TaskExecutionCoordinator.TaskMutation mutation = await coordinator.EnterMutationAsync(id, cancellationToken).ConfigureAwait(false);
         TaskRecord? task = await tasks.GetTaskAsync(id, cancellationToken).ConfigureAwait(false);
         if (task is null)
         {
@@ -263,6 +328,7 @@ public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders
             return new(false, PeonyErrors.InvalidTaskReplyFeedback);
         }
 
+        using TaskExecutionCoordinator.TaskMutation mutation = await coordinator.EnterMutationAsync(id, cancellationToken).ConfigureAwait(false);
         TaskReplyHistory history = TaskReplyHistory.Read(await events.ListTaskEventsAsync(id, cancellationToken: cancellationToken).ConfigureAwait(false));
         if (!history.ReplyQuestions.ContainsKey(replySeq))
         {
@@ -422,6 +488,7 @@ public sealed class TaskService(ITaskRepository tasks, IFolderRepository folders
     /// <returns>恢复数量或缺失资源信息。</returns>
     public async Task<OperationResult<int>> RestoreAsync(Guid id, Guid? changeId, CancellationToken ct)
     {
+        using TaskExecutionCoordinator.TaskMutation mutation = await coordinator.EnterMutationAsync(id, ct).ConfigureAwait(false);
         TaskRecord? task = await tasks.GetTaskAsync(id, ct).ConfigureAwait(false);
         if (task is null)
         {

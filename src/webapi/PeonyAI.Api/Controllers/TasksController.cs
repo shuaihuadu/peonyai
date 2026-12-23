@@ -41,6 +41,59 @@ public sealed class TasksController(TaskService service) : ControllerBase
         return task is null ? this.NotFound() : this.Ok(task);
     }
 
+    /// <summary>
+    /// 更新本地对话的标题。
+    /// </summary>
+    /// <param name="id">任务标识。</param>
+    /// <param name="request">新标题。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>更新结果、标题错误或任务不存在响应。</returns>
+    [HttpPut("{id:guid}/title")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> RenameAsync(Guid id, TaskTitleUpdateRequest request, CancellationToken cancellationToken = default) =>
+        this.ManagementResponse(await service.RenameAsync(id, request.Title, cancellationToken).ConfigureAwait(false));
+
+    /// <summary>
+    /// 置顶或取消置顶本地对话。
+    /// </summary>
+    /// <param name="id">任务标识。</param>
+    /// <param name="request">显式的置顶选择。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>更新结果或任务不存在响应。</returns>
+    [HttpPut("{id:guid}/pin")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> SetPinnedAsync(Guid id, TaskPinUpdateRequest request, CancellationToken cancellationToken = default) =>
+        this.ManagementResponse(await service.SetPinnedAsync(id, request.Pinned is true, cancellationToken).ConfigureAwait(false));
+
+    /// <summary>
+    /// 删除已停止的本地对话，保留工作目录文件。
+    /// </summary>
+    /// <param name="id">任务标识。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>删除结果、状态冲突或任务不存在响应。</returns>
+    [HttpDelete("{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> DeleteAsync(Guid id, CancellationToken cancellationToken = default) =>
+        this.ManagementResponse(await service.DeleteAsync(id, cancellationToken).ConfigureAwait(false));
+
+    /// <summary>
+    /// 指定对话的新标题。
+    /// </summary>
+    /// <param name="Title">新标题。</param>
+    public sealed record TaskTitleUpdateRequest(string? Title);
+
+    /// <summary>
+    /// 指定对话的置顶状态。
+    /// </summary>
+    /// <param name="Pinned">为真时置顶，为假时取消置顶。</param>
+    public sealed record TaskPinUpdateRequest([Required] bool? Pinned);
+
     /// <summary>创建并启动任务。</summary>
     /// <param name="request">任务请求。</param>
     /// <param name="ct">取消令牌。</param>
@@ -206,6 +259,9 @@ public sealed class TasksController(TaskService service) : ControllerBase
 
         return this.Ok(new { restored = result.Value });
     }
+
+    private IActionResult ManagementResponse(OperationResult<bool> result) =>
+        result.Error is not null ? this.ErrorResponse(result.Error) : result.IsMissing ? this.NotFound() : this.NoContent();
 
     private IActionResult TaskResponse(OperationResult<TaskRecord> result)
     {
