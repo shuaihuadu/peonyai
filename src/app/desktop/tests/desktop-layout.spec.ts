@@ -21,6 +21,8 @@ test("task history pagination keeps the open conversation", async () => {
         });
         const page = await application.firstWindow();
         page.setDefaultTimeout(5000);
+        await page.addInitScript(() => { Math.random = () => 0; });
+        await page.emulateMedia({ reducedMotion: "no-preference" });
         const pageErrors: string[] = [];
         page.on("pageerror", (error) => pageErrors.push(error.message));
         const timestamp = new Date().toISOString();
@@ -75,6 +77,42 @@ test("task history pagination keeps the open conversation", async () => {
         });
         await page.reload();
 
+        const logo = page.locator("[data-logo-animation]");
+        await expect(logo).toHaveAttribute("data-logo-animation", "01");
+        const timing = await logo.evaluate((element) => element.getAnimations({ subtree: true })
+            .map((animation) => animation.effect?.getComputedTiming().endTime));
+        expect(timing.length).toBeGreaterThan(0);
+        expect(timing.every((duration) => duration === 3000)).toBe(true);
+        await expect(logo).toHaveAttribute("data-logo-animation", "02");
+
+        const startTimes = await logo.evaluate((element) => element.getAnimations({ subtree: true }).map((animation) => animation.startTime));
+        await page.locator(".composer-box").getByRole("textbox").fill("Draft does not restart the logo");
+        await expect(logo).toHaveAttribute("data-logo-animation", "02");
+        expect(await logo.evaluate((element) => element.getAnimations({ subtree: true }).map((animation) => animation.startTime))).toEqual(startTimes);
+        await page.locator(".composer-box").getByRole("textbox").fill("");
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await expect(page.locator(".welcome-logo")).toHaveAttribute("src", "./logo.svg");
+        await expect(logo).toHaveCount(0);
+        expect(await page.locator(".welcome-view").evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(0);
+        await page.emulateMedia({ reducedMotion: "no-preference" });
+        await expect(logo).toHaveCount(1);
+        for (let target = 0; target < 10; target++) {
+            const selected = Number(await logo.getAttribute("data-logo-animation")) - 1;
+            if (selected === target) continue;
+            const candidate = target > selected ? target - 1 : target;
+            await logo.evaluate((element, random) => {
+                Math.random = () => random;
+                element.getAnimations({ subtree: true }).forEach((animation) => animation.finish());
+            }, (candidate + 0.5) / 9);
+            await expect(logo).toHaveAttribute("data-logo-animation", String(target + 1).padStart(2, "0"));
+            const timings = await logo.evaluate((element) => element.getAnimations({ subtree: true })
+                .map((animation) => animation.effect?.getComputedTiming()));
+            expect(timings.length).toBeGreaterThan(0);
+            expect(timings.every((value) => value?.endTime === 3000 && value.iterations === 1)).toBe(true);
+        }
+        await logo.evaluate((element) => element.getAnimations({ subtree: true }).forEach((animation) => { animation.currentTime = 2500; }));
+        await page.screenshot({ path: test.info().outputPath("logo-light.png"), scale: "css" });
+
         const rows = page.locator(".task-nav .task-row");
         const pager = page.getByRole("navigation", { name: "任务分页" });
         await expect(rows).toHaveCount(20);
@@ -82,6 +120,9 @@ test("task history pagination keeps the open conversation", async () => {
         await expect(pager.getByRole("button", { name: "上一页" })).toBeDisabled();
         await rows.getByText("History 1", { exact: true }).click();
         await expect(page.getByText("Saved first conversation", { exact: true })).toBeVisible();
+        await expect(page.locator(".welcome-logo")).toHaveCount(0);
+        expect(await page.evaluate(() => document.getAnimations().filter((animation) =>
+            animation instanceof CSSAnimation && /^a\d+-play$/.test(animation.animationName)).length)).toBe(0);
         const initialConversationRequests = conversationRequests;
 
         await pager.getByRole("button", { name: "下一页" }).click();
@@ -95,6 +136,8 @@ test("task history pagination keeps the open conversation", async () => {
         releaseTaskDetail?.();
 
         await page.getByRole("button", { name: "新建任务", exact: false }).click();
+        await expect(logo).toHaveCount(1);
+        expect(await logo.evaluate((element) => element.getAnimations({ subtree: true }).length)).toBeGreaterThan(0);
         await page.locator(".composer-box").getByRole("textbox").fill("New pagination task");
         await page.locator(".composer-box .send-btn").click();
         await expect(pager).toContainText("第 1 / 2 页");
@@ -122,6 +165,14 @@ test("task history pagination keeps the open conversation", async () => {
         expect(pageRequests.every(({ pageSize }) => pageSize === 20)).toBe(true);
         expect(fullTaskListRequests).toBe(0);
         expect(pageErrors).toEqual([]);
+        await page.getByRole("button", { name: "New task", exact: false }).click();
+        await expect(logo).toHaveCount(1);
+        const bounds = await page.locator(".welcome-logo").boundingBox();
+        expect(bounds?.width).toBe(96);
+        expect(bounds?.height).toBe(96);
+        await logo.evaluate((element) => element.getAnimations({ subtree: true }).forEach((animation) => { animation.currentTime = 2500; }));
+        await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(1));
+        await page.screenshot({ path: test.info().outputPath("logo-dark-minimum.png"), scale: "css" });
     } finally {
         releaseTaskDetail?.();
         await application?.close();

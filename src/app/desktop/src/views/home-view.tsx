@@ -14,6 +14,7 @@ import {
 import { useAppStore } from "../stores/app-store";
 import { ReplyActions } from "./reply-actions";
 import { readTaskConversation } from "./task-conversation";
+import { LogoAnimation } from "./logo-animation";
 
 const taskPageSize = 20;
 
@@ -620,13 +621,7 @@ export function HomeView() {
                     <div className="stage-inner">
                         {!activeTask ? (
                             <div className="welcome-view">
-                                <img
-                                    className="welcome-logo"
-                                    src="./logo.svg?bloom#petals"
-                                    alt=""
-                                    width="96"
-                                    height="96"
-                                />
+                                <LogoAnimation />
                                 <h2 className="welcome-title">
                                     {t.home.welcomePrefix}
                                     {activeProfile?.name ?? "Peony"}，

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 120 120" role="img" aria-labelledby="a08-title">
+<title id="a08-title">细线变奏</title>
+<style>
+@keyframes a08-play{0%,100%{stroke-width:4;opacity:.65}50%,75%{stroke-width:12;opacity:1}}
+#a08-art .motion{animation:a08-play calc(3s * var(--pace,1)) cubic-bezier(.4,0,.2,1) 1 both;transform-origin:0px 0px}
+
+#a08-still{display:none}
+@media(prefers-reduced-motion:reduce){#a08-art{display:none}#a08-art .motion{animation:none}#a08-still{display:inline}}
+</style>
+<defs><path id="a08-shape" d="M-27 38V-36H9A24 24 0 0 1 9 12H-10V-19H9A7 7 0 0 1 9 -5H5" pathLength="1"/></defs>
+<g fill="none" stroke="currentColor" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><g id="a08-art"><g class="motion" style="animation-delay:calc(0s * var(--pace,1))"><use href="#a08-shape" /></g></g><g id="a08-still"><use href="#a08-shape" /></g></g>
+</svg>

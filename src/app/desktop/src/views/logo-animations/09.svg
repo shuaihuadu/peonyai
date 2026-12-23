@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 120 120" role="img" aria-labelledby="a09-title">
+<title id="a09-title">丝线穿针</title>
+<style>
+@keyframes a09-play{0%,5%{stroke-dasharray:.12 .88;stroke-dashoffset:1;stroke-width:3}38%{stroke-dasharray:.12 .88;stroke-dashoffset:0;stroke-width:4}62%,84%{stroke-dasharray:1 0;stroke-dashoffset:0;stroke-width:12}100%{stroke-dasharray:.12 .88;stroke-dashoffset:-1;stroke-width:3}}
+#a09-art .motion{animation:a09-play calc(3s * var(--pace,1)) cubic-bezier(.4,0,.2,1) 1 both;transform-origin:0px 0px}
+#a09-art .motion{stroke-dasharray:1;stroke-dashoffset:0}
+#a09-still{display:none}
+@media(prefers-reduced-motion:reduce){#a09-art{display:none}#a09-art .motion{animation:none}#a09-still{display:inline}}
+</style>
+<defs><path id="a09-shape" d="M-27 38V-36H9A24 24 0 0 1 9 12H-10V-19H9A7 7 0 0 1 9 -5H5" pathLength="1"/></defs>
+<g fill="none" stroke="currentColor" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><g id="a09-art"><g class="motion" style="animation-delay:calc(0s * var(--pace,1))"><use href="#a09-shape" /></g></g><g id="a09-still"><use href="#a09-shape" /></g></g>
+</svg>
