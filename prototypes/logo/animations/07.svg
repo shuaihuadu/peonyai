@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 120 120" role="img" aria-labelledby="a07-title">
-<title id="a07-title">短线流动</title>
+<title id="a07-title">圆点流动</title>
 <style>
-@keyframes a07-play{0%{stroke-dasharray:.035 .055;stroke-dashoffset:0}45%{stroke-dasharray:.035 .055;stroke-dashoffset:-1}65%,90%{stroke-dasharray:1 0;stroke-dashoffset:-1}100%{stroke-dasharray:.035 .055;stroke-dashoffset:-1}}
+@keyframes a07-play{0%{stroke-dasharray:0 .08;stroke-dashoffset:0}45%{stroke-dasharray:0 .08;stroke-dashoffset:-1}65%,90%{stroke-dasharray:1 0;stroke-dashoffset:-1}100%{stroke-dasharray:0 .08;stroke-dashoffset:-1}}
 #a07-art .motion{animation:a07-play calc(3s * var(--pace,1)) cubic-bezier(.4,0,.2,1) infinite;transform-origin:0px 0px}
 #a07-art .motion{stroke-dasharray:.035 .055}
 #a07-still{display:none}

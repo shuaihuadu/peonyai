@@ -59,7 +59,7 @@ add('中央开窗', '显影', 5, '0%,8%{clip-path:inset(0 50% 0 50%)}55%,85%{cli
 
 add('光点巡游', '节奏', 4, '0%{offset-distance:0%;opacity:0}10%,90%{opacity:1}100%{offset-distance:100%;opacity:0}', 'dot');
 add('双点接力', '节奏', 5, '0%{offset-distance:0%;opacity:0}10%,80%{opacity:1}100%{offset-distance:100%;opacity:0}', 'dots');
-add('短线流动', '节奏', 5, '0%{stroke-dasharray:.035 .055;stroke-dashoffset:0}45%{stroke-dasharray:.035 .055;stroke-dashoffset:-1}65%,90%{stroke-dasharray:1 0;stroke-dashoffset:-1}100%{stroke-dasharray:.035 .055;stroke-dashoffset:-1}', 'rhythm');
+add('圆点流动', '节奏', 5, '0%{stroke-dasharray:0 .08;stroke-dashoffset:0}45%{stroke-dasharray:0 .08;stroke-dashoffset:-1}65%,90%{stroke-dasharray:1 0;stroke-dashoffset:-1}100%{stroke-dasharray:0 .08;stroke-dashoffset:-1}', 'rhythm');
 add('虚实交织', '节奏', 5, '0%,100%{stroke-dasharray:.035 .055;stroke-dashoffset:0}50%{stroke-dasharray:.15 .02;stroke-dashoffset:-.5}', 'rhythm');
 add('波峰脉冲', '节奏', 4.5, '0%,100%{stroke-dasharray:.05 .95;stroke-dashoffset:1;stroke-width:8}50%{stroke-dasharray:.2 .8;stroke-dashoffset:0;stroke-width:14}', 'dash');
 
@@ -69,6 +69,27 @@ add('柔光律动', '质感', 4.5, '0%,100%{filter:drop-shadow(0 0 0 #5a45c600)}
 add('丝带倾舞', '质感', 6, '0%,100%{transform:skewY(0) scale(1)}25%{transform:skewY(6deg) scale(.98,1.02)}50%{transform:skewY(0) scale(1)}75%{transform:skewY(-6deg) scale(1.02,.98)}');
 add('安静定格', '质感', 7, '0%,8%{opacity:0;transform:translateY(6px);filter:blur(2px)}30%,88%{opacity:1;transform:translateY(0);filter:blur(0)}100%{opacity:0;transform:translateY(0);filter:blur(0)}');
 
+add('墨滴醒来', '新作·显影', 3, '0%,6%{clip-path:circle(3% at 28% 82%);opacity:.5}48%,82%{clip-path:circle(110% at 28% 82%);opacity:1}100%{clip-path:circle(3% at 28% 82%);opacity:.5}', 'reveal-disc');
+add('双向会合', '新作·重组', 3, '0%,8%{transform:translateX(calc(var(--side) * 22px));opacity:0}38%{transform:translateX(calc(var(--side) * -2px));opacity:1}52%,84%{transform:translateX(0);opacity:1}100%{transform:translateX(calc(var(--side) * 22px));opacity:0}', 'halves');
+add('螺旋归心', '新作·轻舞', 3, '0%,6%{transform:rotate(-110deg) scale(.18);opacity:0}42%{transform:rotate(5deg) scale(1.04);opacity:1}56%,84%{transform:rotate(0) scale(1);opacity:1}100%{transform:rotate(45deg) scale(.18);opacity:0}');
+add('折扇轻启', '新作·重组', 3, '0%,5%{transform:rotate(-25deg) scaleY(.15);opacity:0}40%,76%{transform:rotate(0) scaleY(1);opacity:1}100%{transform:rotate(15deg) scaleY(.15);opacity:0}', 'slice-y');
+add('星芒点亮', '新作·光影', 3, '0%,12%,100%{transform:scale(.1);opacity:0}30%{transform:scale(1.1);opacity:.8}48%{transform:scale(.7);opacity:.45}65%,90%{transform:scale(1.4);opacity:0}', 'spark');
+add('彗尾绕行', '新作·光影', 3, '0%{stroke-dashoffset:1;opacity:0}8%,88%{opacity:1}100%{stroke-dashoffset:-1;opacity:0}', 'comet');
+add('丝线穿针', '新作·显影', 3, '0%,5%{stroke-dasharray:.12 .88;stroke-dashoffset:1;stroke-width:3}38%{stroke-dasharray:.12 .88;stroke-dashoffset:0;stroke-width:4}62%,84%{stroke-dasharray:1 0;stroke-dashoffset:0;stroke-width:12}100%{stroke-dasharray:.12 .88;stroke-dashoffset:-1;stroke-width:3}', 'draw');
+add('纸片合拢', '新作·重组', 3, '0%,5%{transform:translate(12px,12px) rotate(-18deg) scale(.7);opacity:0}42%,76%{transform:translate(0,0) rotate(0) scale(1);opacity:1}100%{transform:translate(-12px,-12px) rotate(18deg) scale(.7);opacity:0}', 'tiles');
+add('月弧相伴', '新作·光影', 3, '0%{transform:rotate(0)}100%{transform:rotate(360deg)}', 'orbit');
+add('水纹留白', '新作·光影', 3, '0%,5%{transform:scale(.4);opacity:0;stroke-width:2}18%{opacity:.45}78%,100%{transform:scale(1.2);opacity:0;stroke-width:.5}', 'ripples');
+add('轻叩回声', '新作·轻舞', 3, '0%,100%{transform:translate(0,0) scale(1);opacity:0}32%{transform:translate(4px,-4px) scale(1.08);opacity:.22}75%{transform:translate(8px,-8px) scale(1.16);opacity:0}', 'echo');
+add('钟摆回正', '新作·轻舞', 3, '0%,12%,86%,100%{transform:rotate(0)}28%{transform:rotate(-12deg)}44%{transform:rotate(8deg)}59%{transform:rotate(-4deg)}72%{transform:rotate(1.5deg)}', 'pendulum');
+add('镜中相逢', '新作·重组', 3, '0%,6%{transform:scaleX(.08);opacity:0}35%{transform:scaleX(-1);opacity:.35}48%{transform:scaleX(.08);opacity:.5}66%,86%{transform:scaleX(1);opacity:1}100%{transform:scaleX(.08);opacity:0}');
+add('雨后清晰', '新作·显影', 3, '0%,8%{clip-path:inset(100% 0 0 0);filter:blur(3px);opacity:.3}50%,84%{clip-path:inset(0 0 0 0);filter:blur(0);opacity:1}100%{clip-path:inset(0 0 100% 0);filter:blur(3px);opacity:.3}', 'reveal-y');
+add('书页折角', '新作·重组', 3, '0%,8%{transform:translateY(calc(var(--side) * 12px)) skewX(calc(var(--side) * 18deg));opacity:0}48%,84%{transform:translateY(0) skewX(0);opacity:1}100%{transform:translateY(calc(var(--side) * -12px)) skewX(calc(var(--side) * -18deg));opacity:0}', 'halves-y');
+add('绸带飘落', '新作·轻舞', 3, '0%,6%{transform:translate(-8px,-16px) rotate(-8deg) skewY(8deg);opacity:0}28%{transform:translate(4px,-7px) rotate(5deg) skewY(-5deg);opacity:1}48%{transform:translate(-2px,1px) rotate(-2deg) skewY(2deg)}64%,86%{transform:translate(0,0) rotate(0) skewY(0);opacity:1}100%{transform:translate(4px,12px) rotate(4deg) skewY(-4deg);opacity:0}');
+add('细雨成字', '新作·显影', 3, '0%,6%{stroke-dasharray:.005 .08;stroke-width:2;opacity:.25}35%{stroke-dasharray:.025 .04;stroke-width:5;opacity:.7}62%,86%{stroke-dasharray:1 0;stroke-width:12;opacity:1}100%{stroke-dasharray:.005 .08;stroke-width:2;opacity:.25}', 'rhythm');
+add('暖光掠影', '新作·光影', 3, '0%,8%{transform:translate(-70px,25px) rotate(-25deg);opacity:0}22%{opacity:.8}65%{transform:translate(70px,-25px) rotate(-25deg);opacity:.8}80%,100%{transform:translate(70px,-25px) rotate(-25deg);opacity:0}', 'light-x');
+add('落款轻印', '新作·轻舞', 3, '0%,8%{transform:scale(1.25);opacity:0;stroke-width:6}30%{transform:scale(.94);opacity:1;stroke-width:13}44%,86%{transform:scale(1);opacity:1;stroke-width:12}100%{transform:scale(1);opacity:0;stroke-width:12}');
+add('弦月开窗', '新作·显影', 3, '0%,6%{clip-path:ellipse(0% 65% at 0% 50%)}48%,84%{clip-path:ellipse(130% 100% at 0% 50%)}100%{clip-path:ellipse(0% 65% at 100% 50%)}', 'reveal-disc');
+
 function svg(variant, prefix) {
   const { name, duration, frames, mode } = variant;
   const use = (attributes = '') => `<use href="#${prefix}-shape" ${attributes}/>`;
@@ -76,7 +97,25 @@ function svg(variant, prefix) {
   let definitions = `<path id="${prefix}-shape" d="${path}" pathLength="1"/>`;
   let body;
   let extra = '';
-  if (mode === 'whole') body = animated(use());
+  if (mode === 'pendulum') {
+    extra = '.motion{transform-origin:-27px -36px!important}';
+    body = animated(use());
+  } else if (mode.startsWith('halves')) {
+    body = [-1, 1].map(side => {
+      const bounds = mode === 'halves-y' ? [-60, side < 0 ? -60 : 0, 120, 60] : [side < 0 ? -60 : 0, -60, 60, 120];
+      definitions += `<clipPath id="${prefix}-half-${side}"><rect x="${bounds[0]}" y="${bounds[1]}" width="${bounds[2]}" height="${bounds[3]}"/></clipPath>`;
+      return `<g style="--side:${side}">${animated(`<g clip-path="url(#${prefix}-half-${side})">${use()}</g>`)}</g>`;
+    }).join('');
+  } else if (mode === 'spark') {
+    body = use() + [[31,-28],[-30,34],[9,-6]].map(([x,y], index) => `<g transform="translate(${x} ${y})" stroke-width="1.5">${animated('<path d="M-8 0H8M0-8V8M-4-4L4 4M-4 4L4-4"/>', -index * .55)}</g>`).join('');
+  } else if (mode === 'comet') {
+    body = use('opacity=".3"') + [0, 1, 2].map(index => `<g stroke-width="${8 - index * 2}" opacity="${1 - index * .3}">${animated(use(), -index * .09)}</g>`).join('');
+    extra = '.motion{stroke-dasharray:.075 .925}';
+  } else if (mode === 'orbit') {
+    body = use() + `<g stroke-width="1.2">${animated('<ellipse rx="48" ry="48" stroke-dasharray="50 252" opacity=".45"/><circle cx="48" r="2.5" fill="' + color + '" stroke="none"/>')}</g>`;
+  } else if (mode === 'ripples') {
+    body = use() + [0, 1].map(index => animated('<circle r="43"/>', -index * 1.5)).join('');
+  } else if (mode === 'whole') body = animated(use());
   else if (['draw', 'dash', 'rhythm'].includes(mode)) {
     extra = mode === 'draw' ? '.motion{stroke-dasharray:1;stroke-dashoffset:0}' : mode === 'dash' ? `.motion{stroke-dasharray:.12 .88;stroke:${color}}` : '.motion{stroke-dasharray:.035 .055}';
     body = (mode === 'dash' ? use('opacity=".32"') : '') + animated(use());
@@ -113,7 +152,7 @@ ${extra.replaceAll('.motion', `#${prefix}-art .motion`)}
 </svg>`;
 }
 
-const retained = new Set(['01', '02', '03', '04', '36', '41', '43', '47']);
+const retained = new Set(['01', '02', '03', '04', '36', '41', '43', '47', '57', '67']);
 const catalog = variants.map((variant, index) => ({ ...variant, id: String(index + 1).padStart(2, '0') }))
 .filter(variant => retained.has(variant.id)).map((variant, index) => {
   const legacyId = variant.id;
@@ -138,17 +177,19 @@ const items = ${JSON.stringify(catalog.map(({id,name,category}) => ({id,name,cat
 const cards = [...document.querySelectorAll('article')];
 const dialog = document.querySelector('dialog');
 const favorites = new Set();
-const favoriteKey = 'peony-logo-animation-favorites-v3';
-const previousIds = {'01':'01','02':'02','03':'03','04':'04','06':'05','07':'06','08':'07','09':'08'};
+const favoriteKey = 'peony-logo-animation-favorites-v4';
+const previousIds = {'01':'01','02':'02','03':'03','04':'04','05':'05','06':'06','07':'07','08':'08','15':'09','25':'10'};
+const previousV2Ids = {'01':'01','02':'02','03':'03','04':'04','06':'05','07':'06','08':'07','09':'08'};
 const legacyIds = ${JSON.stringify(Object.fromEntries(catalog.map(({legacyId,id}) => [legacyId,id])))};
 try {
   const saved = localStorage.getItem(favoriteKey);
   if (saved !== null) {
     for (const id of JSON.parse(saved)) favorites.add(id);
   } else {
-    const previous = localStorage.getItem('peony-logo-animation-favorites-v2');
-    const mapping = previous !== null ? previousIds : legacyIds;
-    for (const id of JSON.parse(previous ?? localStorage.getItem('peony-logo-animation-favorites') ?? '[]')) {
+    const previous = localStorage.getItem('peony-logo-animation-favorites-v3');
+    const previousV2 = localStorage.getItem('peony-logo-animation-favorites-v2');
+    const mapping = previous !== null ? previousIds : previousV2 !== null ? previousV2Ids : legacyIds;
+    for (const id of JSON.parse(previous ?? previousV2 ?? localStorage.getItem('peony-logo-animation-favorites') ?? '[]')) {
       if (mapping[id]) favorites.add(mapping[id]);
     }
     localStorage.setItem(favoriteKey, JSON.stringify([...favorites]));
