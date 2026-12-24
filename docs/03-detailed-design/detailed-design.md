@@ -87,13 +87,16 @@ src/core/PeonyAI.Abstractions/
 | 事件类型           | 关键载荷                                                     | 用途                                 |
 | ------------------ | ------------------------------------------------------------ | ------------------------------------ |
 | `TextDelta`        | `Delta`                                                      | 助手正文流式增量                     |
-| `StepUpdated`      | `StepId`、`Summary`、`Detail`、`Completed`                   | 渲染对话中的可折叠执行步骤           |
+| `StepUpdated`      | `StepId`、`Summary`、`Detail`、`Completed`、可选 `ToolStatus` | 按步骤 ID 更新同一条工具状态；兼容旧步骤 |
+| `RunTodoUpdated`   | `Items`（每项包含 `Content`、`Status`）                        | 替换本轮待办快照；空列表清空            |
 | `ApprovalRequired` | `ApprovalId`、`Title`、`Description`、`Preview`              | 暂停执行并弹出确认卡片               |
 | `ArtifactProduced` | `ArtifactId`、`Label`、`Path`、`Kind`（markdown/table/file） | 更新右侧「成果预览」及对话内快捷卡片 |
 | `FileChanged`      | `ChangeId`、`RelativePath`、`ChangeType`、`DiffLines`        | 更新右侧「文件改动」及一键恢复列表   |
 | `SessionBound`     | `ExternalSessionId`                                          | 保存外部智能体多轮续跑 ID            |
-| `RunCompleted`     | `Summary`                                                    | 标记本轮完成                         |
+| `RunCompleted`     | `Summary`、`Timestamp`、可选 `ModelId`、`TotalTokenCount`、`DurationMilliseconds` | 标记成功完成并保存摘要 |
 | `RunFailed`        | `ErrorCode`、`Message`                                       | 标记执行失败并返回可读说明           |
+
+`ToolStatus` 为 `pending`、`in_progress`、`completed` 或 `failed`；待办项的 `Status` 为前三种。Peony 执行器仅在工作区运行中开放 `update_run_todos`，最多接受 50 项、每项 500 个 UTF-16 代码单元；不改变文件权限或审批。ACP 可映射原生计划快照。工具状态来自运行时事件，不用正文推断，也不将原始工具入参、输出或 ACP 思考正文放入新的展示事件。
 
 #### `IApprovalBroker`
 
@@ -361,6 +364,7 @@ erDiagram
 - 目录选择和文件变更归属保存在现有事件流；用户消息事件记录执行使用的目录。历史成果预览和按条、批量恢复使用原目录，旧记录回退到创建时的目录。不迁移文件或修改数据库表结构。
 - 纯文本对话仅向模型发送用户正文、已完成的原始回复和所选 Agent 的文本指令；备选回复、反馈及文件或工具事件不进入模型上下文。任务仍使用原有状态、SSE、取消和事件存储。数据库增量迁移保留既有目录关联和任务事件；存在未绑定对话时不得降级到目录必填的旧结构。
 - `replySeq` 是当前任务中已完成文本回复的完成事件序号。重新生成接受内置和自定义 Agent 的最新一轮，返回 `202`；任务或回复不存在返回 `404`，运行中、历史轮次或外部 Agent 返回 `409`。SSE 先发 `ReplyRegenerationStartedEvent`（包含 `questionSeq`），再发文本及结束事件，不追加用户消息或覆盖原回复。
+- 桌面端按回复投影 SSE 事件：执行中复用 Peony AI Loading；同一回复内同 ID 的工具更新同一行，成功默认折叠，失败默认展开。清除待办只隐藏当前对话的对应快照，下一次快照仍会显示，不回写宿主。原始和备选回复分别保存成功摘要；完成时间取宿主 UTC 时间，耗时用单调时钟。内置执行器优先显示模型报告的名称，若未报告则使用所选模型；只有各调用的用量都完整时才汇总 Token，合法的 `0` 保留。外部运行时未提供的数据标为「未提供」，没有摘要的旧记录保持原样。事件使用现有存储，无需迁移。
 - 反馈接受 `{"feedback":"like"}`、`dislike` 或 `none`，成功返回 `204`，无效值返回 `400`，找不到回复返回 `404`。`ReplyFeedbackChangedEvent` 携带 `replySeq` 和 `feedback`，同一回复以最后一条为准；只写本地事件，不改变任务记录。
 - 自定义智能体创建和更新均要求名称非空白；失败时返回 `400` 和 `agent.name_required`，不写入数据。原请求及成功响应字段不变。
 

@@ -311,24 +311,38 @@ public sealed class CodexAgentAdapter(
                     events.Add(new TextDeltaEvent(delta));
                 }
             }
-            else if (string.Equals(method, "item/completed", StringComparison.Ordinal)
+            else if (method is "item/started" or "item/completed"
                 && hasParams
                 && paramsProp.TryGetProperty("item", out JsonElement itemProp))
             {
                 string? itemType = itemProp.TryGetProperty("type", out JsonElement it) ? it.GetString() : null;
-                if (string.Equals(itemType, "commandExecution", StringComparison.Ordinal))
+                if (itemType is "commandExecution" or "fileChange")
                 {
-                    string cmd = itemProp.TryGetProperty("command", out JsonElement cmdProp) ? cmdProp.GetString() ?? "command" : "command";
-                    events.Add(new StepUpdatedEvent("codex-cmd", $"Codex 执行命令：{cmd}", null, true));
-                }
-                else if (string.Equals(itemType, "fileChange", StringComparison.Ordinal))
-                {
-                    events.Add(new StepUpdatedEvent("codex-file", "Codex 已应用文件改动", null, true));
+                    bool finished = method == "item/completed";
+                    string? itemId = ReadString(itemProp, "id");
+                    string? status = ReadString(itemProp, "status");
+                    int? exitCode = itemProp.TryGetProperty("exitCode", out JsonElement exitCodeValue) && exitCodeValue.ValueKind == JsonValueKind.Number
+                        && exitCodeValue.TryGetInt32(out int code) ? code : null;
+                    string? toolStatus = !finished ? "in_progress" : status switch
+                    {
+                        "completed" => exitCode is null or 0 ? "completed" : "failed",
+                        "failed" or "declined" => "failed",
+                        _ => null,
+                    };
+                    string title = itemType == "commandExecution" ? "Codex 命令执行" : "Codex 文件改动";
+                    events.Add(new StepUpdatedEvent($"codex-tool-{itemId ?? itemType}", title, exitCode is null ? null : $"Exit code: {exitCode}", finished)
+                    {
+                        ToolStatus = string.IsNullOrWhiteSpace(itemId) ? null : toolStatus,
+                    });
                 }
             }
             else if (string.Equals(method, "turn/completed", StringComparison.Ordinal))
             {
-                events.Add(new RunCompletedEvent("Completed"));
+                JsonElement turn = hasParams && paramsProp.TryGetProperty("turn", out JsonElement turnProp) ? turnProp : paramsProp;
+                string? status = ReadString(turn, "status");
+                events.Add(status is "failed" or "interrupted"
+                    ? new RunFailedEvent(status == "interrupted" ? "cancelled" : "codex_turn_failed", "Codex did not complete the run.")
+                    : new RunCompletedEvent("Completed"));
             }
             else if ((string.Equals(method, "item/commandExecution/requestApproval", StringComparison.Ordinal)
                 || string.Equals(method, "item/fileChange/requestApproval", StringComparison.Ordinal))
@@ -416,6 +430,9 @@ public sealed class CodexAgentAdapter(
 
         return events;
     }
+
+    private static string? ReadString(JsonElement source, string name) => source.ValueKind == JsonValueKind.Object
+        && source.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 }
 
 /// <summary>

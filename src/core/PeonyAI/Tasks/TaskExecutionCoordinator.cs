@@ -395,6 +395,7 @@ public sealed class TaskExecutionCoordinator(
         Func<CancellationToken, ValueTask<IAsyncEnumerable<AgentRunEvent>>>? prepareRun, ActiveRun run, Action<string>? onTextDelta, Guid? workspaceFolderId)
     {
         CancellationToken executionToken = run.Token;
+        long start = Stopwatch.GetTimestamp();
         try
         {
             string userMessage = JsonSerializer.Serialize(new
@@ -420,9 +421,16 @@ public sealed class TaskExecutionCoordinator(
             string? runError = null;
             string? boundSessionId = null;
             string? agentFailureReason = null;
+            RunCompletedEvent? completion = null;
 
             await foreach (AgentRunEvent runEvent in stream.ConfigureAwait(false))
             {
+                if (runEvent is RunCompletedEvent completed)
+                {
+                    completion = completed;
+                    continue;
+                }
+
                 if (runEvent is SessionBoundEvent sessionBound)
                 {
                     boundSessionId = sessionBound.ExternalSessionId;
@@ -453,6 +461,11 @@ public sealed class TaskExecutionCoordinator(
             }
 
             executionToken.ThrowIfCancellationRequested();
+            if (finalStatus == "completed" && completion is not null)
+            {
+                await this.PublishEventAsync(taskId, WithCompletionTiming(completion, start), CancellationToken.None).ConfigureAwait(false);
+            }
+
             await tasks.UpdateTaskStateAsync(taskId, finalStatus, boundSessionId, CancellationToken.None).ConfigureAwait(false);
             if (agentFailureReason is not null)
             {
@@ -486,14 +499,29 @@ public sealed class TaskExecutionCoordinator(
 
     private async Task ExecuteRegenerationAsync(Guid taskId, TaskReplyHistory history, PeonyAgentAdapter adapter, string? providerId, string? modelId, ActiveRun run)
     {
+        long start = Stopwatch.GetTimestamp();
         try
         {
             string payload = JsonSerializer.Serialize(new { questionSeq = history.LatestQuestionSeq }, JsonDefaults.Web);
             await this.PublishEventAsync(taskId, TaskReplyHistory.RegenerationStarted, payload, CancellationToken.None).ConfigureAwait(false);
+            RunCompletedEvent? completion = null;
             await foreach (AgentRunEvent item in adapter.RunTextAsync(providerId, modelId, history.Conversation, run.Token).ConfigureAwait(false))
             {
                 run.Token.ThrowIfCancellationRequested();
-                await this.PublishEventAsync(taskId, item, CancellationToken.None).ConfigureAwait(false);
+                if (item is RunCompletedEvent completed)
+                {
+                    completion = completed;
+                }
+                else
+                {
+                    await this.PublishEventAsync(taskId, item, CancellationToken.None).ConfigureAwait(false);
+                }
+            }
+
+            run.Token.ThrowIfCancellationRequested();
+            if (completion is not null)
+            {
+                await this.PublishEventAsync(taskId, WithCompletionTiming(completion, start), CancellationToken.None).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) when (run.Token.IsCancellationRequested)
@@ -517,6 +545,9 @@ public sealed class TaskExecutionCoordinator(
         run.Dispose();
         run.Completion.TrySetResult();
     }
+
+    private static RunCompletedEvent WithCompletionTiming(RunCompletedEvent completion, long start) =>
+        completion with { Timestamp = DateTimeOffset.UtcNow, DurationMilliseconds = (long)Stopwatch.GetElapsedTime(start).TotalMilliseconds };
 
     private Task PublishEventAsync(Guid taskId, AgentRunEvent runEvent, CancellationToken cancellationToken)
     {

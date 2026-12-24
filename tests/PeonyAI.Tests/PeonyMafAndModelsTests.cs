@@ -440,6 +440,60 @@ public sealed class PeonyMafAndModelsTests
         Assert.IsTrue(handler.Credentials.All(credentials => credentials.Count == 1));
     }
 
+    [TestMethod]
+    [DataRow(0, 0, 0)]
+    [DataRow(10, 4, 14)]
+    [DataRow(10, -1, -1)]
+    public async Task RunUsage_AggregatesCompleteCallsWithoutCountingRepeatedReadingsAsync(int first, int second, int expected)
+    {
+        // Arrange
+        ModelProviderConfig config = new("usage", "Usage", ModelApiFormat.OpenAIChatCompletions, "https://custom.example/v1", "requested-model", true, DateTimeOffset.UtcNow);
+        InMemoryModelSecretStore secrets = new();
+        secrets.SetSecret(config.Id, "test-secret");
+        using FakeAzureHandler handler = new();
+        handler.StreamTokenTotals.Enqueue(first);
+        handler.StreamTokenTotals.Enqueue(second);
+        using RunUsageChatClient client = new(CreateFactory(secrets, new FakeHttpClientFactory(handler)).CreateClient(config), "requested-model");
+
+        // Act
+        foreach (string prompt in new[] { "First", "Second" })
+        {
+            await foreach (ChatResponseUpdate update in client.GetStreamingResponseAsync(prompt))
+            {
+                Assert.IsTrue(update.Text is "" or "OK");
+            }
+        }
+
+        RunCompletedEvent completed = client.Complete();
+
+        // Assert
+        Assert.AreEqual("test-model", completed.ModelId);
+        Assert.AreEqual(expected < 0 ? (long?)null : expected, completed.TotalTokenCount);
+    }
+
+    [TestMethod]
+    public async Task RunTodoTool_PublishesFullValidatedSnapshotAndAllowsEmptyListAsync()
+    {
+        // Arrange
+        List<AgentRunEvent> events = [];
+        AIFunction tool = new PeonyRunTodoTool(events.Add).Create();
+        AIFunctionArguments Arguments(string status) => new()
+        {
+            ["items"] = JsonSerializer.SerializeToElement(new[] { new { content = "Read files", status } }),
+        };
+
+        // Act
+        await tool.InvokeAsync(Arguments("in_progress")).ConfigureAwait(false);
+        await tool.InvokeAsync(Arguments("unknown")).ConfigureAwait(false);
+        await tool.InvokeAsync(new() { ["items"] = JsonSerializer.SerializeToElement(Array.Empty<RunTodoItem>()) }).ConfigureAwait(false);
+
+        // Assert
+        Assert.HasCount(2, events);
+        RunTodoUpdatedEvent plan = Assert.IsInstanceOfType<RunTodoUpdatedEvent>(events[0]);
+        Assert.AreEqual(new RunTodoItem("Read files", "in_progress"), plan.Items.Single());
+        Assert.IsEmpty(Assert.IsInstanceOfType<RunTodoUpdatedEvent>(events[1]).Items);
+    }
+
     private static ChatClientFactory CreateFactory(IModelSecretStore secrets, IHttpClientFactory httpFactory,
         IModelAuthenticationStrategy? defaultAzureStrategy = null) => new(
         new ModelConnectionResolver(secrets, [new NoneModelAuthenticationStrategy(), new ApiKeyModelAuthenticationStrategy(),
@@ -475,6 +529,8 @@ public sealed class PeonyMafAndModelsTests
         public bool ReturnToolCall { get; set; }
 
         public List<string> Bodies { get; } = [];
+
+        public Queue<int> StreamTokenTotals { get; } = new();
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -512,6 +568,20 @@ public sealed class PeonyMafAndModelsTests
                     string path when path.EndsWith("/messages", StringComparison.Ordinal) => "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg-test\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"test-model\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":1,\"output_tokens\":0}}}\n\nevent: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"OK\"}}\n\nevent: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
                     _ => "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"OK\"}]},\"finishReason\":\"STOP\"}],\"modelVersion\":\"test-model\"}\n\n",
                 };
+                if (this.StreamTokenTotals.TryDequeue(out int total) && total >= 0)
+                {
+                    string usage = "data: " + JsonSerializer.Serialize(new
+                    {
+                        id = "chat-test",
+                        @object = "chat.completion.chunk",
+                        created = 1700000000,
+                        model = "test-model",
+                        choices = Array.Empty<object>(),
+                        usage = new { prompt_tokens = total, completion_tokens = 0, total_tokens = total },
+                    }) + "\n\n";
+                    events = events.Replace("data: [DONE]", usage + usage + "data: [DONE]", StringComparison.Ordinal);
+                }
+
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(events, Encoding.UTF8, "text/event-stream") };
             }
 

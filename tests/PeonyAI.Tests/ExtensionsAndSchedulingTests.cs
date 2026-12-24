@@ -112,6 +112,8 @@ public sealed class ExtensionsAndSchedulingTests
             """{"jsonrpc":"2.0","id":2,"result":{"thread":{"id":"thr-100"}}}""",
             """{"jsonrpc":"2.0","method":"item/agentMessage/delta","params":{"delta":"Planning edits..."}}""",
             """{"jsonrpc":"2.0","id":42,"method":"item/commandExecution/requestApproval","params":{"command":"python clean.py"}}""",
+            """{"jsonrpc":"2.0","method":"item/started","params":{"item":{"id":"item-1","type":"commandExecution","status":"inProgress"}}}""",
+            """{"jsonrpc":"2.0","method":"item/completed","params":{"item":{"id":"item-1","type":"commandExecution","status":"failed","exitCode":1}}}""",
             """{"jsonrpc":"2.0","method":"item/completed","params":{"item":{"type":"fileChange"}}}""",
             """{"jsonrpc":"2.0","method":"turn/completed","params":{"status":"completed"}}""",
         ];
@@ -135,7 +137,9 @@ public sealed class ExtensionsAndSchedulingTests
         Assert.IsNotNull(capturedApproval);
         Assert.AreEqual(42L, capturedApproval.JsonRpcId);
         Assert.IsTrue(capturedApproval.Preview.Contains("python clean.py", StringComparison.Ordinal));
-        Assert.IsTrue(allEvents.OfType<StepUpdatedEvent>().Any());
+        StepUpdatedEvent[] toolUpdates = allEvents.OfType<StepUpdatedEvent>().Where(item => item.StepId == "codex-tool-item-1").ToArray();
+        CollectionAssert.AreEqual(new[] { "in_progress", "failed" }, toolUpdates.Select(item => item.ToolStatus).ToArray());
+        Assert.AreEqual("Exit code: 1", toolUpdates[1].Detail);
         Assert.IsTrue(allEvents.OfType<RunCompletedEvent>().Any());
     }
 

@@ -8,6 +8,7 @@ namespace PeonyAI;
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "eventType")]
 [JsonDerivedType(typeof(TextDeltaEvent), "text_delta")]
 [JsonDerivedType(typeof(StepUpdatedEvent), "step_updated")]
+[JsonDerivedType(typeof(RunTodoUpdatedEvent), "run_todo_updated")]
 [JsonDerivedType(typeof(ApprovalRequiredEvent), "approval_required")]
 [JsonDerivedType(typeof(ArtifactProducedEvent), "artifact_produced")]
 [JsonDerivedType(typeof(FileChangedEvent), "file_changed")]

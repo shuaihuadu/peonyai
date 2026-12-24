@@ -147,7 +147,21 @@ public sealed class GithubCopilotAgentAdapter(IApprovalPolicy approvalPolicy) : 
             using IDisposable subTool = session.On<ToolExecutionStartEvent>(evt =>
             {
                 string toolName = evt.Data?.ToolName ?? "tool";
-                writer.TryWrite(new StepUpdatedEvent($"copilot-tool-{Guid.CreateVersion7():N}", $"Copilot 调用工具：{toolName}", null, true));
+                string? callId = evt.Data?.ToolCallId;
+                writer.TryWrite(new StepUpdatedEvent($"copilot-tool-{callId ?? Guid.CreateVersion7().ToString("N")}", $"Copilot 调用工具：{toolName}", null, false)
+                {
+                    ToolStatus = "in_progress",
+                });
+            });
+            using IDisposable subToolComplete = session.On<ToolExecutionCompleteEvent>(evt =>
+            {
+                if (evt.Data is { ToolCallId: { Length: > 0 } callId, Success: bool success })
+                {
+                    writer.TryWrite(new StepUpdatedEvent($"copilot-tool-{callId}", string.Empty, null, true)
+                    {
+                        ToolStatus = success ? "completed" : "failed",
+                    });
+                }
             });
             using IDisposable subError = session.On<SessionErrorEvent>(evt =>
             {

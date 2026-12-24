@@ -364,7 +364,7 @@ test("reply actions preserve the question and restore independent feedback after
             } else if (pathname === "/api/tasks/local-task/replies/3/regenerate") {
                 expect(request.method()).toBe("POST");
                 events.push([4, "ReplyRegenerationStartedEvent", { questionSeq: 1 }],
-                    [5, "TextDeltaEvent", { delta: "**Alternate answer**" }], [6, "RunCompletedEvent", {}]);
+                    [5, "TextDeltaEvent", { delta: "**Alternate answer**" }]);
                 await route.fulfill({ headers, status: 202, json: task });
             } else if (pathname.endsWith("/feedback")) {
                 expect(request.method()).toBe("PUT");
@@ -399,6 +399,12 @@ test("reply actions preserve the question and restore independent feedback after
         await expect(page.locator(".msg-user")).toHaveCount(1);
         await expect(page.getByText("Original answer")).toBeVisible();
         expect(cursors).toContain(3);
+        const replyLoading = page.locator(".msg-response-loading");
+        await expect(replyLoading.locator(".loading-logo")).toBeVisible();
+        await expect(alternate.getByRole("button", { name: "Copy response" })).toHaveCount(0);
+        await expect(page.getByRole("button", { name: "Copy response" })).toHaveCount(1);
+        events.push([6, "RunCompletedEvent", {}]);
+        await expect(replyLoading).toHaveCount(0);
         await alternate.getByRole("button", { name: "Copy response" }).click();
         await expect(page.locator("html")).toHaveAttribute("data-copied-reply", "**Alternate answer**");
 

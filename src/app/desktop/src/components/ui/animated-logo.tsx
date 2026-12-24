@@ -64,33 +64,38 @@ function createSvg(source: string, prefix: string): Element {
 
 interface AnimatedLogoProps {
     playback?: "shuffle" | "repeat";
-    size?: 32 | 64 | 96;
+    animationId?: string;
+    playbackRate?: number;
+    size?: 24 | 32 | 48 | 64 | 96;
     className?: string;
 }
 
-export const AnimatedLogo = memo(function AnimatedLogo({ playback = "shuffle", size = 96, className }: AnimatedLogoProps): ReactElement {
+export const AnimatedLogo = memo(function AnimatedLogo({ playback = "shuffle", animationId, playbackRate = 1, size = 96, className }: AnimatedLogoProps): ReactElement {
     const reducedMotion = useSyncExternalStore(subscribeToMotion, readReducedMotion, readServerMotion);
+    const fixedAnimation = ANIMATIONS.find((animation) => animation.id === animationId);
     const [index, setIndex] = useState<number | null>(() => playback === "shuffle" ? null : Math.floor(Math.random() * ANIMATIONS.length));
+    const animation = fixedAnimation ?? (index === null ? undefined : ANIMATIONS[index]);
     const instance = `logo-${useId().replace(/[^a-zA-Z0-9_-]/g, "-")}`;
     const container = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
         if (reducedMotion) return;
-        if (index === null) {
+        if (!animation) {
             const timer = window.setTimeout(() => setIndex(Math.floor(Math.random() * ANIMATIONS.length)), DEFAULT_LOGO_DURATION_MS);
             return () => window.clearTimeout(timer);
         }
         if (!container.current) return;
-        container.current.replaceChildren(createSvg(ANIMATIONS[index].svg, instance));
+        container.current.replaceChildren(createSvg(animation.svg, instance));
         const animations = container.current.getAnimations({ subtree: true });
         if (animations.length === 0) return;
+        if (playbackRate !== 1) animations.forEach((effect) => { effect.playbackRate = playbackRate; });
         let active = true;
         const play = async (): Promise<void> => {
             try {
                 while (active) {
                     await Promise.all(animations.map((animation) => animation.finished));
                     if (!active) return;
-                    if (playback === "shuffle") {
+                    if (!fixedAnimation && playback === "shuffle" && index !== null) {
                         const candidate = Math.floor(Math.random() * (ANIMATIONS.length - 1));
                         setIndex(candidate >= index ? candidate + 1 : candidate);
                         return;
@@ -103,16 +108,16 @@ export const AnimatedLogo = memo(function AnimatedLogo({ playback = "shuffle", s
         };
         void play();
         return () => { active = false; };
-    }, [index, reducedMotion, playback, instance]);
+    }, [animation, fixedAnimation, index, reducedMotion, playback, playbackRate, instance]);
 
     const style = { width: size, height: size, flexShrink: 0 };
-    if (reducedMotion || index === null) return <img className={className} style={style} src="./logo.svg" alt="" width={size} height={size} />;
+    if (reducedMotion || !animation) return <img className={className} style={style} src="./logo.svg" alt="" width={size} height={size} />;
     return <div
         ref={container}
         className={className}
         style={style}
         aria-hidden="true"
-        data-logo-animation={ANIMATIONS[index].id}
-        data-logo-playback={playback}
+        data-logo-animation={animation.id}
+        data-logo-playback={fixedAnimation ? "repeat" : playback}
     />;
 });

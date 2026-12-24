@@ -580,6 +580,7 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
         ].join("\n");
         let completed = false;
         let cancelled = false;
+        let toolFinished = false;
         let stopRequests = 0;
         let finishStop: (() => void) | undefined;
         const stopResponse = new Promise<void>((resolve) => { finishStop = resolve; });
@@ -665,14 +666,21 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
                 const content = completed
                     ? markdown
                     : "# Markdown preview\n\n```ts\nconst pending = 1;\n```\n\n```mermaid\ngraph LR; A -->";
+                const event = (seq: number, type: string, payload: object) => `id: ${seq}\nevent: ${type}\ndata: ${JSON.stringify(payload)}\n\n`;
                 const body =
                     (completed ? "" : 'id: 1\nevent: UserMessageEvent\ndata: {"content":"Markdown preview"}\n\n') +
                     `id: 2\nevent: StepUpdatedEvent\ndata: ${JSON.stringify({ stepId: "peony-prepare", summary: "Peony Agent（Test Provider · test-model）", detail: "Folder: Workspace", completed: true })}\n\n` +
                     `id: 3\nevent: StepUpdatedEvent\ndata: ${JSON.stringify({ stepId: "inspect-workspace", summary: "Workspace inspected", completed: true })}\n\n` +
                     `id: 4\nevent: TextDeltaEvent\ndata: ${JSON.stringify({ delta: content })}\n\n` +
+                    event(5, "StepUpdatedEvent", { stepId: "tool-test", summary: "Read workspace", detail: "Workspace folder", toolStatus: "in_progress" }) +
+                    event(6, "RunTodoUpdatedEvent", { items: [{ content: "Check workspace", status: "in_progress" }] }) +
+                    (toolFinished ? event(7, "StepUpdatedEvent", { stepId: "tool-test", toolStatus: "completed" }) +
+                        event(8, "RunTodoUpdatedEvent", { items: [{ content: "Check workspace", status: "completed" }] }) +
+                        event(9, "StepUpdatedEvent", { stepId: "failed-tool", summary: "Check another file", detail: "Not found", toolStatus: "failed" }) +
+                        event(10, "StepUpdatedEvent", { stepId: "list-tool", summary: "List workspace", toolStatus: "completed" }) : "") +
                     (completed
-                        ? "id: 5\nevent: RunCompletedEvent\ndata: {}\n\n"
-                        : cancelled ? 'id: 5\nevent: RunFailedEvent\ndata: {"errorCode":"cancelled"}\n\n' : "");
+                        ? event(11, "RunCompletedEvent", { timestamp, durationMilliseconds: 2400, modelId: "test-model", totalTokenCount: 0 })
+                        : cancelled ? event(11, "RunFailedEvent", { errorCode: "cancelled" }) : "");
                 await route.fulfill({
                     headers,
                     contentType: "text/event-stream",
@@ -743,30 +751,10 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
         const highlighted = 'pre code span[style*="--shiki-dark:"]';
         await expect(response.locator("h1")).toHaveText("Markdown preview");
         await expect(page.locator(".msg-assistant-head")).toHaveCount(0);
-        await expect(page.locator(".step-item")).toHaveCount(1);
-        await expect(page.locator(".step-item summary")).toContainText(
-            "Workspace inspected",
-        );
-        await expect(page.locator(".msg-response-footer")).toHaveText(
-            "Peony Agent（Test Provider · test-model）",
-        );
+        await expect(page.locator(".step-item summary").filter({ hasText: "Workspace inspected" })).toHaveCount(1);
+        await expect(page.getByText("Peony Agent（Test Provider · test-model）", { exact: true })).toHaveCount(0);
         const responseActions = page.locator(".msg-response-actions");
-        await expect(responseActions.getByRole("button")).toHaveCount(1);
-        await expect(
-            responseActions.locator("button > svg.lucide"),
-        ).toHaveCount(1);
-        await expect(
-            responseActions.getByRole("button", { name: "复制回复" }),
-        ).toBeEnabled();
-        expect(
-            await response.evaluate((element) => {
-                const footer = document.querySelector(".msg-response-footer")!;
-                return Boolean(
-                    element.compareDocumentPosition(footer) &
-                    Node.DOCUMENT_POSITION_FOLLOWING,
-                );
-            }),
-        ).toBe(true);
+        await expect(responseActions).toHaveCount(0);
         await expect(response.locator("pre code").first()).toContainText(
             "const pending = 1;",
         );
@@ -777,15 +765,54 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
         );
 
         const composer = page.locator(".composer-box");
-        const executionStatus = composer.getByRole("status");
-        await expect(executionStatus).toHaveText("Agent 正在执行");
+        await expect(composer.locator(".loading-logo")).toHaveCount(0);
+        const executionStatus = page.locator(".stage-inner").getByRole("status").and(page.locator(".msg-response-loading:last-child"));
+        const executionLabel = executionStatus.locator(".loading-label");
+        await expect(executionLabel).toHaveText("Agent 正在执行......");
+        const executionLogo = executionStatus.locator(".loading-logo");
+        await expect(executionLogo).toHaveAttribute("data-logo-animation", "37");
+        await expect(executionLogo).toHaveAttribute("data-logo-playback", "repeat");
+        await expect(executionLogo).toHaveCSS("width", "24px");
+        await expect.poll(() => executionLogo.evaluate((logo) => logo.getAnimations({ subtree: true }).map((animation) => animation.playbackRate))).toEqual([2.5]);
+        const dots = executionLabel.locator(".msg-response-dots");
+        await expect(dots).toHaveCSS("animation-iteration-count", "infinite");
+        await expect(dots).toHaveAttribute("aria-hidden", "true");
+        const logoBounds = (await executionLogo.boundingBox())!;
+        const labelBounds = (await executionLabel.boundingBox())!;
+        expect(logoBounds.y + logoBounds.height / 2).toBeCloseTo(labelBounds.y + labelBounds.height / 2, 0);
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await expect(executionStatus.locator("img.loading-logo")).toHaveAttribute("src", "./logo.svg");
+        await expect(dots).toHaveCSS("animation-name", "none");
+        await page.emulateMedia({ reducedMotion: "no-preference" });
+        await expect(executionLogo).toHaveAttribute("data-logo-animation", "37");
+        const todos = composer.getByRole("region", { name: "Agent 待办" });
+        await expect(todos.locator("summary")).toContainText("0/1");
+        await todos.locator("summary").press("Enter");
+        await expect(todos.getByText("Check workspace")).toBeVisible();
+        await todos.getByRole("button", { name: "清除待办显示" }).click();
+        await expect(todos).toHaveCount(0);
+        const tool = page.locator("details.step-item").filter({ hasText: "Read workspace" });
+        await expect(tool).toHaveAttribute("open", "");
+        toolFinished = true;
+        await expect(todos.locator("summary")).toContainText("1/1");
+        await expect(tool).toHaveCount(1);
+        await expect(tool).not.toHaveAttribute("open", "");
+        await expect(tool.locator(".step-chevron")).toBeVisible();
+        const flatTool = page.locator(".step-line").filter({ hasText: "List workspace" });
+        await expect(flatTool.locator(".step-chevron")).toHaveCount(0);
+        const detailStatus = await tool.locator(".step-status").boundingBox();
+        const flatStatus = await flatTool.locator(".step-status").boundingBox();
+        expect(detailStatus!.x + detailStatus!.width).toBeCloseTo(flatStatus!.x + flatStatus!.width, 0);
+        await tool.locator("summary").click();
+        await expect(tool.getByText("Workspace folder")).toBeVisible();
+        await expect(page.getByText("Not found", { exact: true })).toBeVisible();
         const draft = composer.getByRole("textbox");
         await draft.fill("保留这条草稿");
         const stop = composer.getByRole("button", { name: "停止", exact: true });
         await stop.click();
         try {
             await expect(stop).toBeDisabled();
-            await expect(executionStatus).toHaveText("正在停止…");
+            await expect(executionLabel).toHaveText("正在停止......");
             await expect.poll(() => stopRequests).toBe(1);
         } finally {
             finishStop?.();
@@ -793,11 +820,19 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
         await expect(composer.getByRole("button", { name: "发送", exact: true })).toBeEnabled();
         await expect(draft).toHaveValue("保留这条草稿");
         await expect(stop).toHaveCount(0);
+        await expect(executionStatus).toHaveCount(0);
+        await expect(page.locator(".run-summary")).toHaveCount(0);
 
         completed = true;
         await page.reload();
         await page.locator(".task-row").click();
+        const summary = page.locator(".run-summary");
+        await expect(summary.locator("time")).toHaveAttribute("datetime", timestamp);
+        await expect(summary).toContainText("test-model");
+        await expect(summary.locator("dd").last()).toHaveText("0");
+        await expect(executionStatus).toHaveCount(0);
         await expect(responseActions.getByRole("button")).toHaveCount(3);
+        await expect(responseActions.getByRole("button", { name: "复制回复" })).toBeEnabled();
         await expect(responseActions.getByRole("button", { name: "赞", exact: true })).toBeEnabled();
         await expect(responseActions.getByRole("button", { name: "踩", exact: true })).toBeEnabled();
         await expect(response).toHaveCSS("font-size", "14px");
@@ -1061,10 +1096,7 @@ test("Markdown responses fit Full HD and scaled desktop layouts", async () => {
         await expect(response.last().locator(diagramSvg)).toHaveCount(1);
         await expect(responseActions.first().getByRole("button", { name: "重新生成" })).toHaveCount(0);
         await expect(responseActions.last().getByRole("button", { name: "重新生成" })).toBeEnabled();
-        await expect(page.locator(".msg-response-footer")).toHaveText([
-            "First preparation",
-            "Second preparation",
-        ]);
+        await expect(page.getByText(/^(First|Second) preparation$/)).toHaveCount(0);
         await page.evaluate(() => {
             Object.defineProperty(navigator, "clipboard", {
                 configurable: true,

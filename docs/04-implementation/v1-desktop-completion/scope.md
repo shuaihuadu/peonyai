@@ -180,3 +180,19 @@ Owner 回复「开始实施」后，按确认范围在侧栏对话行的「⋯�
 - 置顶始终排在未置顶之前；再次置顶排到最前。新消息、重命名不改变置顶顺序；取消置顶后按现有活动时间排序。置顶和标题在重启后保留。
 - 只允许删除已停止的对话。确认后删除本地对话及关联记录，不删除或恢复工作目录文件、不清理备份文件、不删除定时计划及其执行记录。删除后不再从该对话访问成果预览和文件恢复；定时执行记录仍在，已删除的对话不能打开。不加回收站和批量管理。
 - 实现边界见[对话列表管理简报](conversation-management/ai-task-brief.md)，验证结果见[实施记录](implementation-record.md)。
+
+## 拟议决策：对话执行体验
+
+参考 VS Code Copilot 的信息位置，不复制其外观。保留现有输入区的停止按钮，将运行提示、待办、工具详情和完成摘要放在同一对话中。
+
+| 可复用能力 | 现状 | 拟实施方式 |
+| --- | --- | --- |
+| [公共 Loading](../../../src/app/desktop/src/components/ui/loading.tsx)和[桌面主页](../../../src/app/desktop/src/views/home-view.tsx) | 已有品牌动画、运行状态、停止和减少动态效果支持 | 输入区上方固定显示小型 Logo Loading；有文本或工具输出时仍显示，结束后移除，等待审批时明确显示等待状态 |
+| [共享 ACP 适配器](../../../src/core/PeonyAI.AgentClientProtocol/AcpAgentAdapter.cs)和[内置适配器](../../../src/core/PeonyAI/Agents/PeonyAgentAdapter.cs) | ACP 的 `plan` 已接收但压成单行文本；内置工具调用已有事件通道 | 将 ACP 原生计划转成结构化待办；内置和自定义 Agent 的工作区对话可通过仅更新待办的专用工具上报，不从回复推断 |
+| [执行步骤事件](../../../src/core/PeonyAI.Abstractions/Core/Agents/AgentEvents/StepUpdatedEvent.cs)和[桌面对话投影](../../../src/app/desktop/src/views/task-conversation.ts) | 已有步骤标识、说明及折叠入口，工具完成和失败未统一区分 | 有可靠标识的工具更新按调用合并，显示图标与状态；成功项默认收起，失败和待审批项保持可见 |
+| [执行协调器](../../../src/core/PeonyAI/Tasks/TaskExecutionCoordinator.cs)和[完成事件](../../../src/core/PeonyAI.Abstractions/Core/Agents/AgentEvents/RunCompletedEvent.cs) | 已保存每轮结束事件；内置已解析模型，尚未统一转发模型用量和耗时 | 同一完成事件增加可选字段，宿主记录完成时间与单轮耗时，适配器只提供有证据的模型和 Token 用量 |
+
+- 待办在输入区上方可折叠或清除显示。清除只隐藏当前对话的当前清单版本，不停止运行、不发送指令、不删除历史；收到新清单可再次显示。没有结构化计划时不显示空面板。
+- 完成摘要显示本地完成时间、该轮耗时、模型和 Token 用量。未上报的字段标为「未提供」，不估算，不跨轮累加；旧对话不回填。重新生成的摘要只属于对应备选回复。
+- 首版支持所有 Agent 的运行提示与可核实的工具状态；待办先接内置工作区对话和共享 ACP 原生计划。非 ACP 外部运行时未提供统一计划或用量时不强行补齐。纯文本对话维持无工具约束，不新增数据库表、依赖、费用估算或工具权限。
+- 首版范围及验收见[对话执行体验简报](conversation-run-presentation/ai-task-brief.md)，确认后开始业务编码。

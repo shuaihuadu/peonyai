@@ -1129,11 +1129,11 @@ public sealed class WebApiIntegrationTests
         {
             using JsonDocument body = await JsonDocument.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted).ConfigureAwait(false);
             context.Response.ContentType = "text/event-stream";
-            await context.Response.WriteAsync("data: {\"id\":\"alternate\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"test-model\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Alternate reply\"},\"finish_reason\":null}]}\n\n", context.RequestAborted).ConfigureAwait(false);
+            await context.Response.WriteAsync("data: {\"id\":\"alternate\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"reported-test-model\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Alternate reply\"},\"finish_reason\":null}]}\n\n", context.RequestAborted).ConfigureAwait(false);
             await context.Response.Body.FlushAsync(context.RequestAborted).ConfigureAwait(false);
             requestReceived.TrySetResult(body.RootElement.Clone());
             await finish.Task.WaitAsync(context.RequestAborted).ConfigureAwait(false);
-            await context.Response.WriteAsync("data: [DONE]\n\n", context.RequestAborted).ConfigureAwait(false);
+            await context.Response.WriteAsync("data: {\"id\":\"alternate\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"reported-test-model\",\"choices\":[],\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":5,\"total_tokens\":17}}\n\ndata: [DONE]\n\n", context.RequestAborted).ConfigureAwait(false);
         });
         await model.StartAsync(deadline.Token).ConfigureAwait(false);
         ModelProviderConfig configuration = new("", "Local model", ModelApiFormat.OpenAIChatCompletions, $"{model.Urls.Single()}/v1", "test-model", true, DateTimeOffset.UtcNow)
@@ -1198,9 +1198,15 @@ public sealed class WebApiIntegrationTests
             if (cancel)
             {
                 StringAssert.Contains(terminal.PayloadJson, "cancelled");
+                Assert.IsFalse(history.Any(item => item.Seq > reply.Seq && item.EventType == nameof(RunCompletedEvent)));
             }
             else
             {
+                using JsonDocument metadata = JsonDocument.Parse(terminal.PayloadJson);
+                Assert.AreEqual("reported-test-model", metadata.RootElement.GetProperty("modelId").GetString());
+                Assert.AreEqual(17L, metadata.RootElement.GetProperty("totalTokenCount").GetInt64());
+                Assert.IsGreaterThanOrEqualTo(0L, metadata.RootElement.GetProperty("durationMilliseconds").GetInt64());
+                Assert.IsGreaterThanOrEqualTo(DateTimeOffset.UnixEpoch, metadata.RootElement.GetProperty("timestamp").GetDateTimeOffset());
                 using HttpResponseMessage alternateFeedback = await this._client.PutAsJsonAsync($"{route}/replies/{terminal.Seq}/feedback", new { feedback = "dislike" }, deadline.Token).ConfigureAwait(false);
                 Assert.AreEqual(HttpStatusCode.NoContent, alternateFeedback.StatusCode);
                 IReadOnlyList<TaskEventRecord> saved = await events.ListTaskEventsAsync(task.Id, reply.Seq, deadline.Token).ConfigureAwait(false);

@@ -80,13 +80,14 @@ public sealed class PeonyAgentAdapter(
             $"Folder: {request.FolderPath}",
             true);
 
-        using IChatClient? chatClient = this.TryCreateClient(provider, modelId, out string? clientError);
-        if (chatClient is null)
+        IChatClient? providerClient = this.TryCreateClient(provider, modelId, out string? clientError);
+        if (providerClient is null)
         {
             yield return new RunFailedEvent("model_client_error", clientError ?? "Failed to create model client.");
             yield break;
         }
 
+        using RunUsageChatClient chatClient = new(providerClient, modelId);
         IReadOnlyList<SkillDescriptor> activeSkills = await this.LoadActiveSkillsAsync(cancellationToken).ConfigureAwait(false);
         string instructions = this.BuildInstructions(request, activeSkills);
         string userPrompt = await BuildPromptWithContextFilesAsync(request, cancellationToken).ConfigureAwait(false);
@@ -94,6 +95,7 @@ public sealed class PeonyAgentAdapter(
         Channel<AgentRunEvent> eventChannel = Channel.CreateUnbounded<AgentRunEvent>();
         PeonyFolderTools folderTools = new(request, fileGuard, approvalBroker, evt => eventChannel.Writer.TryWrite(evt));
         IList<AITool> tools = folderTools.CreateTools();
+        tools.Add(new PeonyRunTodoTool(evt => eventChannel.Writer.TryWrite(evt)).Create());
         using CancellationTokenSource runCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         CancellationToken runToken = runCancellation.Token;
 
@@ -126,7 +128,7 @@ public sealed class PeonyAgentAdapter(
                         }
                     }
 
-                    eventChannel.Writer.TryWrite(new RunCompletedEvent("Completed"));
+                    eventChannel.Writer.TryWrite(chatClient.Complete());
                 }
                 catch (OperationCanceledException) when (runToken.IsCancellationRequested)
                 {
@@ -178,13 +180,14 @@ public sealed class PeonyAgentAdapter(
         }
 
         string modelId = string.IsNullOrWhiteSpace(requestedModel) ? provider.DefaultModel : requestedModel.Trim();
-        using IChatClient? client = this.TryCreateClient(provider, modelId, out string? clientError);
-        if (client is null)
+        IChatClient? providerClient = this.TryCreateClient(provider, modelId, out string? clientError);
+        if (providerClient is null)
         {
             yield return new RunFailedEvent("model_client_error", clientError ?? "Failed to create model client.");
             yield break;
         }
 
+        using RunUsageChatClient client = new(providerClient, modelId);
         ChatOptions options = new() { Instructions = this._instructions };
         bool hasText = false;
         await foreach (ChatResponseUpdate update in client.GetStreamingResponseAsync(conversation, options, cancellationToken).ConfigureAwait(false))
@@ -198,7 +201,7 @@ public sealed class PeonyAgentAdapter(
         }
 
         yield return hasText
-            ? new RunCompletedEvent("Completed")
+            ? client.Complete()
             : new RunFailedEvent("empty_response", "The model returned no text.");
     }
 

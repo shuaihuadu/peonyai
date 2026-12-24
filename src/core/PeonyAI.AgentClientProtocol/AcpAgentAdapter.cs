@@ -665,31 +665,30 @@ public sealed class AcpAgentAdapter : IAgentAdapter
                 return string.IsNullOrEmpty(text) ? [] : [new TextDeltaEvent(text)];
             }
 
-            case "agent_thought_chunk":
-            {
-                string? text = ExtractContentChunkText(update);
-                return string.IsNullOrWhiteSpace(text)
-                    ? []
-                    : [new StepUpdatedEvent("acp-thought", "思考过程", text.Trim(), false)];
-            }
-
             case "tool_call":
             case "tool_call_update":
             {
-                string toolCallId = update.TryGetProperty("toolCallId", out JsonElement idProp)
-                    ? idProp.GetString() ?? "tool"
-                    : "tool";
+                string? toolCallId = update.TryGetProperty("toolCallId", out JsonElement idProp) && idProp.ValueKind == JsonValueKind.String
+                    ? idProp.GetString()
+                    : null;
                 string title = update.TryGetProperty("title", out JsonElement titleProp) && !string.IsNullOrWhiteSpace(titleProp.GetString())
                     ? titleProp.GetString()!
                     : update.TryGetProperty("name", out JsonElement nameProp) && !string.IsNullOrWhiteSpace(nameProp.GetString())
                         ? nameProp.GetString()!
-                        : "ACP 工具调用";
-                string status = update.TryGetProperty("status", out JsonElement statusProp)
-                    ? statusProp.GetString() ?? "in_progress"
-                    : "in_progress";
-                bool completed = string.Equals(status, "completed", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(status, "failed", StringComparison.OrdinalIgnoreCase);
-                return [new StepUpdatedEvent($"acp-tool-{toolCallId}", title, $"Status: {status}", completed)];
+                        : updateType == "tool_call" ? "ACP 工具调用" : string.Empty;
+                string? status = update.TryGetProperty("status", out JsonElement statusProp) && statusProp.ValueKind == JsonValueKind.String
+                    ? statusProp.GetString()
+                    : updateType == "tool_call" ? "pending" : null;
+                if (status is null && updateType == "tool_call_update")
+                {
+                    return [];
+                }
+
+                string? toolStatus = status is "pending" or "in_progress" or "completed" or "failed" ? status : null;
+                return [new StepUpdatedEvent($"acp-tool-{toolCallId ?? "tool"}", title, null, status is "completed" or "failed")
+                {
+                    ToolStatus = string.IsNullOrWhiteSpace(toolCallId) ? null : toolStatus,
+                }];
             }
 
             case "plan":
@@ -699,20 +698,23 @@ public sealed class AcpAgentAdapter : IAgentAdapter
                     return [];
                 }
 
-                List<string> lines = [];
-                foreach (JsonElement entry in entriesProp.EnumerateArray())
+                List<RunTodoItem> items = [];
+                foreach (JsonElement entry in entriesProp.EnumerateArray().Take(50))
                 {
-                    string? content = entry.TryGetProperty("content", out JsonElement cProp) ? cProp.GetString() : null;
-                    string status = entry.TryGetProperty("status", out JsonElement sProp) ? sProp.GetString() ?? "pending" : "pending";
+                    if (entry.ValueKind != JsonValueKind.Object)
+                    {
+                        continue;
+                    }
+
+                    string? content = entry.TryGetProperty("content", out JsonElement cProp) && cProp.ValueKind == JsonValueKind.String ? cProp.GetString()?.Trim() : null;
+                    string? status = entry.TryGetProperty("status", out JsonElement sProp) && sProp.ValueKind == JsonValueKind.String ? sProp.GetString() : null;
                     if (!string.IsNullOrWhiteSpace(content))
                     {
-                        lines.Add($"[{status}] {content}");
+                        items.Add(new(content[..Math.Min(content.Length, 500)], status is "completed" or "in_progress" ? status : "pending"));
                     }
                 }
 
-                return lines.Count > 0
-                    ? [new StepUpdatedEvent("acp-plan", "执行计划更新", string.Join(" | ", lines), false)]
-                    : [];
+                return [new RunTodoUpdatedEvent(items)];
             }
 
             default:

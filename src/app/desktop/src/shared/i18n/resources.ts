@@ -107,6 +107,10 @@ export interface UiDictionary {
         regeneratingReply: string;
         taskStarting: string;
         taskExecuting: string;
+        toolStatus: Record<"pending" | "in_progress" | "completed" | "failed", string>;
+        runTodos: string;
+        clearRunTodos: string;
+        runSummary: { completed: string; duration: string; model: string; tokens: string; unavailable: string };
         taskAwaitingApproval: string;
         stoppingTask: string;
         stopTaskFailed: string;
@@ -334,6 +338,10 @@ export const resources: Record<AppLocale, UiDictionary> = {
             regeneratingReply: "正在生成回复…",
             taskStarting: "正在准备执行…",
             taskExecuting: "Agent 正在执行",
+            toolStatus: { pending: "待执行", in_progress: "执行中", completed: "已完成", failed: "执行失败" },
+            runTodos: "Agent 待办",
+            clearRunTodos: "清除待办显示",
+            runSummary: { completed: "完成时间", duration: "耗时", model: "模型", tokens: "Token 用量", unavailable: "未提供" },
             taskAwaitingApproval: "等待确认",
             stoppingTask: "正在停止…",
             stopTaskFailed: "未能停止执行，请稍后重试。",
@@ -581,6 +589,10 @@ export const resources: Record<AppLocale, UiDictionary> = {
             regeneratingReply: "Generating reply…",
             taskStarting: "Starting…",
             taskExecuting: "Agent is working",
+            toolStatus: { pending: "Pending", in_progress: "Running", completed: "Completed", failed: "Failed" },
+            runTodos: "Agent to-dos",
+            clearRunTodos: "Clear visible to-dos",
+            runSummary: { completed: "Completed", duration: "Duration", model: "Model", tokens: "Tokens", unavailable: "Not reported" },
             taskAwaitingApproval: "Waiting for approval",
             stoppingTask: "Stopping…",
             stopTaskFailed: "Could not stop the run. Please try again.",

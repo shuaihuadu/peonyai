@@ -51,6 +51,7 @@ public sealed class AgentRegistryAndApprovalTests
         StepUpdatedEvent step = Assert.IsInstanceOfType<StepUpdatedEvent>(toolFrame.Events[0]);
         Assert.AreEqual("Read README.md", step.Summary);
         Assert.IsTrue(step.Completed);
+        Assert.AreEqual("completed", step.ToolStatus);
 
         Assert.IsNotNull(permissionFrame.PermissionPrompt);
         Assert.AreEqual("Edit config.json", permissionFrame.PermissionPrompt.ActionTitle);
@@ -61,6 +62,22 @@ public sealed class AgentRegistryAndApprovalTests
         Assert.IsNull(AcpAgentAdapter.SelectPermissionOption(
             permissionFrame.PermissionPrompt.Options.Where(static option => option.Behavior == "allow_always").ToArray(),
             ApprovalAction.AllowOnce, singleUse: true));
+    }
+
+    [TestMethod]
+    public void AcpAgentAdapter_ReplacesPlanWithStructuredSnapshotIncludingEmptyPlan()
+    {
+        // Arrange
+        const string Plan = """{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"plan","entries":[{"content":"Read workspace","status":"completed"},{"content":"Check results","status":"unknown"}]}}}""";
+        const string EmptyPlan = """{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"plan","entries":[]}}}""";
+
+        // Act
+        RunTodoUpdatedEvent plan = Assert.IsInstanceOfType<RunTodoUpdatedEvent>(AcpAgentAdapter.ParseFrame(Plan).Events.Single());
+        RunTodoUpdatedEvent empty = Assert.IsInstanceOfType<RunTodoUpdatedEvent>(AcpAgentAdapter.ParseFrame(EmptyPlan).Events.Single());
+
+        // Assert
+        CollectionAssert.AreEqual(new RunTodoItem[] { new("Read workspace", "completed"), new("Check results", "pending") }, plan.Items.ToArray());
+        Assert.IsEmpty(empty.Items);
     }
 
     [TestMethod]

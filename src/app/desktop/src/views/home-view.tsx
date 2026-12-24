@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, ChevronLeft, ChevronRight, Eye, ExternalLink, Square } from "lucide-react";
 import { ResponseMarkdown } from "../components/response-markdown";
+import { AnimatedLogo } from "../components/ui/animated-logo";
 import { Loading } from "../components/ui/loading";
 import { resources } from "../shared/i18n/resources";
 import { viewCopy } from "../shared/i18n/view-copy";
@@ -16,6 +17,9 @@ import {
 import { useAppStore } from "../stores/app-store";
 import { ReplyActions } from "./reply-actions";
 import { readTaskConversation } from "./task-conversation";
+import { ConversationStep } from "./conversation-step";
+import { ConversationTodos } from "./conversation-todos";
+import { ConversationRunSummary } from "./conversation-run-summary";
 import { LogoAnimation } from "./logo-animation";
 import { TaskListRow } from "./task-list-row";
 
@@ -62,6 +66,7 @@ export function HomeView() {
         Record<string, StreamedTaskEvent[]>
     >({});
     const [launchingReply, setLaunchingReply] = useState<string>();
+    const [clearedTodos, setClearedTodos] = useState<Record<string, number>>({});
     const [pendingFeedback, setPendingFeedback] = useState<ReadonlySet<number>>(new Set());
     const scrollRef = useRef<HTMLDivElement | null>(null);
     const taskListRef = useRef<HTMLDivElement | null>(null);
@@ -265,6 +270,7 @@ export function HomeView() {
     const replyBusy = regenerating || (activeTask !== null && launchingReply === activeTask.id);
     const taskStatus = activeTask?.status;
     const latestTurn = turns.at(-1);
+    const todos = (latestTurn?.alternatives.at(-1) ?? latestTurn)?.todos;
     const taskRunning = taskStatus === "running" || (latestTurn?.questionSeq !== undefined && !latestTurn.completed);
     const isExecuting = replyBusy || taskRunning || taskStatus === "approval" || taskStatus === "queued";
     const stopping = stopTask.isPending && stopTask.variables === activeTask?.id;
@@ -283,7 +289,7 @@ export function HomeView() {
         if (scrollRef.current) {
             scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
         }
-    }, [turns]);
+    }, [turns, executionStatus]);
 
     const handleChooseFolder = async (folderId: string | null) => {
         if (!canChooseFolder || savingWorkspace || useAppStore.getState().selectedTaskId !== selectedTaskId) return;
@@ -699,6 +705,7 @@ export function HomeView() {
                                 )}
                                 {turns.map((turn, turnIndex) => {
                                     const timeline = turn.entries;
+                                    const finalText = timeline.filter((entry) => entry.type === "text").at(-1);
                                     return (
                                         <div
                                             key={turn.key}
@@ -717,30 +724,10 @@ export function HomeView() {
                                             {turn.workspaceSessionRestarted && (
                                                 <div className="msg-response-footer" role="status">{t.home.workspaceSessionRestarted}</div>
                                             )}
-                                            {timeline.map((entry, index) => {
+                                            {timeline.map((entry) => {
                                                 if (entry.type === "step") {
-                                                    return (
-                                                        <details
-                                                            key={entry.key}
-                                                            className="step-item"
-                                                        >
-                                                            <summary>
-                                                                <span className="step-check">
-                                                                    ✓
-                                                                </span>
-                                                                <span>
-                                                                    {entry.body}
-                                                                </span>
-                                                            </summary>
-                                                            {entry.detail && (
-                                                                <div className="step-detail">
-                                                                    {
-                                                                        entry.detail
-                                                                    }
-                                                                </div>
-                                                            )}
-                                                        </details>
-                                                    );
+                                                    return <ConversationStep key={entry.key} entry={entry}
+                                                        statusLabel={entry.toolStatus && t.home.toolStatus[entry.toolStatus]} />;
                                                 }
                                                 if (
                                                     entry.type === "approval" &&
@@ -838,40 +825,24 @@ export function HomeView() {
                                                                     turnIndex ===
                                                                         turns.length -
                                                                             1 &&
-                                                                    index ===
-                                                                        timeline.length -
-                                                                            1
+                                                                    entry === finalText
                                                                 }
                                                             />
                                                         </div>
                                                     </div>
                                                 );
                                             })}
-                                            {(turn.preparation ||
-                                                timeline.some(
-                                                    (entry) =>
-                                                        entry.type === "text",
-                                                )) && (
+                                            {turn.completed && finalText && (
                                                 <div className="msg-response-toolbar">
-                                                    {timeline.some((entry) => entry.type === "text") && renderReplyActions(turn,
+                                                    {renderReplyActions(turn,
                                                         supportsRegeneration && turn.questionSeq !== undefined && turnIndex === turns.length - 1 &&
                                                         !isExecuting && !sending)}
-                                                    {turn.preparation && (
-                                                        <div
-                                                            className="msg-response-footer"
-                                                            role="status"
-                                                        >
-                                                            {turn.preparation}
-                                                        </div>
-                                                    )}
                                                 </div>
                                             )}
+                                            {turn.completion && <ConversationRunSummary completion={turn.completion} locale={locale} />}
                                             {turn.alternatives.map((alternative) => (
                                                 <section key={alternative.key} className="alternate-reply" aria-label={t.home.alternateReply}>
                                                     <div className="msg-response-footer">{t.home.alternateReply}</div>
-                                                    {!alternative.completed && alternative.entries.length === 0 && (
-                                                        <div className="msg-response-footer" role="status">{t.home.regeneratingReply}</div>
-                                                    )}
                                                     {alternative.entries.map((entry) => entry.type === "error" ? (
                                                         <div key={entry.key} className="confirm-card error-card" role="status">
                                                             {entry.title === "cancelled" ? t.home.replyRegenerationCancelled
@@ -885,9 +856,10 @@ export function HomeView() {
                                                             </div>
                                                         </div>
                                                     ))}
-                                                    {alternative.entries.some((entry) => entry.type === "text") && (
+                                                    {alternative.completed && alternative.entries.some((entry) => entry.type === "text") && (
                                                         <div className="msg-response-toolbar">{renderReplyActions(alternative)}</div>
                                                     )}
+                                                    {alternative.completion && <ConversationRunSummary completion={alternative.completion} locale={locale} />}
                                                 </section>
                                             ))}
                                         </div>
@@ -895,11 +867,24 @@ export function HomeView() {
                                 })}
                             </>
                         )}
+                        {executionStatus && (
+                            <div className="msg-response-loading" role="status">
+                                <AnimatedLogo animationId="37" playbackRate={2.5} size={24} className="loading-logo" />
+                                <span className="loading-label">
+                                    {executionStatus.replace(/…$/, "")}<span className="msg-response-dots" aria-hidden="true">......</span>
+                                </span>
+                            </div>
+                        )}
                     </div>
                 </div>
 
                 <div className="composer-area">
                     <div className="composer-box">
+                        {activeTask && todos && todos.items.length > 0 && clearedTodos[activeTask.id] !== todos.seq && (
+                            <ConversationTodos key={activeTask.id} items={todos.items} title={t.home.runTodos}
+                                clearLabel={t.home.clearRunTodos} statusLabels={t.home.toolStatus}
+                                onClear={() => setClearedTodos((current) => ({ ...current, [activeTask.id]: todos.seq }))} />
+                        )}
                         {activeFolderId && attachedFiles.length > 0 && (
                             <div className="attached-files">
                                 {attachedFiles.map((file) => (
@@ -1192,7 +1177,6 @@ export function HomeView() {
                             </div>
 
                             <div className="composer-submit">
-                                <span className="composer-execution-status" role="status">{executionStatus}</span>
                                 {activeTask && isExecuting ? (
                                     <button className="send-btn" type="button" title={t.common.stop}
                                         aria-label={t.common.stop} disabled={stopping}

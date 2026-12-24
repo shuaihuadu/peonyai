@@ -63,7 +63,8 @@ public sealed class PeonyFolderTools(
             $"list-{Guid.CreateVersion7():N}",
             $"已查看文件夹目录（共 {entries.Count} 项）",
             subPath ?? ".",
-            true));
+            true)
+        { ToolStatus = "completed" });
 
         return entries.Count == 0 ? "(empty directory)" : string.Join("\n", entries);
     }
@@ -86,12 +87,12 @@ public sealed class PeonyFolderTools(
             await using FileStream stream = File.OpenRead(safePath);
             int read = await stream.ReadAsync(buffer.AsMemory(0, MaxReadBytes), cancellationToken).ConfigureAwait(false);
             string partial = Encoding.UTF8.GetString(buffer, 0, read);
-            emitEvent(new StepUpdatedEvent($"read-{Guid.CreateVersion7():N}", $"已读取文件前 64KB：{relativePath}", null, true));
+            emitEvent(new StepUpdatedEvent($"read-{Guid.CreateVersion7():N}", $"已读取文件前 64KB：{relativePath}", null, true) { ToolStatus = "completed" });
             return partial + "\n...(truncated)";
         }
 
         string content = await File.ReadAllTextAsync(safePath, cancellationToken).ConfigureAwait(false);
-        emitEvent(new StepUpdatedEvent($"read-{Guid.CreateVersion7():N}", $"已读取文件：{relativePath}", null, true));
+        emitEvent(new StepUpdatedEvent($"read-{Guid.CreateVersion7():N}", $"已读取文件：{relativePath}", null, true) { ToolStatus = "completed" });
         return content;
     }
 
@@ -128,7 +129,8 @@ public sealed class PeonyFolderTools(
             $"write-{change.Id:N}",
             $"已写入文件：{change.RelativePath}",
             change.ChangeType == FileChangeType.Added ? "Created new file" : "Updated file (backup saved)",
-            true));
+            true)
+        { ToolStatus = "completed" });
 
         return $"Successfully wrote {change.RelativePath}.";
     }
@@ -159,7 +161,8 @@ public sealed class PeonyFolderTools(
             $"delete-{change.Id:N}",
             $"已删除文件：{change.RelativePath}",
             "Original file backed up for restore",
-            true));
+            true)
+        { ToolStatus = "completed" });
 
         return $"Successfully deleted {change.RelativePath}.";
     }
